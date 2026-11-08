@@ -1,0 +1,25 @@
+[package]
+name = "echo-gpui-proto"
+version = "0.1.0"
+edition = "2021"
+description = "Prototype GPUI d'Écho : fenêtre, liste virtualisée de la vraie bibliothèque, barre de lecture. Sert à mesurer la mémoire."
+
+[dependencies]
+gpui = "0.2.2"
+serde_json = "1"
+
+# Compilation légère pour la RAM de la machine ; le profil ne change pas la mémoire à l'exécution.
+[profile.release]
+opt-level = 2
+lto = false
+codegen-units = 16
+debug = false
+strip = true
+
+# Projet séparé de l'application Tauri.
+[workspace]
+
+# xattr 0.2.3 (tiré par gpui) ne compile plus avec libc 0.2.191 : ENOATTR n'existe plus sous Linux,
+# l'équivalent est ENODATA. Copie locale corrigée, pour le prototype seulement.
+[patch.crates-io]
+xattr = { path = "vendor-xattr" }
