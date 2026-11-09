@@ -2264,7 +2264,7 @@ fn main() {
             apply_services(&handle);
 
             // Lecteur audio du cœur (Linux) : la musique ne dépend plus de la page.
-            handle.manage(player::Player::new(&handle));
+            handle.manage(player::create(&handle));
             player::start(&handle);
 
             // Fermeture de la fenetre : on range dans la barre, on demande, ou on quitte.

@@ -127,10 +127,11 @@ crates/echo-core/    Moteur en Rust, sans interface ni Tauri (partagé avec le p
   library.rs         Analyse des dossiers, tags et pochettes (lofty)
   frames.rs          Pochette tirée d'une vidéo (Linux, GStreamer)
   store.rs           Réglages, cache et corrections : fichiers JSON écrits de façon atomique
+  player.rs          Lecteur audio natif (GStreamer, Linux), derrière une interface « hôte »
   lyrics.rs, covers_online.rs, titles.rs, discord.rs, thumbs.rs…
 src-tauri/src/       Application Tauri
   main.rs            Commandes Tauri, état partagé, démarrage
-  player.rs          Lecteur audio natif (GStreamer, Linux)
+  player.rs          Branche le lecteur du moteur à Tauri (événements, état, commandes)
   mpris.rs           Touches média et widget du bureau (souvlaki)
 prototypes/gpui-echo Prototype d'interface GPUI, pour comparer la mémoire (sans son)
 packaging/           Compilation, installation et entrée .desktop

@@ -14,6 +14,8 @@ pub mod lyrics;
 pub mod matroska;
 pub mod mp4;
 pub mod ogg;
+#[cfg(target_os = "linux")]
+pub mod player;
 pub mod store;
 pub mod thumbs;
 pub mod titles;

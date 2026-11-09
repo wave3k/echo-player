@@ -6,10 +6,8 @@ use tauri::AppHandle;
 
 pub struct Player;
 
-impl Player {
-    pub fn new(_app: &AppHandle) -> Self {
-        Player
-    }
+pub fn create(_app: &AppHandle) -> Player {
+    Player
 }
 
 #[derive(Serialize)]
