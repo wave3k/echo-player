@@ -123,12 +123,16 @@ Tu peux choisir les formats dans **Réglages → Formats acceptés**. Le décoda
 src/                 Interface : HTML, CSS et JavaScript, sans framework ni étape de build
   app.js             Affichage, listes virtualisées, réglages, lecteur
   logic.js           Règles de lecture (suivant, aléatoire, répétition), testées à part
-src-tauri/src/       Cœur en Rust
-  main.rs            Commandes Tauri, état partagé, démarrage
+crates/echo-core/    Moteur en Rust, sans interface ni Tauri (partagé avec le prototype GPUI)
   library.rs         Analyse des dossiers, tags et pochettes (lofty)
   frames.rs          Pochette tirée d'une vidéo (Linux, GStreamer)
   store.rs           Réglages, cache et corrections : fichiers JSON écrits de façon atomique
+  lyrics.rs, covers_online.rs, titles.rs, discord.rs, thumbs.rs…
+src-tauri/src/       Application Tauri
+  main.rs            Commandes Tauri, état partagé, démarrage
+  player.rs          Lecteur audio natif (GStreamer, Linux)
   mpris.rs           Touches média et widget du bureau (souvlaki)
+prototypes/gpui-echo Prototype d'interface GPUI, pour comparer la mémoire (sans son)
 packaging/           Compilation, installation et entrée .desktop
 tests/               Tests des règles de lecture (node --test)
 ```
@@ -175,7 +179,7 @@ Distribué sous licence [MIT](LICENSE).
 
 ## Statut Discord
 
-Le statut « Écoute … » passe par l'application Discord **Écho** (identifiant déjà intégré dans `APP_ID`, `src-tauri/src/discord.rs`). Active **Réglages → Système → Statut Discord**, avec l'app Discord ouverte sur le même PC.
+Le statut « Écoute … » passe par l'application Discord **Écho** (identifiant déjà intégré dans `APP_ID`, `crates/echo-core/src/discord.rs`). Active **Réglages → Système → Statut Discord**, avec l'app Discord ouverte sur le même PC.
 
 Pour utiliser ta propre application Discord, crée-la sur [discord.com/developers/applications](https://discord.com/developers/applications) et remplace `APP_ID`.
 

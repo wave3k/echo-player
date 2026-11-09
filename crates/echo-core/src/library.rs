@@ -470,8 +470,9 @@ fn read_metadata(
     Some(meta)
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+// Aussi ouvert aux tests de l'application (feature `test-support`).
+#[cfg(any(test, feature = "test-support"))]
+pub mod tests {
     use super::*;
     use lofty::config::WriteOptions;
     use lofty::picture::{MimeType, Picture, PictureType};
@@ -553,6 +554,7 @@ pub(crate) mod tests {
         file.save_to_path(path, WriteOptions::default()).unwrap();
     }
 
+    #[cfg(test)]
     fn all_formats() -> Vec<String> {
         crate::store::Settings::default().formats
     }

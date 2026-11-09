@@ -52,13 +52,23 @@ jobs:
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            crates/echo-core
 
       - name: Tests du cœur
         working-directory: src-tauri
         run: cargo test
 
+      - name: Tests du moteur (echo-core)
+        working-directory: crates/echo-core
+        run: cargo test
+
       # Avertissements affichés sans bloquer, le temps de les traiter une première fois.
       - name: Clippy
         working-directory: src-tauri
+        run: cargo clippy --all-targets
+
+      - name: Clippy (echo-core)
+        working-directory: crates/echo-core
         run: cargo clippy --all-targets

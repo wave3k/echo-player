@@ -254,7 +254,7 @@ pub async fn online(cache_dir: &Path, q: &Query) -> Lyrics {
 }
 
 /// Minuscules sans accents ni ponctuation : « Yamê - Bécane » ≈ « yame becane ».
-pub(crate) fn fold(text: &str) -> String {
+pub fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars().flat_map(char::to_lowercase) {
         let c = match c {
@@ -282,12 +282,12 @@ const NOISE: &[&str] = &[
     "4k", "hq", "explicit", "dirty", "clean", "version", "live", "performance", "visual", "mixtape", "feat", "ft", "featuring",
 ];
 
-pub(crate) fn tokens(text: &str) -> Vec<String> {
+pub fn tokens(text: &str) -> Vec<String> {
     fold(text).split(' ').filter(|w| !w.is_empty() && !NOISE.contains(w)).map(str::to_string).collect()
 }
 
 /// Artistes d'un nom comme « Tiakola x Dave » ou « Kendrick Lamar, SZA » : le premier d'abord.
-pub(crate) fn artist_variants(artist: &str) -> Vec<String> {
+pub fn artist_variants(artist: &str) -> Vec<String> {
     let mut out = vec![artist.trim().to_string()];
     let mut cut = artist.len();
     for sep in [" x ", ",", " & ", " feat", " ft.", " ft ", " and ", " et ", " vs "] {
@@ -303,7 +303,7 @@ pub(crate) fn artist_variants(artist: &str) -> Vec<String> {
 }
 
 /// Titre sans invités, puis sans aucune parenthèse (« (Live) », « (Dirty) »…).
-pub(crate) fn title_variants(title: &str) -> Vec<String> {
+pub fn title_variants(title: &str) -> Vec<String> {
     let base = search_title(title);
     let mut bare = String::new();
     let mut depth = 0;
@@ -385,7 +385,7 @@ fn pick(q: &Query, found: Vec<Remote>) -> Option<Remote> {
 
 /// Une requête, avec deux nouvelles chances si le serveur est surchargé (429, 5xx,
 /// réponse coupée). `None` : rien trouvé (404).
-pub(crate) async fn get_json<T: serde::de::DeserializeOwned>(client: &reqwest::Client, url: reqwest::Url) -> Result<Option<T>, String> {
+pub async fn get_json<T: serde::de::DeserializeOwned>(client: &reqwest::Client, url: reqwest::Url) -> Result<Option<T>, String> {
     let mut last = String::new();
     for attempt in 0..3u64 {
         if attempt > 0 {
@@ -428,7 +428,7 @@ pub(crate) async fn get_json<T: serde::de::DeserializeOwned>(client: &reqwest::C
 }
 
 /// Corps d'une réponse, lu morceau par morceau. `None` : il dépasse `cap` octets.
-pub(crate) async fn read_capped(mut res: reqwest::Response, cap: usize) -> Result<Option<Vec<u8>>, String> {
+pub async fn read_capped(mut res: reqwest::Response, cap: usize) -> Result<Option<Vec<u8>>, String> {
     if res.content_length().is_some_and(|n| n > cap as u64) {
         return Ok(None);
     }
@@ -442,7 +442,7 @@ pub(crate) async fn read_capped(mut res: reqwest::Response, cap: usize) -> Resul
     Ok(Some(out))
 }
 
-pub(crate) fn client() -> Result<reqwest::Client, String> {
+pub fn client() -> Result<reqwest::Client, String> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
@@ -716,7 +716,7 @@ fn essai_lrclib() {
     let dir = std::env::temp_dir().join("echo-lrclib-essai");
     for (artist, title, ms) in [("Drake", "God's Plan", 198_000u64), ("Werenoi", "3 singes (feat. Ninho)", 204_000), ("Nova Lane", "Midnight Drive", 214_000)] {
         let q = Query { artist: artist.into(), title: title.into(), album: String::new(), duration_ms: ms, video: false };
-        let l = tauri::async_runtime::block_on(online(&dir, &q));
+        let l = crate::block_on(online(&dir, &q));
         println!("{artist} - {title}: source={} synced={} plain={}", l.source, l.synced.as_ref().map(|s| s.len()).unwrap_or(0), l.plain.is_some());
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -740,7 +740,7 @@ fn mesure_bibliotheque() {
             duration_ms: t["duration_ms"].as_u64().unwrap_or(0),
             video: t["video"].as_bool().unwrap_or(false),
         };
-        let l = match tauri::async_runtime::block_on(fetch(&q)) {
+        let l = match crate::block_on(fetch(&q)) {
             Ok(l) => l,
             Err(e) => {
                 println!("ERREUR {} | {} : {e}", q.artist, q.title);
@@ -772,7 +772,7 @@ fn detail() {
     for t in title_variants(&q.title) {
         for a in artist_variants(&q.artist) {
             let url = reqwest::Url::parse_with_params(&format!("{LRCLIB}/search"), &[("track_name", t.as_str()), ("artist_name", a.as_str())]).unwrap();
-            let r: Result<Option<Vec<Remote>>, String> = tauri::async_runtime::block_on(get_json(&client, url));
+            let r: Result<Option<Vec<Remote>>, String> = crate::block_on(get_json(&client, url));
             match r {
                 Ok(Some(list)) => {
                     println!("[{a} / {t}] {} résultats", list.len());

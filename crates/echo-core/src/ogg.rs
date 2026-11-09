@@ -155,7 +155,7 @@ fn last_granule(file: &mut File, serial: u32) -> Option<u64> {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+pub mod tests {
     use super::*;
 
     /// Une page Ogg (sans somme de contrôle : elle n'est pas vérifiée ici).

@@ -968,7 +968,7 @@ pub async fn candidates(covers: &Path, want: &Want) -> Result<Vec<Candidate>, St
     for c in list.into_iter().take(10) {
         let client = client.clone();
         let dir = dir.clone();
-        tasks.push(tauri::async_runtime::spawn(async move {
+        tasks.push(tokio::spawn(async move {
             let (bytes, ext) = fetch_image(&client, &c.small).await.ok()??;
             let name = format!("{:016x}.{ext}", crate::library::stable_hash(&bytes));
             let dest = dir.join(name);
@@ -1130,7 +1130,7 @@ mod tests {
         for (artist, title, album, ms, video, prefer) in cases {
             let w = Want { artist: artist.into(), title: title.into(), album: album.into(), duration_ms: ms, video, prefer, scope: Scope::Full };
             let client = crate::lyrics::client().unwrap();
-            let list = tauri::async_runtime::block_on(gather(&client, &w, true));
+            let list = crate::block_on(gather(&client, &w, true));
             println!("\n== {artist} — {title} ({})", prefer.as_str());
             match list {
                 Ok(list) => {

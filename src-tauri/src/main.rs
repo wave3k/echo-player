@@ -1,26 +1,16 @@
 // Pas de console à côté de la fenêtre sous Windows (version publiée).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// Le moteur (bibliothèque, tags, pochettes, paroles…) vit dans le crate echo-core ;
+// ses modules sont réexportés ici pour garder les chemins `crate::library`, `store::…`.
 #[cfg(target_os = "linux")]
-mod audio_only;
-mod collection;
-mod covers_online;
-mod discord;
-#[cfg(target_os = "linux")]
-mod frames;
-mod library;
-mod lyrics;
-mod matroska;
-mod mp4;
+pub use echo_core::{audio_only, frames};
+pub use echo_core::{collection, covers_online, discord, library, lyrics, matroska, mp4, ogg, store, thumbs, titles, watch};
+
 mod mpris;
-mod ogg;
 #[cfg_attr(not(target_os = "linux"), path = "player_stub.rs")]
 mod player;
-mod store;
-mod thumbs;
-mod titles;
 mod updates;
-mod watch;
 
 use library::Track;
 use serde::Serialize;

@@ -994,6 +994,7 @@ name = "echo"
 version = "1.5.0"
 dependencies = [
  "discord-rich-presence",
+ "echo-core",
  "flate2",
  "gstreamer",
  "image",
@@ -1016,6 +1017,25 @@ dependencies = [
  "tokio",
  "walkdir",
  "webkit2gtk",
+]
+
+[[package]]
+name = "echo-core"
+version = "1.5.0"
+dependencies = [
+ "discord-rich-presence",
+ "gstreamer",
+ "image",
+ "jpeg-encoder",
+ "libc",
+ "lofty",
+ "notify",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "walkdir",
 ]
 
 [[package]]

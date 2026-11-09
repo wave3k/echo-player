@@ -1,0 +1,28 @@
+[package]
+name = "echo-core"
+version = "1.5.0"
+description = "Moteur d'Écho (bibliothèque, tags, titres, pochettes, paroles), sans interface"
+edition = "2021"
+rust-version = "1.83"
+
+[features]
+# Utilitaires de test (dossier temporaire, morceau minimal) partagés avec l'application.
+test-support = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+walkdir = "2"
+lofty = "0.22"
+notify = "8"
+discord-rich-presence = "1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+tokio = { version = "1", default-features = false, features = ["rt", "time", "net"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+
+# Pochettes des vidéos : une image décodée hors de l'interface.
+[target.'cfg(target_os = "linux")'.dependencies]
+gstreamer = "0.24"
+jpeg-encoder = "0.6"
+libc = "0.2"
