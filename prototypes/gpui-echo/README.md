@@ -3,9 +3,11 @@
 Fenêtre GPUI (le framework de Zed) branchée sur le **vrai moteur d'Écho** (`crates/echo-core`) :
 la bibliothèque d'Écho dans une liste virtualisée avec ses pochettes (vignettes lues dans le
 cache d'Écho), l'écran « Écouter » (morceau en cours, grande pochette, visualiseur, file
-d'attente, aléatoire) et son lecteur audio GStreamer (lecture au double-clic, pause, suivant,
-précédent, barre de progression). Pas encore de paroles, de réglages ni d'effets : il sert à
-mesurer la mémoire d'une interface sans WebKit.
+d'attente éditable : monter, descendre, retirer, vider ; aléatoire), la recherche (on tape,
+sans accents ni majuscules ; Échap efface), les paroles synchronisées (fichier .lrc, tags ou
+cache d'Écho ; un clic sur une ligne y saute) et son lecteur audio GStreamer (lecture au
+double-clic, pause, suivant, précédent, barre de progression). Pas encore de réglages ni
+d'effets : il sert à mesurer la mémoire d'une interface sans WebKit.
 
 ```bash
 cargo build --release          # long : GPUI tire beaucoup de dépendances
@@ -13,6 +15,7 @@ cargo build --release          # long : GPUI tire beaucoup de dépendances
 PROTO_N=50000 ./target/release/echo-gpui-proto       # bibliothèque simulée de 50 000 morceaux (sans son)
 PROTO_AUTOPLAY=74 ./target/release/echo-gpui-proto   # lance le morceau n° 74, volume coupé (pour mesurer)
 PROTO_LISTEN=1 ./target/release/echo-gpui-proto      # démarre sur l'écran « Écouter »
+PROTO_SELFTEST=1 ./target/release/echo-gpui-proto    # scénario automatique (file, recherche, paroles), affiché en sortie
 ```
 
 Il lit `~/.config/com.echo.player/library.json` (la bibliothèque d'Écho) et garde ses propres
@@ -27,6 +30,7 @@ Mesures du 9 novembre 2026 sur un i5 de 7ᵉ génération (mémoire réellement 
 | Prototype, interface seule, 50 000 morceaux | environ 49 Mo |
 | Prototype avec le lecteur audio d'Écho qui joue | environ 93 Mo (4 % d'un cœur) |
 | Prototype avec pochettes, écran « Écouter » et lecture | environ 119 Mo (4 % d'un cœur) |
+| Prototype avec file éditable, recherche, paroles et lecture | environ 113 Mo (4 % d'un cœur) |
 
 La mémoire graphique n'est pas comptée.
 
