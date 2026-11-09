@@ -1,20 +1,30 @@
 # Prototype GPUI d'Écho
 
-Fenêtre GPUI (le framework de Zed) avec le menu de gauche, une liste virtualisée de la
-bibliothèque d'Écho et une barre de lecture. **Sans son** : il sert à mesurer la mémoire
-d'une interface sans WebKit, pas à jouer de la musique.
+Fenêtre GPUI (le framework de Zed) branchée sur le **vrai moteur d'Écho** (`crates/echo-core`) :
+la bibliothèque d'Écho dans une liste virtualisée, et son lecteur audio GStreamer (lecture au
+double-clic, pause, suivant, précédent, barre de progression). Pas encore de pochettes, de
+paroles ni d'effets : il sert à mesurer la mémoire d'une interface sans WebKit.
 
 ```bash
 cargo build --release          # long : GPUI tire beaucoup de dépendances
 ./target/release/echo-gpui-proto
-PROTO_N=50000 ./target/release/echo-gpui-proto   # bibliothèque simulée de 50 000 morceaux
+PROTO_N=50000 ./target/release/echo-gpui-proto       # bibliothèque simulée de 50 000 morceaux (sans son)
+PROTO_AUTOPLAY=74 ./target/release/echo-gpui-proto   # lance le morceau n° 74, volume coupé (pour mesurer)
 ```
 
-Il lit `~/.config/com.echo.player/library.json` (la bibliothèque d'Écho).
+Il lit `~/.config/com.echo.player/library.json` (la bibliothèque d'Écho) et garde ses propres
+réglages dans `~/.config/com.echo.player-gpui-proto`.
 
-Mesure faite le 8 novembre 2026 sur un i5 de 7ᵉ génération (mémoire réellement utilisée, PSS) :
-environ 42 Mo avec 93 morceaux et 49 Mo avec 50 000, contre environ 301 Mo pour Écho
-(Tauri + WebKit) avec 93 morceaux. La mémoire graphique n'est pas comptée.
+Mesures du 9 novembre 2026 sur un i5 de 7ᵉ génération (mémoire réellement utilisée, PSS) :
+
+| | Mémoire |
+|---|---|
+| Écho (Tauri + WebKit), 93 morceaux, au repos | environ 301 Mo |
+| Prototype, interface seule, 93 morceaux | environ 42 Mo |
+| Prototype, interface seule, 50 000 morceaux | environ 49 Mo |
+| Prototype avec le lecteur audio d'Écho qui joue | environ 93 Mo (4 % d'un cœur) |
+
+La mémoire graphique n'est pas comptée.
 
 `vendor-xattr/` est une copie de `xattr` 0.2.3 où `ENOATTR` devient `ENODATA` : sans cela,
 GPUI 0.2.2 ne compile plus avec `libc` 0.2.191.

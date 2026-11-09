@@ -7,6 +7,8 @@ description = "Prototype GPUI d'Écho : fenêtre, liste virtualisée de la vraie
 [dependencies]
 gpui = "0.2.2"
 serde_json = "1"
+# Le vrai moteur d'Écho : bibliothèque, lecteur audio GStreamer.
+echo-core = { path = "../../crates/echo-core" }
 
 # Compilation légère pour la RAM de la machine ; le profil ne change pas la mémoire à l'exécution.
 [profile.release]

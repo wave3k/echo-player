@@ -1,11 +1,17 @@
-//! Prototype GPUI d'Écho : sert à comparer la mémoire avec la version Tauri/WebKit.
-//! Contenu : menu de gauche, liste virtualisée de la bibliothèque, barre de lecture.
-//! Pas de son : seule l'interface est mesurée. `PROTO_N=50000` simule une grosse bibliothèque.
+//! Prototype GPUI d'Écho : l'interface GPUI branchée sur le vrai moteur (echo-core) :
+//! la bibliothèque d'Écho, et son lecteur audio GStreamer (lecture, pause, suivant, précédent).
+//! `PROTO_N=50000` simule une grosse bibliothèque, sans son, pour mesurer la mémoire.
 
+use echo_core::library::Track as CoreTrack;
+use echo_core::player::{Host, Player};
 use gpui::{
     div, prelude::*, px, rgb, size, uniform_list, App, Application, Bounds, Context, SharedString,
     Window, WindowBounds, WindowOptions,
 };
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 const BG: u32 = 0x0c0d12;
 const PANEL: u32 = 0x10111a;
@@ -14,17 +20,61 @@ const TEXT: u32 = 0xe8e9ee;
 const MUTED: u32 = 0x8b8d99;
 const ACCENT: u32 = 0x38bdf8;
 
-struct Track {
+struct Row {
     title: SharedString,
     artist: SharedString,
     album: SharedString,
     duration: SharedString,
 }
 
-struct Echo {
-    tracks: Vec<Track>,
-    current: Option<usize>,
+/// Ce que le lecteur dit de lui-même (événement « player »).
+#[derive(Default, Clone)]
+struct Now {
+    id: Option<String>,
+    position_ms: u64,
+    duration_ms: u64,
     playing: bool,
+}
+
+/// L'application vue par le lecteur d'echo-core.
+struct ProtoHost {
+    tracks: HashMap<String, CoreTrack>,
+    now: Arc<Mutex<Now>>,
+    dir: PathBuf,
+}
+
+impl Host for ProtoHost {
+    fn emit(&self, event: &str, payload: serde_json::Value) {
+        if event == "player" {
+            let mut now = self.now.lock().unwrap();
+            now.id = payload["id"].as_str().map(str::to_string);
+            now.position_ms = payload["position_ms"].as_u64().unwrap_or(0);
+            now.duration_ms = payload["duration_ms"].as_u64().unwrap_or(0);
+            now.playing = payload["playing"].as_bool().unwrap_or(false);
+        } else if event == "player-error" {
+            eprintln!("lecteur : {payload}");
+        }
+    }
+    fn track(&self, id: &str) -> Option<CoreTrack> {
+        self.tracks.get(id).cloned()
+    }
+    fn settings(&self) -> echo_core::store::Settings {
+        echo_core::store::Settings::default()
+    }
+    fn config_dir(&self) -> PathBuf {
+        self.dir.clone()
+    }
+    fn track_started(&self, _track: &CoreTrack) {}
+    fn playback_changed(&self, _playing: bool, _position_ms: u64) {}
+    fn save_progress(&self, _id: String, _position_ms: u64, _playing: bool, _force: bool) {}
+}
+
+struct Echo {
+    rows: Vec<Row>,
+    ids: Vec<String>,
+    index_of: HashMap<String, usize>,
+    player: Option<Arc<Player>>,
+    now: Arc<Mutex<Now>>,
 }
 
 fn mmss(ms: u64) -> String {
@@ -32,36 +82,35 @@ fn mmss(ms: u64) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-fn load_tracks() -> Vec<Track> {
+fn home() -> String {
+    std::env::var("HOME").unwrap_or_default()
+}
+
+/// La bibliothèque d'Écho : lignes à afficher, morceaux du moteur.
+fn load_library() -> (Vec<Row>, Vec<CoreTrack>) {
     if let Some(n) = std::env::var("PROTO_N").ok().and_then(|v| v.parse::<usize>().ok()) {
-        return (0..n)
-            .map(|i| Track {
+        let rows = (0..n)
+            .map(|i| Row {
                 title: format!("Titre {i:05}").into(),
                 artist: format!("Artiste {:03}", i % 400).into(),
                 album: format!("Album {:04}", i % 1500).into(),
                 duration: mmss(120_000 + (i as u64 * 977) % 200_000).into(),
             })
             .collect();
+        return (rows, Vec::new());
     }
-    let path = std::env::var("HOME").unwrap_or_default() + "/.config/com.echo.player/library.json";
-    let Ok(text) = std::fs::read_to_string(&path) else { return Vec::new() };
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
-    json["tracks"]
-        .as_array()
-        .map(|list| {
-            list.iter()
-                .map(|t| {
-                    let s = |k: &str| t[k].as_str().unwrap_or("").to_string();
-                    Track {
-                        title: s("title").into(),
-                        artist: s("artist").into(),
-                        album: s("album").into(),
-                        duration: mmss(t["duration_ms"].as_u64().unwrap_or(0)).into(),
-                    }
-                })
-                .collect()
+    let dir = PathBuf::from(home()).join(".config/com.echo.player");
+    let tracks = echo_core::store::load_cache(&dir).map(|c| c.tracks).unwrap_or_default();
+    let rows = tracks
+        .iter()
+        .map(|t| Row {
+            title: t.title.clone().into(),
+            artist: t.artist.clone().into(),
+            album: t.album.clone().into(),
+            duration: mmss(t.duration_ms).into(),
         })
-        .unwrap_or_default()
+        .collect();
+    (rows, tracks)
 }
 
 fn nav_item(label: &'static str, active: bool) -> impl IntoElement {
@@ -88,8 +137,9 @@ fn round_button(label: &'static str, big: bool) -> impl IntoElement {
 
 impl Render for Echo {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let now = self.current.and_then(|i| self.tracks.get(i)).map(|t| (t.title.clone(), t.artist.clone()));
-        let count = self.tracks.len();
+        let now = self.now.lock().unwrap().clone();
+        let current = now.id.as_ref().and_then(|id| self.index_of.get(id)).copied();
+        let count = self.rows.len();
 
         let sidebar = div()
             .flex()
@@ -122,11 +172,11 @@ impl Render for Echo {
         let list = uniform_list(
             "tracks",
             count,
-            cx.processor(|this, range: std::ops::Range<usize>, _window, cx| {
+            cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
                 range
                     .map(|ix| {
-                        let t = &this.tracks[ix];
-                        let selected = this.current == Some(ix);
+                        let t = &this.rows[ix];
+                        let selected = current == Some(ix);
                         div()
                             .id(ix)
                             .flex()
@@ -136,10 +186,10 @@ impl Render for Echo {
                             .cursor_pointer()
                             .when(selected, |d| d.bg(rgb(0x10202c)))
                             .hover(|d| d.bg(rgb(PANEL)))
-                            .on_click(cx.listener(move |this, _ev, _window, cx| {
-                                this.current = Some(ix);
-                                this.playing = true;
-                                cx.notify();
+                            .on_click(cx.listener(move |this, _ev, _window, _cx| {
+                                if let Some(player) = &this.player {
+                                    player.play(this.ids.clone(), ix, true, None, false, "off".into());
+                                }
                             }))
                             .child(div().w(px(48.0)).text_color(rgb(MUTED)).child(format!("{}", ix + 1)))
                             .child(
@@ -167,7 +217,12 @@ impl Render for Echo {
             .child(header)
             .child(div().flex_1().min_h_0().child(list));
 
-        let (title, artist) = now.unwrap_or(("Aucun morceau".into(), "".into()));
+        let (title, artist) = current
+            .map(|i| (self.rows[i].title.clone(), self.rows[i].artist.clone()))
+            .unwrap_or(("Aucun morceau".into(), "".into()));
+        let fraction = if now.duration_ms > 0 { (now.position_ms as f32 / now.duration_ms as f32).clamp(0.0, 1.0) } else { 0.0 };
+        let time = format!("{} / {}", mmss(now.position_ms), mmss(now.duration_ms));
+
         let player = div()
             .flex()
             .items_center()
@@ -193,20 +248,50 @@ impl Render for Echo {
                     .items_center()
                     .justify_center()
                     .gap_3()
-                    .child(round_button("⏮", false))
+                    .child(
+                        div()
+                            .id("prev")
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _ev, _window, _cx| {
+                                if let Some(p) = &this.player {
+                                    p.step(-1);
+                                }
+                            }))
+                            .child(round_button("⏮", false)),
+                    )
                     .child(
                         div()
                             .id("play")
                             .cursor_pointer()
-                            .on_click(cx.listener(|this, _ev, _window, cx| {
-                                this.playing = !this.playing;
-                                cx.notify();
+                            .on_click(cx.listener(|this, _ev, _window, _cx| {
+                                let playing = this.now.lock().unwrap().playing;
+                                if let Some(p) = &this.player {
+                                    p.set_playing(!playing);
+                                }
                             }))
-                            .child(round_button(if self.playing { "⏸" } else { "▶" }, true)),
+                            .child(round_button(if now.playing { "⏸" } else { "▶" }, true)),
                     )
-                    .child(round_button("⏭", false)),
+                    .child(
+                        div()
+                            .id("next")
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _ev, _window, _cx| {
+                                if let Some(p) = &this.player {
+                                    p.step(1);
+                                }
+                            }))
+                            .child(round_button("⏭", false)),
+                    ),
             )
-            .child(div().w(px(220.0)).h(px(4.0)).rounded_full().bg(rgb(LINE)).child(div().w(px(70.0)).h_full().rounded_full().bg(rgb(ACCENT))));
+            .child(div().text_xs().text_color(rgb(MUTED)).child(time))
+            .child(
+                div()
+                    .w(px(220.0))
+                    .h(px(4.0))
+                    .rounded_full()
+                    .bg(rgb(LINE))
+                    .child(div().w(px(220.0 * fraction)).h_full().rounded_full().bg(rgb(ACCENT))),
+            );
 
         div()
             .flex()
@@ -221,11 +306,47 @@ impl Render for Echo {
 }
 
 fn main() {
-    Application::new().run(|cx: &mut App| {
+    let (rows, tracks) = load_library();
+    let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
+    let index_of: HashMap<String, usize> = ids.iter().cloned().enumerate().map(|(i, id)| (id, i)).collect();
+    let now = Arc::new(Mutex::new(Now::default()));
+
+    // Le lecteur d'Écho, avec cette interface comme hôte (réglages propres au prototype).
+    let player = if tracks.is_empty() {
+        None
+    } else {
+        let host = ProtoHost {
+            tracks: tracks.into_iter().map(|t| (t.id.clone(), t)).collect(),
+            now: now.clone(),
+            dir: PathBuf::from(home()).join(".config/com.echo.player-gpui-proto"),
+        };
+        let player = Arc::new(Player::new(Arc::new(host)));
+        player.start();
+        // PROTO_AUTOPLAY=<numéro> : lance ce morceau, sans son, pour mesurer sans déranger.
+        if let Some(n) = std::env::var("PROTO_AUTOPLAY").ok().and_then(|v| v.parse::<usize>().ok()) {
+            player.volume(0.0, true);
+            player.play(ids.clone(), n, true, None, false, "off".into());
+        }
+        Some(player)
+    };
+
+    Application::new().run(move |cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
         cx.open_window(
             WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
-            |_, cx| cx.new(|_| Echo { tracks: load_tracks(), current: None, playing: false }),
+            move |_, cx| {
+                cx.new(|cx| {
+                    // L'état du lecteur vient d'un autre fil : on redessine quatre fois par seconde.
+                    cx.spawn(async move |this, cx| loop {
+                        cx.background_executor().timer(Duration::from_millis(250)).await;
+                        if this.update(cx, |_, cx| cx.notify()).is_err() {
+                            break;
+                        }
+                    })
+                    .detach();
+                    Echo { rows, ids, index_of, player, now }
+                })
+            },
         )
         .unwrap();
         cx.activate(true);
