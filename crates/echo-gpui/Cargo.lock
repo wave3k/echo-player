@@ -1488,9 +1488,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "echo-gpui-proto"
+name = "echo-gpui"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "echo-core",
  "gpui",
  "serde_json",

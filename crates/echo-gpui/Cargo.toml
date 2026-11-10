@@ -1,14 +1,15 @@
 [package]
-name = "echo-gpui-proto"
+name = "echo-gpui"
 version = "0.1.0"
 edition = "2021"
-description = "Prototype GPUI d'Écho : fenêtre, liste virtualisée de la vraie bibliothèque, barre de lecture. Sert à mesurer la mémoire."
+description = "Écho en GPUI : la même application, sans WebKit (interface native), sur le moteur echo-core."
 
 [dependencies]
 gpui = "0.2.2"
 serde_json = "1"
+anyhow = "1"
 # Le vrai moteur d'Écho : bibliothèque, lecteur audio GStreamer.
-echo-core = { path = "../../crates/echo-core" }
+echo-core = { path = "../echo-core" }
 
 # Compilation légère pour la RAM de la machine ; le profil ne change pas la mémoire à l'exécution.
 [profile.release]

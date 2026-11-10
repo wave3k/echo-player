@@ -1,0 +1,531 @@
+//! L'état d'Écho (bibliothèque, file d'attente, lecteur, réglages) et ses opérations.
+//! L'affichage est dans `views.rs`.
+
+use crate::theme::Theme;
+use crate::ui::{mmss, Spot};
+use echo_core::library::Track as CoreTrack;
+use echo_core::lyrics::{Lyrics, Query};
+use echo_core::player::{Host, Player};
+use echo_core::store::{self, Overrides, Playlist, Settings, Stats};
+use gpui::{Context, FocusHandle, SharedString};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+/// Où l'application lit et écrit. La bibliothèque et ses pochettes viennent d'Écho (en
+/// lecture seule) ; les réglages, favoris et playlists de cette version ont leur dossier,
+/// copié depuis celui d'Écho au premier lancement.
+#[derive(Clone)]
+pub struct Dirs {
+    pub real_config: PathBuf,
+    pub real_cache: PathBuf,
+    pub config: PathBuf,
+}
+
+impl Dirs {
+    pub fn new() -> Self {
+        let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+        let dirs = Dirs {
+            real_config: home.join(".config/com.echo.player"),
+            real_cache: home.join(".cache/com.echo.player"),
+            config: home.join(".config/com.echo.player-gpui"),
+        };
+        dirs.seed();
+        dirs
+    }
+
+    /// Premier lancement : reprend réglages, favoris, playlists et corrections d'Écho.
+    fn seed(&self) {
+        let _ = std::fs::create_dir_all(&self.config);
+        for name in ["settings.json", "stats.json", "playlists.json", "overrides.json", "lyrics_sync.json", "gains.json"] {
+            let (from, to) = (self.real_config.join(name), self.config.join(name));
+            if from.is_file() && !to.exists() {
+                let _ = std::fs::copy(from, to);
+            }
+        }
+    }
+
+    pub fn covers(&self) -> PathBuf {
+        self.real_cache.join("covers")
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum View {
+    Listen,
+    Library,
+    Playlists,
+    Settings,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tab {
+    Songs,
+    Albums,
+    Artists,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Sort {
+    Title,
+    Artist,
+    Album,
+    Duration,
+}
+
+/// Ce que le lecteur dit de lui-même (événements « player » et « spectrum »).
+#[derive(Default, Clone)]
+pub struct Now {
+    pub id: Option<String>,
+    pub position_ms: u64,
+    pub duration_ms: u64,
+    pub playing: bool,
+    pub rate: f64,
+    pub bands: Vec<u8>,
+}
+
+/// L'application vue par le lecteur d'echo-core.
+pub struct AppHost {
+    pub tracks: Arc<HashMap<String, CoreTrack>>,
+    pub now: Arc<Mutex<Now>>,
+    pub dir: PathBuf,
+    pub settings: Settings,
+}
+
+impl Host for AppHost {
+    fn emit(&self, event: &str, payload: serde_json::Value) {
+        match event {
+            "player" => {
+                let mut now = self.now.lock().unwrap();
+                now.id = payload["id"].as_str().map(str::to_string);
+                now.position_ms = payload["position_ms"].as_u64().unwrap_or(0);
+                now.duration_ms = payload["duration_ms"].as_u64().unwrap_or(0);
+                now.playing = payload["playing"].as_bool().unwrap_or(false);
+                now.rate = payload["rate"].as_f64().unwrap_or(1.0);
+            }
+            "spectrum" => {
+                if let Some(list) = payload.as_array() {
+                    self.now.lock().unwrap().bands = list.iter().filter_map(|v| v.as_u64().map(|n| n.min(255) as u8)).collect();
+                }
+            }
+            "player-error" => eprintln!("lecteur : {payload}"),
+            _ => {}
+        }
+    }
+    fn track(&self, id: &str) -> Option<CoreTrack> {
+        self.tracks.get(id).cloned()
+    }
+    fn settings(&self) -> Settings {
+        self.settings.clone()
+    }
+    fn config_dir(&self) -> PathBuf {
+        self.dir.clone()
+    }
+    fn track_started(&self, _track: &CoreTrack) {}
+    fn playback_changed(&self, _playing: bool, _position_ms: u64) {}
+    fn save_progress(&self, _id: String, _position_ms: u64, _playing: bool, _force: bool) {}
+}
+
+/// Un morceau tel qu'on l'affiche : titre, artiste et album après les corrections.
+pub struct Item {
+    pub id: String,
+    pub title: SharedString,
+    pub artist: SharedString,
+    pub album: SharedString,
+    pub duration_ms: u64,
+    pub duration: SharedString,
+    pub thumb: Option<PathBuf>,
+    pub cover: Option<PathBuf>,
+    pub video: bool,
+}
+
+pub struct Echo {
+    pub th: Theme,
+    pub settings: Settings,
+    pub dirs: Dirs,
+    pub items: Vec<Item>,
+    pub index_of: HashMap<String, usize>,
+    pub core: Arc<HashMap<String, CoreTrack>>,
+    pub overrides: Overrides,
+    pub stats: Stats,
+    pub playlists: Vec<Playlist>,
+    pub player: Option<Arc<Player>>,
+    pub now: Arc<Mutex<Now>>,
+
+    pub view: View,
+    pub tab: Tab,
+    pub sort: Sort,
+    pub query: String,
+    /// Indices dans `items` : la bibliothèque dans l'ordre choisi, filtrée par la recherche.
+    pub visible: Vec<usize>,
+    pub queue: Vec<usize>,
+    pub shuffle: bool,
+    pub repeat: String,
+
+    pub volume: f32,
+    pub muted: bool,
+    pub seek_spot: Spot,
+    pub vol_spot: Spot,
+    pub lyrics_open: bool,
+    pub search_focus: bool,
+    pub sort_open: bool,
+    pub lyrics_for: Option<String>,
+    pub lyrics: Option<Lyrics>,
+    /// Spectre lissé, de 0 à 1 par bande (montée vive, descente lente).
+    pub shown: Vec<f32>,
+    pub focus: FocusHandle,
+}
+
+pub fn find_lyrics(dirs: &Dirs, t: &CoreTrack) -> Option<Lyrics> {
+    let found = |l: &Lyrics| l.synced.is_some() || l.plain.is_some() || l.instrumental;
+    if let Some(l) = echo_core::lyrics::local(Path::new(&t.path)).filter(found) {
+        return Some(l);
+    }
+    let q = Query { artist: t.artist.clone(), title: t.title.clone(), album: t.album.clone(), duration_ms: t.duration_ms, video: t.video };
+    echo_core::lyrics::cached(&dirs.real_cache, &q).filter(found)
+}
+
+impl Echo {
+    pub fn load(cx: &mut Context<Self>, dirs: Dirs, player_factory: impl FnOnce(Arc<HashMap<String, CoreTrack>>, Arc<Mutex<Now>>, &Dirs, &Settings) -> Option<Arc<Player>>) -> Self {
+        let settings = store::load_settings(&dirs.config);
+        let overrides = store::load_overrides(&dirs.config);
+        let stats = store::load_stats(&dirs.config);
+        let playlists = store::load_playlists(&dirs.config);
+        let tracks = store::load_cache(&dirs.real_config).map(|c| c.tracks).unwrap_or_default();
+
+        let covers = dirs.covers();
+        let mut items = Vec::with_capacity(tracks.len());
+        for t in &tracks {
+            let o = overrides.get(&t.id);
+            if o.is_some_and(|o| o.hidden) {
+                continue;
+            }
+            let cover_name = o.and_then(|o| o.cover.clone()).or_else(|| t.cover.clone());
+            let full = cover_name.map(|n| covers.join(n)).filter(|p| p.is_file());
+            let thumb = full.as_ref().map(|f| echo_core::thumbs::existing(f).unwrap_or_else(|| f.clone()));
+            items.push(Item {
+                id: t.id.clone(),
+                title: o.and_then(|o| o.title.clone()).unwrap_or_else(|| t.title.clone()).into(),
+                artist: o.and_then(|o| o.artist.clone()).unwrap_or_else(|| t.artist.clone()).into(),
+                album: o.and_then(|o| o.album.clone()).unwrap_or_else(|| t.album.clone()).into(),
+                duration_ms: t.duration_ms,
+                duration: if t.duration_ms > 0 { mmss(t.duration_ms) } else { "—".into() }.into(),
+                thumb,
+                cover: full,
+                video: t.video,
+            });
+        }
+        let index_of: HashMap<String, usize> = items.iter().enumerate().map(|(i, it)| (it.id.clone(), i)).collect();
+        let core: Arc<HashMap<String, CoreTrack>> = Arc::new(tracks.into_iter().map(|t| (t.id.clone(), t)).collect());
+        let now = Arc::new(Mutex::new(Now::default()));
+        let player = if core.is_empty() { None } else { player_factory(core.clone(), now.clone(), &dirs, &settings) };
+        let th = Theme::new(&settings.palette, resolved_dark(&settings), settings.radius, &settings.text_size);
+        let volume = settings.volume as f32 / 100.0;
+        let mut me = Echo {
+            th,
+            settings,
+            dirs,
+            items,
+            index_of,
+            core,
+            overrides,
+            stats,
+            playlists,
+            player,
+            now,
+            view: View::Listen,
+            tab: Tab::Songs,
+            sort: Sort::Title,
+            query: String::new(),
+            visible: Vec::new(),
+            queue: Vec::new(),
+            shuffle: false,
+            repeat: "off".into(),
+            volume,
+            muted: false,
+            seek_spot: Spot::default(),
+            vol_spot: Spot::default(),
+            lyrics_open: false,
+            search_focus: false,
+            sort_open: false,
+            lyrics_for: None,
+            lyrics: None,
+            shown: vec![0.0; 32],
+            focus: cx.focus_handle(),
+        };
+        me.refilter();
+        // Pour les essais et les captures : vue de départ, et lecture sans son.
+        match std::env::var("ECHO_VIEW").as_deref() {
+            Ok("library") => me.view = View::Library,
+            Ok("playlists") => me.view = View::Playlists,
+            Ok("settings") => me.view = View::Settings,
+            _ => {}
+        }
+        if let Some(n) = std::env::var("ECHO_PLAY").ok().and_then(|v| v.parse::<usize>().ok()) {
+            me.volume = 0.0;
+            me.apply_volume();
+            me.queue = me.visible.clone();
+            let pos = n.min(me.queue.len().saturating_sub(1));
+            me.play_at(pos);
+            if let Some(p) = &me.player {
+                p.visual(me.view == View::Listen);
+            }
+        }
+        me
+    }
+
+    /// Une touche : saisie dans la recherche, ou raccourci du lecteur.
+    pub fn key_down(&mut self, ev: &gpui::KeyDownEvent, cx: &mut Context<Self>) {
+        let k = &ev.keystroke;
+        if k.modifiers.control || k.modifiers.platform || k.modifiers.alt {
+            return;
+        }
+        if self.search_focus {
+            let before = self.query.clone();
+            match k.key.as_str() {
+                "escape" => {
+                    self.search_focus = false;
+                    self.query.clear();
+                }
+                "enter" => self.search_focus = false,
+                "backspace" => {
+                    self.query.pop();
+                }
+                _ => {
+                    if let Some(c) = k.key_char.as_ref().filter(|c| !c.chars().any(char::is_control)) {
+                        self.query.push_str(c);
+                    }
+                }
+            }
+            if self.query != before {
+                self.refilter();
+            }
+            cx.notify();
+            return;
+        }
+        match k.key.as_str() {
+            "space" => self.toggle_play(),
+            "l" => self.lyrics_open = !self.lyrics_open,
+            "escape" => {
+                self.lyrics_open = false;
+                self.sort_open = false;
+                if !self.query.is_empty() {
+                    self.query.clear();
+                    self.refilter();
+                }
+            }
+            "right" => {
+                if let Some(p) = &self.player {
+                    p.media_control("seek-forward");
+                }
+            }
+            "left" => {
+                if let Some(p) = &self.player {
+                    p.media_control("seek-backward");
+                }
+            }
+            _ => return,
+        }
+        cx.notify();
+    }
+
+    pub fn dark(&self) -> bool {
+        resolved_dark(&self.settings)
+    }
+
+    /// Les couleurs suivent les réglages (palette, thème, rayon, taille du texte).
+    pub fn restyle(&mut self) {
+        self.th = Theme::new(&self.settings.palette, resolved_dark(&self.settings), self.settings.radius, &self.settings.text_size);
+    }
+
+    pub fn font(&self) -> &'static str {
+        match self.settings.font.as_str() {
+            "sora" => "Sora",
+            "outfit" => "Outfit",
+            _ => "Space Grotesk",
+        }
+    }
+
+    /// Un réglage a changé : enregistré, appliqué au lecteur, thème mis à jour.
+    pub fn settings_changed(&mut self, cx: &mut Context<Self>) {
+        store::save_settings(&self.dirs.config, &self.settings);
+        self.restyle();
+        if let Some(p) = &self.player {
+            p.configure(&self.settings);
+        }
+        cx.notify();
+    }
+
+    // ---------- bibliothèque et recherche ----------
+
+    /// Recalcule la liste affichée : recherche (sans accents ni majuscules), puis tri.
+    pub fn refilter(&mut self) {
+        let needle = echo_core::lyrics::fold(&self.query);
+        let mut v: Vec<usize> = (0..self.items.len())
+            .filter(|&i| {
+                if needle.is_empty() {
+                    return true;
+                }
+                let it = &self.items[i];
+                echo_core::lyrics::fold(&format!("{} {} {}", it.title, it.artist, it.album)).contains(&needle)
+            })
+            .collect();
+        let items = &self.items;
+        match self.sort {
+            Sort::Title => v.sort_by_cached_key(|&i| echo_core::lyrics::fold(&items[i].title)),
+            Sort::Artist => v.sort_by_cached_key(|&i| (echo_core::lyrics::fold(&items[i].artist), echo_core::lyrics::fold(&items[i].title))),
+            Sort::Album => v.sort_by_cached_key(|&i| (echo_core::lyrics::fold(&items[i].album), echo_core::lyrics::fold(&items[i].title))),
+            Sort::Duration => v.sort_by_key(|&i| items[i].duration_ms),
+        }
+        self.visible = v;
+    }
+
+    pub fn current_row(&self) -> Option<usize> {
+        let id = self.now.lock().unwrap().id.clone()?;
+        self.index_of.get(&id).copied()
+    }
+
+    pub fn is_favorite(&self, id: &str) -> bool {
+        self.stats.favorites.iter().any(|f| f == id)
+    }
+
+    pub fn toggle_favorite(&mut self, id: &str) {
+        if self.is_favorite(id) {
+            self.stats.favorites.retain(|f| f != id);
+        } else {
+            self.stats.favorites.insert(0, id.to_string());
+        }
+        let _ = store::save_stats(&self.dirs.config, &self.stats);
+    }
+
+    // ---------- file d'attente ----------
+
+    pub fn queue_ids(&self) -> Vec<String> {
+        self.queue.iter().filter_map(|&i| self.items.get(i).map(|it| it.id.clone())).collect()
+    }
+
+    /// Rang dans la file du morceau qui joue.
+    pub fn current_pos(&self) -> Option<usize> {
+        let row = self.current_row()?;
+        self.queue.iter().position(|&r| r == row)
+    }
+
+    /// Clic dans la bibliothèque : la liste affichée devient la file, et le morceau joue.
+    pub fn play_from_list(&mut self, row: usize) {
+        if self.items.is_empty() {
+            return;
+        }
+        self.queue = self.visible.clone();
+        let pos = self.queue.iter().position(|&r| r == row).unwrap_or(0);
+        self.play_at(pos);
+    }
+
+    pub fn play_at(&self, pos: usize) {
+        if let Some(player) = &self.player {
+            player.play(self.queue_ids(), pos, true, None, self.shuffle, self.repeat.clone());
+        }
+    }
+
+    /// Aléatoire : la liste affichée devient la file, et un morceau part au hasard.
+    pub fn play_shuffled(&mut self) {
+        if self.items.is_empty() || self.visible.is_empty() {
+            return;
+        }
+        self.shuffle = true;
+        self.queue = self.visible.clone();
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() as usize).unwrap_or(0);
+        self.play_at(seed % self.queue.len());
+    }
+
+    /// Lecture ou pause ; sans file, joue la bibliothèque depuis le début.
+    pub fn toggle_play(&mut self) {
+        let playing = self.now.lock().unwrap().playing;
+        if self.queue.is_empty() && !playing {
+            if let Some(&first) = self.visible.first() {
+                self.play_from_list(first);
+            }
+            return;
+        }
+        if let Some(p) = &self.player {
+            p.set_playing(!playing);
+        }
+    }
+
+    pub fn queue_changed(&self, hint: usize) {
+        let Some(player) = &self.player else { return };
+        let ids = self.queue_ids();
+        match self.current_pos() {
+            Some(cur) => player.queue(ids, cur, self.shuffle, self.repeat.clone()),
+            None if !ids.is_empty() => player.play(ids.clone(), hint.min(ids.len() - 1), true, None, self.shuffle, self.repeat.clone()),
+            None => player.set_playing(false),
+        }
+    }
+
+    pub fn remove_from_queue(&mut self, pos: usize) {
+        if pos < self.queue.len() {
+            self.queue.remove(pos);
+            self.queue_changed(pos);
+        }
+    }
+
+    pub fn move_in_queue(&mut self, from: usize, to: usize) {
+        if from < self.queue.len() && to < self.queue.len() && from != to {
+            let item = self.queue.remove(from);
+            self.queue.insert(to, item);
+            self.queue_changed(to);
+        }
+    }
+
+    /// « Vider » garde seulement le morceau qui joue.
+    pub fn clear_queue(&mut self) {
+        let keep = self.current_pos().map(|p| self.queue[p]);
+        self.queue.clear();
+        if let Some(row) = keep {
+            self.queue.push(row);
+            self.queue_changed(0);
+        }
+    }
+
+    pub fn set_repeat(&mut self, mode: &str) {
+        self.repeat = mode.to_string();
+        self.queue_changed(0);
+    }
+
+    pub fn set_shuffle(&mut self, on: bool) {
+        self.shuffle = on;
+        self.queue_changed(0);
+    }
+
+    pub fn apply_volume(&mut self) {
+        if let Some(p) = &self.player {
+            p.volume(self.volume as f64, self.muted);
+        }
+    }
+
+    // ---------- paroles ----------
+
+    pub fn refresh_lyrics(&mut self) {
+        let id = self.now.lock().unwrap().id.clone();
+        if id == self.lyrics_for {
+            return;
+        }
+        self.lyrics = id.as_ref().and_then(|id| self.core.get(id)).and_then(|t| find_lyrics(&self.dirs, t));
+        self.lyrics_for = id;
+    }
+
+    /// Spectre lissé : montée franche mais amortie, descente lente (comme dans drawVisual).
+    pub fn smooth_spectrum(&mut self) {
+        let target = self.now.lock().unwrap().bands.clone();
+        for (i, v) in self.shown.iter_mut().enumerate() {
+            let t = target.get(i).copied().unwrap_or(0) as f32 / 255.0;
+            *v += (t - *v) * if t > *v { 0.35 } else { 0.1 };
+        }
+    }
+}
+
+fn resolved_dark(s: &Settings) -> bool {
+    match s.theme.as_str() {
+        "light" => false,
+        _ => true,
+    }
+}
