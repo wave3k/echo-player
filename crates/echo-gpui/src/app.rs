@@ -227,6 +227,11 @@ pub struct Echo {
 
     pub volume: f32,
     pub muted: bool,
+    pub radius_spot: Spot,
+    pub settings_section: usize,
+    pub settings_scroll: gpui::ScrollHandle,
+    pub sound_open: bool,
+    pub update_note: Option<String>,
     pub seek_spot: Spot,
     pub vol_spot: Spot,
     pub lyrics_open: bool,
@@ -327,6 +332,11 @@ impl Echo {
             repeat: "off".into(),
             volume,
             muted: false,
+            radius_spot: Spot::default(),
+            settings_section: 0,
+            settings_scroll: gpui::ScrollHandle::new(),
+            sound_open: false,
+            update_note: None,
             seek_spot: Spot::default(),
             vol_spot: Spot::default(),
             lyrics_open: false,
@@ -622,6 +632,7 @@ impl Echo {
     pub fn settings_changed(&mut self, cx: &mut Context<Self>) {
         store::save_settings(&self.dirs.config, &self.settings);
         self.restyle();
+        self.apply_services();
         if let Some(p) = &self.player {
             p.configure(&self.settings);
         }

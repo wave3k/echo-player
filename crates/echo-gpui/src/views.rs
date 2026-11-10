@@ -167,7 +167,7 @@ impl Echo {
                     .child(self.nav_item(cx, "playlist", "Playlists", View::Playlists))
                     .child(self.nav_item(cx, "settings", "Réglages", View::Settings)),
             )
-            .child(div().flex_1())
+            .child(if self.view == View::Settings { self.settings_nav(cx).into_any_element() } else { div().flex_1().into_any_element() })
             .child(
                 div()
                     .flex()
@@ -835,10 +835,6 @@ impl Echo {
             .into_any_element()
     }
 
-    fn settings_view(&self, cx: &mut Context<Self>) -> AnyElement {
-        crate::settings::view(self, cx)
-    }
-
     // ---------------------------------------------------------------- paroles
 
     fn lyrics_overlay(&self, cx: &mut Context<Self>, now: &Now) -> AnyElement {
@@ -917,7 +913,7 @@ impl Render for Echo {
             View::Listen => self.listen_view(cx, &now, vw),
             View::Library => self.library_view(cx, vw),
             View::Playlists => self.playlists_view(cx),
-            View::Settings => self.settings_view(cx),
+            View::Settings => self.settings_view(cx, vw),
         };
 
         div()

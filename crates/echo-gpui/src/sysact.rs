@@ -1,0 +1,129 @@
+//! Actions « système » des réglages : cache, sauvegarde des réglages, démarrage avec la
+//! session, mises à jour, services (touches média, Discord).
+
+use crate::app::Echo;
+use crate::overlay::{Prompt, PromptAct};
+use echo_core::store;
+use gpui::Context;
+use std::path::PathBuf;
+
+fn folder_size(path: &std::path::Path) -> u64 {
+    std::fs::read_dir(path).map(|r| r.flatten().filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum()).unwrap_or(0)
+}
+
+impl Echo {
+    /// Place prise par le cache jetable : vignettes, aperçus de pochettes en ligne, photos.
+    pub fn cache_bytes(&self) -> u64 {
+        let covers = self.dirs.covers();
+        folder_size(&echo_core::thumbs::dir(&covers)) + folder_size(&covers.join("candidates")) + folder_size(&covers.join("artists")) + folder_size(&self.dirs.my_covers())
+    }
+
+    /// Vide ce qui se refait tout seul (les pochettes d'origine restent).
+    pub fn clear_cache(&mut self) {
+        let covers = self.dirs.covers();
+        for d in [echo_core::thumbs::dir(&covers), covers.join("candidates"), covers.join("artists")] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+        self.toast("Cache vidé : les vignettes se refont toutes seules.");
+    }
+
+    pub fn open_path(&self, path: PathBuf) {
+        let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+    }
+
+    pub fn export_settings(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_new_path(&PathBuf::from(std::env::var("HOME").unwrap_or_default()), Some("echo-reglages.json"));
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(path))) = rx.await {
+                let _ = this.update(cx, |this: &mut Echo, cx| {
+                    match serde_json::to_vec_pretty(&this.settings).map_err(|e| e.to_string()).and_then(|b| std::fs::write(&path, b).map_err(|e| e.to_string())) {
+                        Ok(()) => this.toast("Réglages exportés."),
+                        Err(e) => this.toast(format!("Export impossible : {e}")),
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn import_settings(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Importer des réglages".into()) });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await {
+                if let Some(path) = paths.into_iter().next() {
+                    let _ = this.update(cx, |this: &mut Echo, cx| {
+                        match std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<store::Settings>(&b).map_err(|e| e.to_string())) {
+                            Ok(mut s) => {
+                                // Les dossiers de ce poste restent ceux de ce poste.
+                                s.folders = this.settings.folders.clone();
+                                this.settings = s;
+                                this.settings_changed(cx);
+                                this.toast("Réglages importés.");
+                            }
+                            Err(e) => this.toast(format!("Fichier de réglages illisible : {e}")),
+                        }
+                        cx.notify();
+                    });
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub fn ask_reset(&mut self) {
+        self.ask(Prompt {
+            title: "Réinitialiser les réglages ?".into(),
+            text: "Tout revient à l'état d'origine (apparence, son, lecture). Tes dossiers, playlists et favoris restent.".into(),
+            input: None,
+            actions: vec![("Annuler", false, PromptAct::Cancel), ("Réinitialiser", true, PromptAct::ResetSettings)],
+        });
+    }
+
+    /// Touches média, Discord et démarrage avec la session suivent les réglages.
+    pub fn apply_services(&mut self) {
+        let retired = self.services.mpris.lock().ok().and_then(|mut m| m.set_enabled(self.settings.media_keys));
+        drop(retired);
+        self.services.set_discord(self.settings.discord);
+        let desktop = PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config/autostart/echo-gpui.desktop");
+        if self.settings.autostart {
+            if let Ok(exe) = std::env::current_exe() {
+                let entry = format!("[Desktop Entry]\nType=Application\nName=Écho\nComment=Lecteur de musique\nExec={}\nX-GNOME-Autostart-enabled=true\n", exe.display());
+                if let Some(dir) = desktop.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let _ = std::fs::write(&desktop, entry);
+            }
+        } else {
+            let _ = std::fs::remove_file(&desktop);
+        }
+    }
+
+    /// Cherche une version plus récente sur GitHub (releases du dépôt d'Écho).
+    pub fn check_update(&mut self, cx: &mut Context<Self>) {
+        self.update_note = Some("Recherche…".into());
+        cx.spawn(async move |this, cx| {
+            let work = cx.background_executor().spawn(async move {
+                let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+                rt.block_on(async {
+                    let client = echo_core::lyrics::client()?;
+                    let res = client.get("https://api.github.com/repos/wave3k/echo-player/releases/latest").send().await.map_err(|e| e.to_string())?;
+                    let json: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
+                    Ok::<String, String>(json["tag_name"].as_str().unwrap_or("").trim_start_matches('v').to_string())
+                })
+            });
+            let result = work.await;
+            let _ = this.update(cx, |this: &mut Echo, cx| {
+                let current = env!("CARGO_PKG_VERSION");
+                this.update_note = Some(match result {
+                    Ok(v) if v.is_empty() => "Version introuvable.".to_string(),
+                    Ok(v) if v != current => format!("Écho {v} est disponible (installée : {current})."),
+                    Ok(_) => format!("Écho est à jour ({current})."),
+                    Err(e) => format!("Pas de réponse : {e}"),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}

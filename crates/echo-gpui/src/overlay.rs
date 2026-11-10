@@ -20,6 +20,7 @@ pub enum PromptAct {
     SmartPlaylist(String),
     Rename(String),
     Delete(String),
+    ResetSettings,
 }
 
 pub struct Prompt {
@@ -223,6 +224,18 @@ impl Echo {
                     pl.name = name;
                     self.save_playlists();
                 }
+            }
+            PromptAct::ResetSettings => {
+                let folders = self.settings.folders.clone();
+                self.settings = echo_core::store::Settings::default();
+                self.settings.folders = folders;
+                echo_core::store::save_settings(&self.dirs.config, &self.settings);
+                self.restyle();
+                self.apply_services();
+                if let Some(p) = &self.player {
+                    p.configure(&self.settings);
+                }
+                self.toast("Réglages réinitialisés.");
             }
             PromptAct::Delete(id) => {
                 self.playlists.retain(|p| p.id != id);

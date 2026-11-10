@@ -12,6 +12,7 @@ mod overlay;
 mod playlists_ui;
 mod services;
 mod settings;
+mod sysact;
 mod theme;
 mod ui;
 mod views;
