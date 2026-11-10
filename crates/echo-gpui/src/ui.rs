@@ -58,6 +58,13 @@ pub fn icon_hover(name: &str, size: f32, color: impl Into<Hsla>, hover: impl Int
     icon(name, size, color).id(SharedString::from(format!("{group}-{name}"))).group_hover(group, move |s| s.text_color(hover))
 }
 
+/// Une image qui remplit sa case en gardant ses proportions (« cover »). GPUI ne rogne pas
+/// l'image aux coins arrondis du cadre : le rayon se donne à l'image elle-même.
+pub fn fit_img(path: &std::path::PathBuf, radius: f32) -> gpui::Img {
+    use gpui::StyledImage;
+    gpui::img(path.clone()).size_full().object_fit(gpui::ObjectFit::Cover).rounded(px(radius))
+}
+
 /// `.icon-btn` : carré de 34 px, couleur atténuée, survol plus marqué.
 pub fn icon_btn(th: &Theme, id: impl Into<ElementId>, name: &str, icon_size: f32, on: bool) -> Stateful<Div> {
     let line = th.line;

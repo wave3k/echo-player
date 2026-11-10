@@ -1,7 +1,7 @@
 //! L'affichage d'Écho en mode normal : menu, barre de lecture, Écouter, Bibliothèque,
 //! Playlists, Réglages. Les dimensions viennent de styles.css (mode normal).
 
-use crate::app::{Echo, Item, Now, Sort, Tab, View};
+use crate::app::{AlbumSort, ArtistSort, Echo, Item, Now, Sort, Tab, View};
 use crate::theme::{alpha, Theme};
 use crate::ui::*;
 use gpui::{
@@ -34,11 +34,40 @@ impl Render for DragGhost {
     }
 }
 
+/// Un choix de tri, pour l'un des trois onglets.
+#[derive(Clone, Copy)]
+enum SortPick {
+    Song(Sort),
+    Album(AlbumSort),
+    Artist(ArtistSort),
+}
+
+impl SortPick {
+    fn is_current(&self, e: &Echo) -> bool {
+        match self {
+            SortPick::Song(s) => e.tab == Tab::Songs && e.sort == *s,
+            SortPick::Album(s) => e.tab == Tab::Albums && e.album_sort == *s,
+            SortPick::Artist(s) => e.tab == Tab::Artists && e.artist_sort == *s,
+        }
+    }
+
+    fn apply(&self, e: &mut Echo) {
+        match self {
+            SortPick::Song(s) => {
+                e.sort = *s;
+                e.refilter();
+            }
+            SortPick::Album(s) => e.album_sort = *s,
+            SortPick::Artist(s) => e.artist_sort = *s,
+        }
+    }
+}
+
 /// Une pochette carrée : l'image rognée, ou le dégradé de la palette.
 fn cover_box(th: &Theme, path: Option<&PathBuf>, side: f32, radius: f32) -> Div {
     let base = div().size(px(side)).flex_none().rounded(px(radius)).overflow_hidden();
     match path {
-        Some(p) => base.bg(th.cover_bg).child(img(p.clone()).size_full().object_fit(ObjectFit::Cover)),
+        Some(p) => base.bg(th.cover_bg).child(fit_img(p, radius)),
         None => base.bg(linear_gradient(
             140.0,
             linear_color_stop(th.accent, 0.0),
@@ -51,7 +80,7 @@ fn cover_box(th: &Theme, path: Option<&PathBuf>, side: f32, radius: f32) -> Div 
 fn thumb(th: &Theme, path: Option<&PathBuf>) -> Div {
     let base = div().size(px(36.0)).flex_none().rounded(px(th.soft)).overflow_hidden();
     match path {
-        Some(p) => base.bg(th.line).child(img(p.clone()).size_full().object_fit(ObjectFit::Cover)),
+        Some(p) => base.bg(th.line).child(fit_img(p, th.soft)),
         None => base.bg(th.line).flex().items_center().justify_center().text_color(th.muted2).child(icon("note", 15.0, th.muted2)),
     }
 }
@@ -496,27 +525,52 @@ impl Echo {
     // --------------------------------------------------------- Bibliothèque
 
     fn sort_label(&self) -> &'static str {
-        match self.sort {
-            Sort::Title => "Titre",
-            Sort::Artist => "Artiste",
-            Sort::Album => "Album",
-            Sort::Duration => "Durée",
+        match self.tab {
+            Tab::Songs => match self.sort {
+                Sort::Title => "Titre",
+                Sort::Artist => "Artiste",
+                Sort::Album => "Album",
+                Sort::Duration => "Durée",
+            },
+            Tab::Albums => match self.album_sort {
+                AlbumSort::Name => "Titre",
+                AlbumSort::Artist => "Artiste",
+                AlbumSort::Year => "Année",
+                AlbumSort::Added => "Ajout récent",
+            },
+            Tab::Artists => match self.artist_sort {
+                ArtistSort::Name => "Nom",
+                ArtistSort::Count => "Morceaux",
+                ArtistSort::Plays => "Écoutes",
+            },
         }
     }
 
-    fn library_view(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// Les choix du tri : ils dépendent de l'onglet.
+    fn sort_choices(&self) -> Vec<(&'static str, SortPick)> {
+        match self.tab {
+            Tab::Songs => vec![("Titre", SortPick::Song(Sort::Title)), ("Artiste", SortPick::Song(Sort::Artist)), ("Album", SortPick::Song(Sort::Album)), ("Durée", SortPick::Song(Sort::Duration))],
+            Tab::Albums => vec![("Titre", SortPick::Album(AlbumSort::Name)), ("Artiste", SortPick::Album(AlbumSort::Artist)), ("Année", SortPick::Album(AlbumSort::Year)), ("Ajout récent", SortPick::Album(AlbumSort::Added))],
+            Tab::Artists => vec![("Nom", SortPick::Artist(ArtistSort::Name)), ("Morceaux", SortPick::Artist(ArtistSort::Count)), ("Écoutes", SortPick::Artist(ArtistSort::Plays))],
+        }
+    }
+
+    fn library_view(&self, cx: &mut Context<Self>, vw: f32) -> AnyElement {
         let th = self.th;
         let tabs = seg_frame(&th)
             .child(seg_item(&th, "tab-songs", "Morceaux", self.tab == Tab::Songs).on_click(cx.listener(|this, _e, _w, cx| {
                 this.tab = Tab::Songs;
+                this.lib_open = None;
                 cx.notify();
             })))
             .child(seg_item(&th, "tab-albums", "Albums", self.tab == Tab::Albums).on_click(cx.listener(|this, _e, _w, cx| {
                 this.tab = Tab::Albums;
+                this.lib_open = None;
                 cx.notify();
             })))
             .child(seg_item(&th, "tab-artists", "Artistes", self.tab == Tab::Artists).on_click(cx.listener(|this, _e, _w, cx| {
                 this.tab = Tab::Artists;
+                this.lib_open = None;
                 cx.notify();
             })));
 
@@ -547,7 +601,7 @@ impl Echo {
                     .truncate()
                     .text_size(px(th.rem(0.88)))
                     .text_color(if self.query.is_empty() { th.muted2 } else { th.text })
-                    .child(if self.query.is_empty() { "Rechercher un titre, un artiste…".to_string() } else { format!("{}{}", self.query, if searching { "▏" } else { "" }) }),
+                    .child(if self.query.is_empty() { match self.tab { Tab::Albums => "Rechercher un album…", Tab::Artists => "Rechercher un artiste…", Tab::Songs => "Rechercher un titre, un artiste…" }.to_string() } else { format!("{}{}", self.query, if searching { "▏" } else { "" }) }),
             )
             .child(
                 div()
@@ -592,8 +646,9 @@ impl Echo {
                 .border_1()
                 .border_color(th.line2)
                 .shadow_lg();
-            for (key, label) in [(Sort::Title, "Titre"), (Sort::Artist, "Artiste"), (Sort::Album, "Album"), (Sort::Duration, "Durée")] {
-                let on = self.sort == key;
+            for (key, pick) in self.sort_choices().into_iter().map(|(l, p)| (l, p)) {
+                let label = key;
+                let on = pick.is_current(self);
                 let hover = th.hover;
                 menu = menu.child(
                     div()
@@ -605,9 +660,8 @@ impl Echo {
                         .text_color(if on { th.accent } else { th.text })
                         .hover(move |s| s.bg(hover))
                         .on_click(cx.listener(move |this, _e, _w, cx| {
-                            this.sort = key;
+                            pick.apply(this);
                             this.sort_open = false;
-                            this.refilter();
                             cx.notify();
                         }))
                         .child(label),
@@ -630,7 +684,7 @@ impl Echo {
 
         let body: AnyElement = match self.tab {
             Tab::Songs => self.songs_list(cx),
-            _ => div().text_color(th.muted).child("Bientôt : cette vue arrive.").into_any_element(),
+            _ => self.browse_body(cx, vw),
         };
 
         div().flex().flex_col().size_full().child(head).child(body).into_any_element()
@@ -750,33 +804,6 @@ impl Echo {
             .into_any_element()
     }
 
-    // ------------------------------------------------- Playlists (à venir)
-
-    fn playlists_view(&self, _cx: &mut Context<Self>) -> AnyElement {
-        let th = self.th;
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .mb_of(10.0)
-                    .child(view_title(&th, "Playlists"))
-                    .child(
-                        div()
-                            .flex()
-                            .gap_of(10.0)
-                            .child(ghost_btn(&th, "import-pl", Some("download"), "Importer", false))
-                            .child(primary_btn(&th, "new-pl", Some("plus"), "Nouvelle playlist")),
-                    ),
-            )
-            .child(div().text_color(th.muted).child("Bientôt : les playlists arrivent."))
-            .into_any_element()
-    }
-
     fn settings_view(&self, cx: &mut Context<Self>) -> AnyElement {
         crate::settings::view(self, cx)
     }
@@ -856,7 +883,7 @@ impl Render for Echo {
 
         let main: AnyElement = match self.view {
             View::Listen => self.listen_view(cx, &now, vw),
-            View::Library => self.library_view(cx),
+            View::Library => self.library_view(cx, vw),
             View::Playlists => self.playlists_view(cx),
             View::Settings => self.settings_view(cx),
         };

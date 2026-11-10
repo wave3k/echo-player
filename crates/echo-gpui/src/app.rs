@@ -1,6 +1,7 @@
 //! L'état d'Écho (bibliothèque, file d'attente, lecteur, réglages) et ses opérations.
 //! L'affichage est dans `views.rs`.
 
+use crate::browse::Browse;
 use crate::theme::Theme;
 use crate::ui::{mmss, Spot};
 use echo_core::library::Track as CoreTrack;
@@ -71,6 +72,28 @@ pub enum Sort {
     Artist,
     Album,
     Duration,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum AlbumSort {
+    Name,
+    Artist,
+    Year,
+    Added,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum ArtistSort {
+    Name,
+    Count,
+    Plays,
+}
+
+/// La page ouverte dans Albums ou Artistes (clé de l'album ou de l'artiste).
+#[derive(Clone, PartialEq)]
+pub enum Open {
+    Album(String),
+    Artist(String),
 }
 
 /// Ce que le lecteur dit de lui-même (événements « player » et « spectrum »).
@@ -155,6 +178,12 @@ pub struct Echo {
     pub view: View,
     pub tab: Tab,
     pub sort: Sort,
+    pub album_sort: AlbumSort,
+    pub artist_sort: ArtistSort,
+    pub lib_open: Option<Open>,
+    pub browse: Browse,
+    /// Identifiant de la playlist ouverte (une des siennes, ou « auto:… » / « artist:… »).
+    pub pl_open: String,
     pub query: String,
     /// Indices dans `items` : la bibliothèque dans l'ordre choisi, filtrée par la recherche.
     pub visible: Vec<usize>,
@@ -236,6 +265,11 @@ impl Echo {
             view: View::Listen,
             tab: Tab::Songs,
             sort: Sort::Title,
+            album_sort: AlbumSort::Name,
+            artist_sort: ArtistSort::Name,
+            lib_open: None,
+            browse: Browse::default(),
+            pl_open: String::new(),
             query: String::new(),
             visible: Vec::new(),
             queue: Vec::new(),
@@ -254,12 +288,41 @@ impl Echo {
             focus: cx.focus_handle(),
         };
         me.refilter();
+        me.rebuild_browse();
         // Pour les essais et les captures : vue de départ, et lecture sans son.
         match std::env::var("ECHO_VIEW").as_deref() {
             Ok("library") => me.view = View::Library,
+            Ok("albums") | Ok("artists") => me.view = View::Library,
             Ok("playlists") => me.view = View::Playlists,
             Ok("settings") => me.view = View::Settings,
             _ => {}
+        }
+        match std::env::var("ECHO_TAB").as_deref() {
+            Ok("albums") => me.tab = Tab::Albums,
+            Ok("artists") => me.tab = Tab::Artists,
+            _ => {}
+        }
+        if let Ok(v) = std::env::var("ECHO_OPEN") {
+            // « artist:3 » ou « album:0 » : ouvre la page du n-ième artiste ou album.
+            if let Some((kind, n)) = v.split_once(':') {
+                let n: usize = n.parse().unwrap_or(0);
+                if kind == "artist" {
+                    let order = me.sorted_artists();
+                    if let Some(&i) = order.get(n) {
+                        me.tab = Tab::Artists;
+                        me.lib_open = Some(Open::Artist(me.browse.artists[i].key.clone()));
+                    }
+                } else if kind == "album" {
+                    let order = me.sorted_albums();
+                    if let Some(&i) = order.get(n) {
+                        me.tab = Tab::Albums;
+                        me.lib_open = Some(Open::Album(me.browse.albums[i].key.clone()));
+                    }
+                }
+            }
+        }
+        if let Ok(id) = std::env::var("ECHO_PL") {
+            me.pl_open = id;
         }
         if let Some(n) = std::env::var("ECHO_PLAY").ok().and_then(|v| v.parse::<usize>().ok()) {
             me.volume = 0.0;
@@ -329,6 +392,48 @@ impl Echo {
         cx.notify();
     }
 
+    /// Albums, artistes et listes automatiques : à refaire quand la bibliothèque, les favoris
+    /// ou les écoutes changent.
+    pub fn rebuild_browse(&mut self) {
+        self.browse = Browse::build(&self.items, &self.core, &self.stats);
+    }
+
+    /// Lit une liste de morceaux (album, artiste, playlist), au début ou à partir de `start`.
+    /// Les vidéos sans piste son sont laissées de côté.
+    pub fn play_rows(&mut self, rows: &[usize], start: Option<usize>, shuffle: bool) {
+        let playable: Vec<usize> = rows.iter().copied().filter(|&r| self.core.get(&self.items[r].id).is_none_or(|t| t.has_audio)).collect();
+        if playable.is_empty() {
+            return;
+        }
+        self.queue = playable;
+        if shuffle {
+            self.shuffle = true;
+        }
+        let at = start.and_then(|s| self.queue.iter().position(|&r| r == s));
+        let pos = at.unwrap_or_else(|| {
+            if shuffle {
+                let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() as usize).unwrap_or(0);
+                seed % self.queue.len()
+            } else {
+                0
+            }
+        });
+        self.play_at(pos);
+    }
+
+    /// Ajoute des morceaux à la fin de la file.
+    pub fn enqueue_rows(&mut self, rows: &[usize]) {
+        let was_empty = self.queue.is_empty();
+        for &r in rows {
+            if self.core.get(&self.items[r].id).is_none_or(|t| t.has_audio) {
+                self.queue.push(r);
+            }
+        }
+        if !was_empty {
+            self.queue_changed(self.queue.len());
+        }
+    }
+
     pub fn dark(&self) -> bool {
         resolved_dark(&self.settings)
     }
@@ -396,6 +501,7 @@ impl Echo {
             self.stats.favorites.insert(0, id.to_string());
         }
         let _ = store::save_stats(&self.dirs.config, &self.stats);
+        self.rebuild_browse();
     }
 
     // ---------- file d'attente ----------

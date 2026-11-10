@@ -3,7 +3,10 @@
 
 mod app;
 mod assets;
+mod browse;
+mod browse_ui;
 mod embedded;
+mod playlists_ui;
 mod settings;
 mod theme;
 mod ui;
