@@ -5,21 +5,51 @@
 use echo_core::library::Track as CoreTrack;
 use echo_core::lyrics::{Line, Lyrics, Query};
 use echo_core::player::{Host, Player};
+use echo_core::store::Settings;
 use gpui::{
     div, img, prelude::*, px, rgb, size, uniform_list, AnyElement, App, Application, Bounds, Context,
     FocusHandle, KeyDownEvent, ObjectFit, SharedString, StyledImage, Window, WindowBounds, WindowOptions,
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-const BG: u32 = 0x0c0d12;
-const PANEL: u32 = 0x10111a;
-const LINE: u32 = 0x1c1d28;
-const TEXT: u32 = 0xe8e9ee;
-const MUTED: u32 = 0x8b8d99;
-const ACCENT: u32 = 0x38bdf8;
+
+/// Les couleurs de l'interface, sombre ou claire.
+struct Palette {
+    bg: u32,
+    panel: u32,
+    line: u32,
+    text: u32,
+    muted: u32,
+    accent: u32,
+    sel: u32,
+    btn_bg: u32,
+    btn_fg: u32,
+    near1: u32,
+    near2: u32,
+    far: u32,
+}
+
+static DARK: Palette = Palette {
+    bg: 0x0c0d12, panel: 0x10111a, line: 0x1c1d28, text: 0xe8e9ee, muted: 0x8b8d99, accent: 0x38bdf8,
+    sel: 0x10202c, btn_bg: 0xf3f4f8, btn_fg: 0x0c0d12, near1: 0xb4b6c2, near2: 0x8b8d99, far: 0x5c5e6b,
+};
+static LIGHT: Palette = Palette {
+    bg: 0xf6f7fb, panel: 0xffffff, line: 0xe2e5ee, text: 0x161821, muted: 0x6a6e7e, accent: 0x0284c7,
+    sel: 0xe0f2fe, btn_bg: 0x161821, btn_fg: 0xffffff, near1: 0x4b5563, near2: 0x6b7280, far: 0x9ca3af,
+};
+static LIGHT_ON: AtomicBool = AtomicBool::new(false);
+
+fn pal() -> &'static Palette {
+    if LIGHT_ON.load(Ordering::Relaxed) {
+        &LIGHT
+    } else {
+        &DARK
+    }
+}
 
 struct Row {
     title: SharedString,
@@ -37,6 +67,8 @@ struct Now {
     playing: bool,
     /// Spectre du son (visualiseur), de 0 à 255 par bande.
     bands: Vec<u8>,
+    /// Vitesse à laquelle la position avance (1 : normale).
+    rate: f64,
 }
 
 /// L'application vue par le lecteur d'echo-core.
@@ -44,6 +76,7 @@ struct ProtoHost {
     tracks: Arc<HashMap<String, CoreTrack>>,
     now: Arc<Mutex<Now>>,
     dir: PathBuf,
+    settings: Settings,
 }
 
 impl Host for ProtoHost {
@@ -54,6 +87,7 @@ impl Host for ProtoHost {
             now.position_ms = payload["position_ms"].as_u64().unwrap_or(0);
             now.duration_ms = payload["duration_ms"].as_u64().unwrap_or(0);
             now.playing = payload["playing"].as_bool().unwrap_or(false);
+            now.rate = payload["rate"].as_f64().unwrap_or(1.0);
         } else if event == "spectrum" {
             if let Some(list) = payload.as_array() {
                 self.now.lock().unwrap().bands = list.iter().filter_map(|v| v.as_u64().map(|n| n.min(255) as u8)).collect();
@@ -65,8 +99,8 @@ impl Host for ProtoHost {
     fn track(&self, id: &str) -> Option<CoreTrack> {
         self.tracks.get(id).cloned()
     }
-    fn settings(&self) -> echo_core::store::Settings {
-        echo_core::store::Settings::default()
+    fn settings(&self) -> Settings {
+        self.settings.clone()
     }
     fn config_dir(&self) -> PathBuf {
         self.dir.clone()
@@ -81,6 +115,7 @@ enum View {
     Listen,
     Library,
     Lyrics,
+    Settings,
 }
 
 struct Echo {
@@ -100,6 +135,8 @@ struct Echo {
     query: String,
     visible: Vec<usize>,
     focus: FocusHandle,
+    settings: Settings,
+    settings_dir: PathBuf,
     core: Arc<HashMap<String, CoreTrack>>,
     /// Paroles du morceau qui joue (fichier .lrc, tags ou cache de recherche d'Écho).
     lyrics_for: Option<String>,
@@ -164,8 +201,8 @@ fn round_button(label: &'static str, big: bool) -> impl IntoElement {
         .justify_center()
         .size(px(if big { 44.0 } else { 32.0 }))
         .rounded_full()
-        .bg(rgb(if big { 0xf3f4f8 } else { PANEL }))
-        .text_color(rgb(if big { BG } else { TEXT }))
+        .bg(rgb(if big { pal().btn_bg } else { pal().panel }))
+        .text_color(rgb(if big { pal().btn_fg } else { pal().text }))
         .child(label)
 }
 
@@ -182,7 +219,7 @@ impl Echo {
 
     fn lyrics_view(&self, cx: &mut Context<Self>, current: Option<usize>, now: &Now) -> AnyElement {
         let title = current.map(|i| format!("{} · {}", self.rows[i].title, self.rows[i].artist)).unwrap_or_default();
-        let head = div().px_6().pt_5().child(div().text_xl().child("Paroles")).child(div().text_xs().text_color(rgb(MUTED)).child(title));
+        let head = div().px_6().pt_5().child(div().text_xl().child("Paroles")).child(div().text_xs().text_color(rgb(pal().muted)).child(title));
         let body: AnyElement = match &self.lyrics {
             Some(Lyrics { synced: Some(lines), .. }) => {
                 // La ligne chantée, et quelques-unes autour : elle reste au milieu.
@@ -199,10 +236,10 @@ impl Echo {
                         let Line { ms, text } = lines[i].clone();
                         let dist = i.abs_diff(cur);
                         let color = match dist {
-                            0 => ACCENT,
-                            1 => 0xb4b6c2,
-                            2 => 0x8b8d99,
-                            _ => 0x5c5e6b,
+                            0 => pal().accent,
+                            1 => pal().near1,
+                            2 => pal().near2,
+                            _ => pal().far,
                         };
                         div()
                             .id(("ly", i))
@@ -225,18 +262,133 @@ impl Echo {
                 .flex_1()
                 .px_6()
                 .pt_4()
-                .text_color(rgb(TEXT))
+                .text_color(rgb(pal().text))
                 .child(text.clone())
                 .into_any_element(),
-            Some(Lyrics { instrumental: true, .. }) => div().px_6().pt_6().text_color(rgb(MUTED)).child("Morceau instrumental").into_any_element(),
+            Some(Lyrics { instrumental: true, .. }) => div().px_6().pt_6().text_color(rgb(pal().muted)).child("Morceau instrumental").into_any_element(),
             _ => div()
                 .px_6()
                 .pt_6()
-                .text_color(rgb(MUTED))
+                .text_color(rgb(pal().muted))
                 .child("Pas de paroles pour ce morceau (fichier .lrc, tags ou recherche déjà faite dans Écho).")
                 .into_any_element(),
         };
         div().flex().flex_col().flex_1().min_w_0().min_h_0().child(head).child(body).into_any_element()
+    }
+
+    /// Un réglage a changé : enregistré, appliqué au lecteur, thème mis à jour.
+    fn settings_changed(&mut self, cx: &mut Context<Self>) {
+        echo_core::store::save_settings(&self.settings_dir, &self.settings);
+        LIGHT_ON.store(self.settings.theme == "light", Ordering::Relaxed);
+        if let Some(p) = &self.player {
+            p.configure(&self.settings);
+        }
+        cx.notify();
+    }
+
+    /// Une rangée de choix (un seul actif).
+    fn segments(&self, cx: &mut Context<Self>, group: &'static str, options: &'static [(&'static str, &'static str)], current: String, apply: fn(&mut Settings, &str)) -> impl IntoElement {
+        div().flex().gap_1().children(options.iter().enumerate().map(move |(i, (value, label))| {
+            let on = *value == current;
+            let value = *value;
+            div()
+                .id((group, i))
+                .px_3()
+                .py_1()
+                .rounded_md()
+                .cursor_pointer()
+                .border_1()
+                .border_color(rgb(if on { pal().accent } else { pal().line }))
+                .text_color(rgb(if on { pal().accent } else { pal().muted }))
+                .when(on, |d| d.bg(rgb(pal().sel)))
+                .on_click(cx.listener(move |this, _ev, _window, cx| {
+                    apply(&mut this.settings, value);
+                    this.settings_changed(cx);
+                }))
+                .child(*label)
+        }))
+    }
+
+    /// Un interrupteur.
+    fn toggle(&self, cx: &mut Context<Self>, id: &'static str, on: bool, apply: fn(&mut Settings, bool)) -> impl IntoElement {
+        div()
+            .id(id)
+            .cursor_pointer()
+            .w(px(40.0))
+            .h(px(22.0))
+            .rounded_full()
+            .p(px(2.0))
+            .flex()
+            .when(on, |d| d.justify_end())
+            .bg(rgb(if on { pal().accent } else { pal().line }))
+            .on_click(cx.listener(move |this, _ev, _window, cx| {
+                apply(&mut this.settings, !on);
+                this.settings_changed(cx);
+            }))
+            .child(div().size(px(18.0)).rounded_full().bg(rgb(0xffffff)))
+    }
+
+    fn setting_row(&self, label: &'static str, hint: &'static str, control: impl IntoElement) -> impl IntoElement {
+        div()
+            .flex()
+            .items_center()
+            .gap_4()
+            .py_3()
+            .border_b_1()
+            .border_color(rgb(pal().line))
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .child(div().child(label))
+                    .child(div().text_xs().text_color(rgb(pal().muted)).child(hint)),
+            )
+            .child(control)
+    }
+
+    fn settings_view(&self, cx: &mut Context<Self>) -> AnyElement {
+        let s = &self.settings;
+        let heading = |text: &'static str| div().pt_6().pb_1().text_xs().text_color(rgb(pal().muted)).child(text);
+        let card = |inner: Vec<AnyElement>| {
+            div().flex().flex_col().px_5().rounded_xl().bg(rgb(pal().panel)).border_1().border_color(rgb(pal().line)).children(inner)
+        };
+        let eq = self.segments(cx, "eq", &[("flat", "Neutre"), ("bass", "Basses"), ("rap", "Rap"), ("vocal", "Voix"), ("treble", "Aigus"), ("acoustic", "Acoustique")], s.eq.clone(), |s, v| s.eq = v.into());
+        let crossfade = self.segments(cx, "xfade", &[("0", "Aucun"), ("3", "3 s"), ("6", "6 s"), ("10", "10 s")], s.crossfade.to_string(), |s, v| s.crossfade = v.parse().unwrap_or(0));
+        let speed = self.segments(cx, "speed", &[("0.5", "0,5×"), ("0.75", "0,75×"), ("1", "1×"), ("1.25", "1,25×"), ("1.5", "1,5×"), ("2", "2×")], format!("{}", s.speed), |s, v| s.speed = v.parse().unwrap_or(1.0));
+        let reverb = self.segments(cx, "reverb", &[("0", "Aucune"), ("20", "20 %"), ("40", "40 %"), ("60", "60 %"), ("80", "80 %")], s.reverb.to_string(), |s, v| s.reverb = v.parse().unwrap_or(0));
+        let skip = self.segments(cx, "skip", &[("5", "5 s"), ("10", "10 s"), ("15", "15 s"), ("30", "30 s")], s.skip_seconds.to_string(), |s, v| s.skip_seconds = v.parse().unwrap_or(10));
+        let theme = self.segments(cx, "theme", &[("dark", "Sombre"), ("light", "Clair")], if s.theme == "light" { "light".into() } else { "dark".into() }, |s, v| s.theme = v.into());
+        let loudness = self.toggle(cx, "loudness", s.loudness, |s, v| s.loudness = v);
+        let linked = self.toggle(cx, "linked", s.pitch_linked, |s, v| s.pitch_linked = v);
+        let on_error = self.toggle(cx, "onerror", s.next_on_error, |s, v| s.next_on_error = v);
+
+        div()
+            .id("settings")
+            .overflow_y_scroll()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .px_6()
+            .pb_6()
+            .child(div().pt_5().text_xl().child("Réglages"))
+            .child(heading("APPARENCE"))
+            .child(card(vec![self.setting_row("Thème", "Sombre ou clair", theme).into_any_element()]))
+            .child(heading("SON"))
+            .child(card(vec![
+                self.setting_row("Égaliseur", "Cinq bandes, de 60 Hz à 12 kHz", eq).into_any_element(),
+                self.setting_row("Volume égal", "Mêmes niveaux d'un morceau à l'autre, sans saturer", loudness).into_any_element(),
+                self.setting_row("Fondu enchaîné", "Durée du fondu entre deux morceaux", crossfade).into_any_element(),
+                self.setting_row("Vitesse", "De 0,5× à 2×", speed).into_any_element(),
+                self.setting_row("Tonalité liée", "La voix suit la vitesse, comme un disque", linked).into_any_element(),
+                self.setting_row("Réverbération", "Mélange plafonné pour ne pas noyer la voix", reverb).into_any_element(),
+            ]))
+            .child(heading("LECTURE"))
+            .child(card(vec![
+                self.setting_row("Saut des flèches", "Avancer ou reculer de quelques secondes", skip).into_any_element(),
+                self.setting_row("Suivant en cas d'erreur", "Un fichier illisible est passé", on_error).into_any_element(),
+            ]))
+            .into_any_element()
     }
 
     fn nav_item(&self, cx: &mut Context<Self>, label: &'static str, view: Option<View>) -> impl IntoElement {
@@ -247,8 +399,8 @@ impl Echo {
             .py_2()
             .rounded_md()
             .cursor_pointer()
-            .text_color(rgb(if active { ACCENT } else { MUTED }))
-            .when(active, |d| d.bg(rgb(0x10202c)))
+            .text_color(rgb(if active { pal().accent } else { pal().muted }))
+            .when(active, |d| d.bg(rgb(pal().sel)))
             .on_click(cx.listener(move |this, _ev, _window, _cx| {
                 if let Some(v) = view {
                     this.view = v;
@@ -341,7 +493,7 @@ impl Echo {
 
     /// Scénario automatique (PROTO_SELFTEST=1) : joue des opérations sur la file et la
     /// recherche, et affiche ce que le lecteur en fait. Une étape toutes les 2 secondes.
-    fn selftest(&mut self, tick: u32) {
+    fn selftest(&mut self, tick: u32, cx: &mut Context<Self>) {
         let title = |this: &Echo| {
             let id = this.now.lock().unwrap().id.clone();
             id.and_then(|id| this.index_of.get(&id).map(|&r| this.rows[r].title.to_string())).unwrap_or_default()
@@ -395,6 +547,27 @@ impl Echo {
                 eprintln!("SELFTEST 8 paroles trouvées : {synced} synchronisées, {plain} en texte, sur {} morceaux", self.core.len());
             }
             46 => {
+                self.settings.speed = 1.5;
+                self.settings.eq = "bass".into();
+                self.settings.loudness = true;
+                self.settings.theme = "light".into();
+                self.settings_changed(cx);
+            }
+            52 => {
+                let saved = echo_core::store::load_settings(&self.settings_dir);
+                let rate = self.now.lock().unwrap().rate;
+                eprintln!(
+                    "SELFTEST 9 réglages : vitesse lue par le lecteur {rate}, enregistré eq={} vitesse={} volume égal={} thème={}",
+                    saved.eq, saved.speed, saved.loudness, saved.theme
+                );
+                // On remet les réglages comme avant l'essai.
+                self.settings.speed = 1.0;
+                self.settings.eq = "flat".into();
+                self.settings.loudness = false;
+                self.settings.theme = "dark".into();
+                self.settings_changed(cx);
+            }
+            53 => {
                 eprintln!("SELFTEST 7 vider : file {}, joue « {} »", self.queue.len(), title(self));
                 std::process::exit(0);
             }
@@ -437,24 +610,24 @@ impl Echo {
                             .px_6()
                             .h(px(52.0))
                             .cursor_pointer()
-                            .when(selected, |d| d.bg(rgb(0x10202c)))
-                            .hover(|d| d.bg(rgb(PANEL)))
+                            .when(selected, |d| d.bg(rgb(pal().sel)))
+                            .hover(|d| d.bg(rgb(pal().panel)))
                             .on_click(cx.listener(move |this, _ev, _window, cx| {
                                 this.play_from_list(row);
                                 cx.notify();
                             }))
-                            .child(div().w(px(32.0)).text_color(rgb(MUTED)).child(format!("{}", row + 1)))
+                            .child(div().w(px(32.0)).text_color(rgb(pal().muted)).child(format!("{}", row + 1)))
                             .child(cover(this.thumbs.get(row).unwrap_or(&None), 36.0))
                             .child(
                                 div()
                                     .flex_1()
                                     .flex()
                                     .flex_col()
-                                    .child(div().text_color(rgb(if selected { ACCENT } else { TEXT })).child(t.title.clone()))
-                                    .child(div().text_xs().text_color(rgb(MUTED)).child(t.artist.clone())),
+                                    .child(div().text_color(rgb(if selected { pal().accent } else { pal().text })).child(t.title.clone()))
+                                    .child(div().text_xs().text_color(rgb(pal().muted)).child(t.artist.clone())),
                             )
-                            .child(div().flex_1().text_color(rgb(MUTED)).child(t.album.clone()))
-                            .child(div().w(px(60.0)).text_color(rgb(MUTED)).child(t.duration.clone()))
+                            .child(div().flex_1().text_color(rgb(pal().muted)).child(t.album.clone()))
+                            .child(div().w(px(60.0)).text_color(rgb(pal().muted)).child(t.duration.clone()))
                     })
                     .collect()
             }),
@@ -482,8 +655,8 @@ impl Echo {
                                 .size(px(28.0))
                                 .rounded_md()
                                 .cursor_pointer()
-                                .text_color(rgb(MUTED))
-                                .hover(|d| d.bg(rgb(LINE)).text_color(rgb(TEXT)))
+                                .text_color(rgb(pal().muted))
+                                .hover(|d| d.bg(rgb(pal().line)).text_color(rgb(pal().text)))
                                 .child(label)
                         };
                         div()
@@ -495,23 +668,23 @@ impl Echo {
                             .px_6()
                             .h(px(52.0))
                             .cursor_pointer()
-                            .when(selected, |d| d.bg(rgb(0x10202c)))
-                            .hover(|d| d.bg(rgb(PANEL)))
+                            .when(selected, |d| d.bg(rgb(pal().sel)))
+                            .hover(|d| d.bg(rgb(pal().panel)))
                             .on_click(cx.listener(move |this, _ev, _window, cx| {
                                 this.play_at(k);
                                 cx.notify();
                             }))
-                            .child(div().w(px(32.0)).text_color(rgb(MUTED)).child(format!("{}", k + 1)))
+                            .child(div().w(px(32.0)).text_color(rgb(pal().muted)).child(format!("{}", k + 1)))
                             .child(cover(this.thumbs.get(row).unwrap_or(&None), 36.0))
                             .child(
                                 div()
                                     .flex_1()
                                     .flex()
                                     .flex_col()
-                                    .child(div().text_color(rgb(if selected { ACCENT } else { TEXT })).child(t.title.clone()))
-                                    .child(div().text_xs().text_color(rgb(MUTED)).child(t.artist.clone())),
+                                    .child(div().text_color(rgb(if selected { pal().accent } else { pal().text })).child(t.title.clone()))
+                                    .child(div().text_xs().text_color(rgb(pal().muted)).child(t.artist.clone())),
                             )
-                            .child(div().w(px(60.0)).text_color(rgb(MUTED)).child(t.duration.clone()))
+                            .child(div().w(px(60.0)).text_color(rgb(pal().muted)).child(t.duration.clone()))
                             .child(small("up", "▲", k).on_click(cx.listener(move |this, _ev, _window, cx| {
                                 cx.stop_propagation();
                                 this.move_in_queue(k, -1);
@@ -540,7 +713,7 @@ impl Echo {
             .px_6()
             .py_3()
             .gap_3()
-            .text_color(rgb(MUTED))
+            .text_color(rgb(pal().muted))
             .text_xs()
             .child(div().w(px(32.0)).child("#"))
             .child(div().w(px(36.0)))
@@ -569,8 +742,8 @@ impl Echo {
                             .py_2()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(if self.query.is_empty() { LINE } else { ACCENT }))
-                            .text_color(rgb(if self.query.is_empty() { MUTED } else { TEXT }))
+                            .border_color(rgb(if self.query.is_empty() { pal().line } else { pal().accent }))
+                            .text_color(rgb(if self.query.is_empty() { pal().muted } else { pal().text }))
                             .child(if self.query.is_empty() {
                                 "🔍 Tape pour chercher (Échap efface)".to_string()
                             } else {
@@ -590,7 +763,7 @@ impl Echo {
         let big = current.and_then(|i| self.covers.get(i)).cloned().unwrap_or(None);
 
         let pill = |label: &'static str| {
-            div().px_3().py_2().rounded_md().border_1().border_color(rgb(LINE)).text_color(rgb(MUTED)).child(label)
+            div().px_3().py_2().rounded_md().border_1().border_color(rgb(pal().line)).text_color(rgb(pal().muted)).child(label)
         };
         let card = div()
             .flex()
@@ -598,9 +771,9 @@ impl Echo {
             .p_5()
             .mx_6()
             .rounded_xl()
-            .bg(rgb(PANEL))
+            .bg(rgb(pal().panel))
             .border_1()
-            .border_color(rgb(LINE))
+            .border_color(rgb(pal().line))
             .child(cover(&big, 150.0))
             .child(
                 div()
@@ -608,10 +781,10 @@ impl Echo {
                     .flex_col()
                     .gap_1()
                     .justify_center()
-                    .child(div().text_xs().text_color(rgb(MUTED)).child("EN COURS DE LECTURE"))
+                    .child(div().text_xs().text_color(rgb(pal().muted)).child("EN COURS DE LECTURE"))
                     .child(div().text_2xl().child(title))
-                    .child(div().text_color(rgb(MUTED)).child(artist))
-                    .child(div().text_xs().text_color(rgb(MUTED)).child(album))
+                    .child(div().text_color(rgb(pal().muted)).child(artist))
+                    .child(div().text_xs().text_color(rgb(pal().muted)).child(album))
                     .child(
                         div()
                             .flex()
@@ -646,7 +819,7 @@ impl Echo {
         // Visualiseur : une barre par bande, de 3 à 44 px.
         let bars = div().flex().items_end().gap_1().px_6().h(px(48.0)).children((0..32).map(|i| {
             let v = now.bands.get(i).copied().unwrap_or(0) as f32 / 255.0;
-            div().flex_1().h(px(3.0 + 41.0 * v)).rounded_sm().bg(rgb(if i < 16 { ACCENT } else { 0x6d5bd0 }))
+            div().flex_1().h(px(3.0 + 41.0 * v)).rounded_sm().bg(rgb(if i < 16 { pal().accent } else { 0x6d5bd0 }))
         }));
 
         div()
@@ -663,7 +836,7 @@ impl Echo {
                     .flex()
                     .items_center()
                     .px_6()
-                    .child(div().text_color(rgb(TEXT)).child(format!("File d'attente · {} morceaux", self.queue.len())))
+                    .child(div().text_color(rgb(pal().text)).child(format!("File d'attente · {} morceaux", self.queue.len())))
                     .child(div().flex_1())
                     .child(
                         div()
@@ -673,10 +846,10 @@ impl Echo {
                             .rounded_md()
                             .cursor_pointer()
                             .text_xs()
-                            .text_color(rgb(MUTED))
+                            .text_color(rgb(pal().muted))
                             .border_1()
-                            .border_color(rgb(LINE))
-                            .hover(|d| d.text_color(rgb(TEXT)))
+                            .border_color(rgb(pal().line))
+                            .hover(|d| d.text_color(rgb(pal().text)))
                             .on_click(cx.listener(|this, _ev, _window, cx| {
                                 this.clear_queue();
                                 cx.notify();
@@ -701,17 +874,17 @@ impl Render for Echo {
             .gap_1()
             .w(px(232.0))
             .p_3()
-            .bg(rgb(BG))
+            .bg(rgb(pal().bg))
             .border_r_1()
-            .border_color(rgb(LINE))
+            .border_color(rgb(pal().line))
             .child(div().px_3().py_2().text_lg().child("Écho"))
             .child(self.nav_item(cx, "Écouter", Some(View::Listen)))
             .child(self.nav_item(cx, "Bibliothèque", Some(View::Library)))
             .child(self.nav_item(cx, "Paroles", Some(View::Lyrics)))
             .child(self.nav_item(cx, "Playlists", None))
-            .child(self.nav_item(cx, "Réglages", None))
+            .child(self.nav_item(cx, "Réglages", Some(View::Settings)))
             .child(div().flex_1())
-            .child(div().px_3().text_xs().text_color(rgb(MUTED)).child(if self.visible.len() == count {
+            .child(div().px_3().text_xs().text_color(rgb(pal().muted)).child(if self.visible.len() == count {
                 format!("{count} morceaux")
             } else {
                 format!("{} / {count} morceaux", self.visible.len())
@@ -721,6 +894,7 @@ impl Render for Echo {
             View::Library => self.library_view(cx, current),
             View::Listen => self.listen_view(cx, current, &now),
             View::Lyrics => self.lyrics_view(cx, current, &now),
+            View::Settings => self.settings_view(cx),
         };
 
         let (title, artist) = current
@@ -736,9 +910,9 @@ impl Render for Echo {
             .gap_4()
             .h(px(78.0))
             .px_4()
-            .bg(rgb(PANEL))
+            .bg(rgb(pal().panel))
             .border_t_1()
-            .border_color(rgb(LINE))
+            .border_color(rgb(pal().line))
             .child(cover(&mini, 42.0))
             .child(
                 div()
@@ -746,7 +920,7 @@ impl Render for Echo {
                     .flex()
                     .flex_col()
                     .child(div().child(title))
-                    .child(div().text_xs().text_color(rgb(MUTED)).child(artist)),
+                    .child(div().text_xs().text_color(rgb(pal().muted)).child(artist)),
             )
             .child(
                 div()
@@ -790,14 +964,14 @@ impl Render for Echo {
                             .child(round_button("⏭", false)),
                     ),
             )
-            .child(div().text_xs().text_color(rgb(MUTED)).child(time))
+            .child(div().text_xs().text_color(rgb(pal().muted)).child(time))
             .child(
                 div()
                     .w(px(220.0))
                     .h(px(4.0))
                     .rounded_full()
-                    .bg(rgb(LINE))
-                    .child(div().w(px(220.0 * fraction)).h_full().rounded_full().bg(rgb(ACCENT))),
+                    .bg(rgb(pal().line))
+                    .child(div().w(px(220.0 * fraction)).h_full().rounded_full().bg(rgb(pal().accent))),
             );
 
         if !self.focus.is_focused(window) {
@@ -807,8 +981,8 @@ impl Render for Echo {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(BG))
-            .text_color(rgb(TEXT))
+            .bg(rgb(pal().bg))
+            .text_color(rgb(pal().text))
             .text_sm()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _window, cx| {
@@ -871,6 +1045,9 @@ fn main() {
     let now = Arc::new(Mutex::new(Now::default()));
 
     // Le lecteur d'Écho, avec cette interface comme hôte (réglages propres au prototype).
+    let settings_dir = PathBuf::from(home()).join(".config/com.echo.player-gpui-proto");
+    let settings = echo_core::store::load_settings(&settings_dir);
+    LIGHT_ON.store(settings.theme == "light", Ordering::Relaxed);
     let core: Arc<HashMap<String, CoreTrack>> = Arc::new(tracks.into_iter().map(|t| (t.id.clone(), t)).collect());
     let player = if core.is_empty() {
         None
@@ -878,7 +1055,8 @@ fn main() {
         let host = ProtoHost {
             tracks: core.clone(),
             now: now.clone(),
-            dir: PathBuf::from(home()).join(".config/com.echo.player-gpui-proto"),
+            dir: settings_dir.clone(),
+            settings: settings.clone(),
         };
         let player = Arc::new(Player::new(Arc::new(host)));
         player.start();
@@ -906,7 +1084,7 @@ fn main() {
                             if this.update(cx, |this: &mut Echo, cx| {
                                 this.refresh_lyrics();
                                 if selftest {
-                                    this.selftest(tick);
+                                    this.selftest(tick, cx);
                                 }
                                 cx.notify()
                             }).is_err() {
@@ -915,7 +1093,7 @@ fn main() {
                         }
                     })
                     .detach();
-                    Echo { view: if std::env::var_os("PROTO_LISTEN").is_some() { View::Listen } else { View::Library }, queue: Vec::new(), shuffle: false, query: String::new(), visible: (0..rows.len()).collect(), focus: cx.focus_handle(), core, lyrics_for: None, lyrics: None, thumbs, covers, rows, ids, index_of, player, now }
+                    Echo { view: if std::env::var_os("PROTO_LISTEN").is_some() { View::Listen } else { View::Library }, queue: Vec::new(), shuffle: false, query: String::new(), visible: (0..rows.len()).collect(), focus: cx.focus_handle(), settings, settings_dir, core, lyrics_for: None, lyrics: None, thumbs, covers, rows, ids, index_of, player, now }
                 })
             },
         )

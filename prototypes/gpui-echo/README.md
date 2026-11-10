@@ -5,9 +5,11 @@ la bibliothèque d'Écho dans une liste virtualisée avec ses pochettes (vignett
 cache d'Écho), l'écran « Écouter » (morceau en cours, grande pochette, visualiseur, file
 d'attente éditable : monter, descendre, retirer, vider ; aléatoire), la recherche (on tape,
 sans accents ni majuscules ; Échap efface), les paroles synchronisées (fichier .lrc, tags ou
-cache d'Écho ; un clic sur une ligne y saute) et son lecteur audio GStreamer (lecture au
-double-clic, pause, suivant, précédent, barre de progression). Pas encore de réglages ni
-d'effets : il sert à mesurer la mémoire d'une interface sans WebKit.
+cache d'Écho ; un clic sur une ligne y saute), les réglages (égaliseur, volume égal, fondu
+enchaîné, vitesse, tonalité liée, réverbération, saut des flèches, thème clair ou sombre ;
+enregistrés dans `~/.config/com.echo.player-gpui-proto`) et son lecteur audio GStreamer
+(lecture au double-clic, pause, suivant, précédent, barre de progression). Il sert à mesurer
+la mémoire d'une interface sans WebKit.
 
 ```bash
 cargo build --release          # long : GPUI tire beaucoup de dépendances
@@ -30,7 +32,7 @@ Mesures du 9 novembre 2026 sur un i5 de 7ᵉ génération (mémoire réellement 
 | Prototype, interface seule, 50 000 morceaux | environ 49 Mo |
 | Prototype avec le lecteur audio d'Écho qui joue | environ 93 Mo (4 % d'un cœur) |
 | Prototype avec pochettes, écran « Écouter » et lecture | environ 119 Mo (4 % d'un cœur) |
-| Prototype avec file éditable, recherche, paroles et lecture | environ 113 Mo (4 % d'un cœur) |
+| Prototype avec file éditable, recherche, paroles, réglages et lecture | entre 94 et 113 Mo selon les mesures (2 à 4 % d'un cœur) |
 
 La mémoire graphique n'est pas comptée.
 
