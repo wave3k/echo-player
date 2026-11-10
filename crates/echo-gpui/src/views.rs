@@ -174,8 +174,11 @@ impl Echo {
                     .flex_col()
                     .gap_of(8.0)
                     .child(div().pad4(8.0, 0.0, 8.0, 4.0).text_size(px(th.rem(0.78))).text_color(th.muted).child(label))
-                    .child(ghost_btn(&th, "rescan", Some("refresh"), "Actualiser", false))
-                    .child(ghost_btn(&th, "add-folder", Some("plus"), "Ajouter un dossier", false)),
+                    .child(ghost_btn(&th, "rescan", Some("refresh"), "Actualiser", false).on_click(cx.listener(|this, _e, _w, cx| {
+                        this.rescan(cx);
+                        cx.notify();
+                    })))
+                    .child(ghost_btn(&th, "add-folder", Some("plus"), "Ajouter un dossier", false).on_click(cx.listener(|this, _e, _w, cx| this.add_folders(cx)))),
             )
     }
 
@@ -940,6 +943,27 @@ impl Render for Echo {
                     .child(self.player_bar(cx, &now, vw)),
             )
             .children(if self.lyrics_open { Some(self.lyrics_overlay(cx, &now)) } else { None })
+            .children(if self.scanning {
+                Some(
+                    div().absolute().top(px(14.0)).left_0().right_0().flex().justify_center().child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_of(10.0)
+                            .pad_xy(14.0, 9.0)
+                            .rounded_full()
+                            .bg(th.panel)
+                            .border_1()
+                            .border_color(th.line2)
+                            .text_size(px(th.rem(0.82)))
+                            .text_color(th.muted)
+                            .child(icon("refresh", 14.0, th.accent))
+                            .child("Lecture de la bibliothèque…"),
+                    ),
+                )
+            } else {
+                None
+            })
             .children(self.overlay_layer(cx, vw, vh))
     }
 }

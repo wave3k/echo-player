@@ -12,7 +12,11 @@ use echo_core::store::{self, Overrides, Playlist, Settings, Stats};
 use gpui::{Context, FocusHandle, SharedString};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+
+/// Les morceaux connus du moteur, partagés avec le lecteur : remplacés à chaque relecture.
+pub type Shared = Arc<RwLock<Arc<HashMap<String, CoreTrack>>>>;
 
 /// Où l'application lit et écrit. La bibliothèque et ses pochettes viennent d'Écho (en
 /// lecture seule) ; les réglages, favoris et playlists de cette version ont leur dossier,
@@ -125,7 +129,8 @@ pub struct Now {
 
 /// L'application vue par le lecteur d'echo-core.
 pub struct AppHost {
-    pub tracks: Arc<HashMap<String, CoreTrack>>,
+    pub services: Arc<crate::services::Services>,
+    pub tracks: Shared,
     pub now: Arc<Mutex<Now>>,
     pub dir: PathBuf,
     pub settings: Settings,
@@ -152,7 +157,7 @@ impl Host for AppHost {
         }
     }
     fn track(&self, id: &str) -> Option<CoreTrack> {
-        self.tracks.get(id).cloned()
+        self.tracks.read().unwrap().get(id).cloned()
     }
     fn settings(&self) -> Settings {
         self.settings.clone()
@@ -160,8 +165,12 @@ impl Host for AppHost {
     fn config_dir(&self) -> PathBuf {
         self.dir.clone()
     }
-    fn track_started(&self, _track: &CoreTrack) {}
-    fn playback_changed(&self, _playing: bool, _position_ms: u64) {}
+    fn track_started(&self, track: &CoreTrack) {
+        self.services.track_started(track);
+    }
+    fn playback_changed(&self, playing: bool, position_ms: u64) {
+        self.services.playback_changed(playing, position_ms);
+    }
     fn save_progress(&self, _id: String, _position_ms: u64, _playing: bool, _force: bool) {}
 }
 
@@ -185,6 +194,15 @@ pub struct Echo {
     pub items: Vec<Item>,
     pub index_of: HashMap<String, usize>,
     pub core: Arc<HashMap<String, CoreTrack>>,
+    pub shared: Shared,
+    pub services: Arc<crate::services::Services>,
+    /// Posé par les touches média (« quit ») : l'application se ferme.
+    pub quit: Arc<AtomicBool>,
+    /// Une relecture de la bibliothèque est en cours.
+    pub scanning: bool,
+    /// Posé par la surveillance des dossiers : la bibliothèque a changé.
+    pub dirty: Arc<AtomicBool>,
+    pub watch: Option<echo_core::watch::FolderWatch>,
     pub overrides: Overrides,
     pub stats: Stats,
     pub playlists: Vec<Playlist>,
@@ -224,6 +242,32 @@ pub struct Echo {
     pub focus: FocusHandle,
 }
 
+/// Les morceaux tels qu'on les affiche : corrections appliquées, morceaux masqués retirés.
+pub fn build_items(tracks: &[CoreTrack], overrides: &Overrides, dirs: &Dirs) -> Vec<Item> {
+    let mut items = Vec::with_capacity(tracks.len());
+    for t in tracks {
+        let o = overrides.get(&t.id);
+        if o.is_some_and(|o| o.hidden) {
+            continue;
+        }
+        let cover_name = o.and_then(|o| o.cover.clone()).or_else(|| t.cover.clone());
+        let full = cover_name.map(|n| dirs.cover_file(&n)).filter(|p| p.is_file());
+        let thumb = full.as_ref().map(|f| echo_core::thumbs::existing(f).unwrap_or_else(|| f.clone()));
+        items.push(Item {
+            id: t.id.clone(),
+            title: o.and_then(|o| o.title.clone()).unwrap_or_else(|| t.title.clone()).into(),
+            artist: o.and_then(|o| o.artist.clone()).unwrap_or_else(|| t.artist.clone()).into(),
+            album: o.and_then(|o| o.album.clone()).unwrap_or_else(|| t.album.clone()).into(),
+            duration_ms: t.duration_ms,
+            duration: if t.duration_ms > 0 { mmss(t.duration_ms) } else { "—".into() }.into(),
+            thumb,
+            cover: full,
+            video: t.video,
+        });
+    }
+    items
+}
+
 pub fn find_lyrics(dirs: &Dirs, t: &CoreTrack) -> Option<Lyrics> {
     let found = |l: &Lyrics| l.synced.is_some() || l.plain.is_some() || l.instrumental;
     if let Some(l) = echo_core::lyrics::local(Path::new(&t.path)).filter(found) {
@@ -234,38 +278,20 @@ pub fn find_lyrics(dirs: &Dirs, t: &CoreTrack) -> Option<Lyrics> {
 }
 
 impl Echo {
-    pub fn load(cx: &mut Context<Self>, dirs: Dirs, player_factory: impl FnOnce(Arc<HashMap<String, CoreTrack>>, Arc<Mutex<Now>>, &Dirs, &Settings) -> Option<Arc<Player>>) -> Self {
+    pub fn load(cx: &mut Context<Self>, dirs: Dirs, services: Arc<crate::services::Services>, quit: Arc<AtomicBool>, player_factory: impl FnOnce(Shared, Arc<Mutex<Now>>, &Dirs, &Settings) -> Option<Arc<Player>>) -> Self {
         let settings = store::load_settings(&dirs.config);
         let overrides = store::load_overrides(&dirs.config);
         let stats = store::load_stats(&dirs.config);
         let playlists = store::load_playlists(&dirs.config);
-        let tracks = store::load_cache(&dirs.real_config).map(|c| c.tracks).unwrap_or_default();
+        // La bibliothèque de cette version, sinon celle d'Écho (premier lancement).
+        let tracks = store::load_cache(&dirs.config).or_else(|| store::load_cache(&dirs.real_config)).map(|c| c.tracks).unwrap_or_default();
 
-        let mut items = Vec::with_capacity(tracks.len());
-        for t in &tracks {
-            let o = overrides.get(&t.id);
-            if o.is_some_and(|o| o.hidden) {
-                continue;
-            }
-            let cover_name = o.and_then(|o| o.cover.clone()).or_else(|| t.cover.clone());
-            let full = cover_name.map(|n| dirs.cover_file(&n)).filter(|p| p.is_file());
-            let thumb = full.as_ref().map(|f| echo_core::thumbs::existing(f).unwrap_or_else(|| f.clone()));
-            items.push(Item {
-                id: t.id.clone(),
-                title: o.and_then(|o| o.title.clone()).unwrap_or_else(|| t.title.clone()).into(),
-                artist: o.and_then(|o| o.artist.clone()).unwrap_or_else(|| t.artist.clone()).into(),
-                album: o.and_then(|o| o.album.clone()).unwrap_or_else(|| t.album.clone()).into(),
-                duration_ms: t.duration_ms,
-                duration: if t.duration_ms > 0 { mmss(t.duration_ms) } else { "—".into() }.into(),
-                thumb,
-                cover: full,
-                video: t.video,
-            });
-        }
+        let items = build_items(&tracks, &overrides, &dirs);
         let index_of: HashMap<String, usize> = items.iter().enumerate().map(|(i, it)| (it.id.clone(), i)).collect();
         let core: Arc<HashMap<String, CoreTrack>> = Arc::new(tracks.into_iter().map(|t| (t.id.clone(), t)).collect());
+        let shared: Shared = Arc::new(RwLock::new(core.clone()));
         let now = Arc::new(Mutex::new(Now::default()));
-        let player = if core.is_empty() { None } else { player_factory(core.clone(), now.clone(), &dirs, &settings) };
+        let player = player_factory(shared.clone(), now.clone(), &dirs, &settings);
         let th = Theme::new(&settings.palette, resolved_dark(&settings), settings.radius, &settings.text_size);
         let volume = settings.volume as f32 / 100.0;
         let mut me = Echo {
@@ -275,6 +301,12 @@ impl Echo {
             items,
             index_of,
             core,
+            shared,
+            services,
+            quit,
+            scanning: false,
+            dirty: Arc::new(AtomicBool::new(false)),
+            watch: None,
             overrides,
             stats,
             playlists,
@@ -433,6 +465,82 @@ impl Echo {
             _ => return,
         }
         cx.notify();
+    }
+
+    /// Relit les dossiers de musique en arrière-plan, puis met la bibliothèque à jour.
+    pub fn rescan(&mut self, cx: &mut Context<Self>) {
+        if self.scanning {
+            return;
+        }
+        let folders: Vec<std::path::PathBuf> = self.settings.folders.iter().filter(|f| Path::new(f).is_dir()).map(std::path::PathBuf::from).collect();
+        self.scanning = true;
+        let formats = self.settings.formats.clone();
+        // Les pochettes déjà extraites restent celles d'Écho (mêmes noms, même contenu).
+        let covers = self.dirs.covers();
+        let previous: HashMap<String, CoreTrack> = self.core.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        let (config, overrides) = (self.dirs.config.clone(), self.overrides.clone());
+        cx.spawn(async move |this, cx| {
+            let work = cx.background_executor().spawn(async move {
+                let (tracks, _covers) = echo_core::library::scan(&folders, &covers, &formats, &previous);
+                // Les vignettes des listes, une à une (la grande pochette reste affichée en attendant).
+                for t in &tracks {
+                    if let Some(name) = &t.cover {
+                        let _ = echo_core::thumbs::ensure(&covers.join(name));
+                    }
+                }
+                let cache = echo_core::store::Cache { folder: folders.first().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(), tracks: tracks.clone() };
+                echo_core::store::save_cache(&config, &cache);
+                let _ = overrides;
+                tracks
+            });
+            let tracks = work.await;
+            let _ = this.update(cx, |this: &mut Echo, cx| {
+                this.apply_scan(tracks);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// La bibliothèque relue : morceaux, albums et artistes refaits, le lecteur prévenu.
+    pub fn apply_scan(&mut self, tracks: Vec<CoreTrack>) {
+        self.scanning = false;
+        self.items = build_items(&tracks, &self.overrides, &self.dirs);
+        self.index_of = self.items.iter().enumerate().map(|(i, it)| (it.id.clone(), i)).collect();
+        self.core = Arc::new(tracks.into_iter().map(|t| (t.id.clone(), t)).collect());
+        *self.shared.write().unwrap() = self.core.clone();
+        // La file et la recherche repartent des morceaux qui existent encore.
+        self.queue.retain(|&r| r < self.items.len());
+        self.refilter();
+        self.rebuild_browse();
+        self.start_watch();
+    }
+
+    /// Surveille les dossiers : un fichier ajouté ou retiré déclenche une relecture.
+    pub fn start_watch(&mut self) {
+        let dirty = self.dirty.clone();
+        self.watch = if self.settings.watch { echo_core::watch::FolderWatch::start(&self.settings.folders, move || dirty.store(true, Ordering::SeqCst)) } else { None };
+    }
+
+    /// Choisit des dossiers de musique à ajouter.
+    pub fn add_folders(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: false, directories: true, multiple: true, prompt: Some("Ajouter un dossier de musique".into()) });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await {
+                let _ = this.update(cx, |this: &mut Echo, cx| {
+                    for p in paths {
+                        let s = p.to_string_lossy().into_owned();
+                        if !this.settings.folders.contains(&s) {
+                            this.settings.folders.push(s);
+                        }
+                    }
+                    store::save_settings(&this.dirs.config, &this.settings);
+                    this.rescan(cx);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     /// Albums, artistes et listes automatiques : à refaire quand la bibliothèque, les favoris
