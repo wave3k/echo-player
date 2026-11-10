@@ -117,7 +117,10 @@ impl Echo {
                     .items_center()
                     .gap_of(10.0)
                     .child(ghost_btn(&th, "import-pl", Some("download"), "Importer", false))
-                    .child(primary_btn(&th, "new-pl", Some("plus"), "Nouvelle playlist")),
+                    .child(primary_btn(&th, "new-pl", Some("plus"), "Nouvelle playlist").on_click(cx.listener(|this, _e, _w, cx| {
+                        this.ask_new_playlist(Vec::new());
+                        cx.notify();
+                    }))),
             );
 
         let mut list = div().id("pl-list").overflow_y_scroll().flex().flex_col().gap_of(3.0).w(px(230.0)).flex_none().h_full();
@@ -206,7 +209,11 @@ impl Echo {
                 cx.notify();
             })));
         if manual {
-            actions = actions.child(ghost_btn(&th, "pl-rename", Some("sliders"), "Renommer", false));
+            let rid = id.clone();
+            actions = actions.child(ghost_btn(&th, "pl-rename", Some("sliders"), "Renommer", false).on_click(cx.listener(move |this, _e, _w, cx| {
+                this.ask_rename(&rid);
+                cx.notify();
+            })));
         }
         if smart {
             actions = actions.child(ghost_btn(&th, "pl-query", Some("search"), "Modifier la recherche", false));
@@ -214,7 +221,11 @@ impl Echo {
         let export = ghost_btn(&th, "pl-export", Some("share"), "Exporter", false);
         actions = actions.child(if rows.is_empty() { export.opacity(0.4).into_any_element() } else { export.into_any_element() });
         if manual {
-            actions = actions.child(ghost_btn(&th, "pl-delete", Some("close"), "Supprimer", false).text_color(th.danger).border_color(alpha(th.danger, 0.35)));
+            let did = id.clone();
+            actions = actions.child(ghost_btn(&th, "pl-delete", Some("close"), "Supprimer", false).text_color(th.danger).border_color(alpha(th.danger, 0.35)).on_click(cx.listener(move |this, _e, _w, cx| {
+                this.ask_delete(&did);
+                cx.notify();
+            })));
         }
 
         let mut info = div().flex_1().min_w_0().child(div().text_size(px(th.rem(0.72))).text_color(th.muted2).child(kicker)).child(div().mar4(0.0, 4.0, 0.0, 2.0).truncate().text_size(px(th.rem(1.6))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(name))).child(div().mt_of(6.0).text_size(px(th.rem(0.88))).text_color(th.muted).child(SharedString::from(meta)));

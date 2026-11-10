@@ -49,6 +49,8 @@ pub struct Browse {
     pub album_by_key: HashMap<String, usize>,
     pub artist_by_key: HashMap<String, usize>,
     pub auto: Vec<AutoList>,
+    /// Morceau (indice dans `items`) → album qui le contient.
+    pub album_of_row: HashMap<usize, usize>,
 }
 
 pub fn norm(s: &str) -> String {
@@ -223,7 +225,13 @@ impl Browse {
 
         // --- listes automatiques
         let auto = auto_lists(items, core, stats, &artists);
-        Browse { albums, loose, artists, album_by_key, artist_by_key, auto }
+        let mut album_of_row = HashMap::new();
+        for (i, a) in albums.iter().enumerate() {
+            for &r in &a.rows {
+                album_of_row.insert(r, i);
+            }
+        }
+        Browse { albums, loose, artists, album_by_key, artist_by_key, auto, album_of_row }
     }
 
     pub fn plays(&self, a: &Artist, items: &[Item], stats: &Stats) -> u32 {

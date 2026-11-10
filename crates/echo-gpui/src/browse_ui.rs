@@ -329,6 +329,13 @@ impl Echo {
             .on_click(cx.listener(move |this, _e, _w, cx| {
                 this.play_rows(&list, Some(row), false);
                 cx.notify();
+            }))
+            .on_mouse_down(gpui::MouseButton::Right, cx.listener({
+                let pl = match &remove { Some(RowRemove::Playlist(id)) => Some(id.clone()), _ => None };
+                move |this, ev: &gpui::MouseDownEvent, _w, cx| {
+                    this.open_menu(row, ev.position, pl.clone(), None);
+                    cx.notify();
+                }
             }));
         let remove_btn: AnyElement = match remove {
             Some(rem) => div()

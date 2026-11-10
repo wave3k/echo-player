@@ -5,7 +5,10 @@ mod app;
 mod assets;
 mod browse;
 mod browse_ui;
+mod edit;
 mod embedded;
+mod field;
+mod overlay;
 mod playlists_ui;
 mod settings;
 mod theme;
@@ -39,6 +42,7 @@ fn main() {
                         let fast = this
                             .update(cx, |this: &mut Echo, cx| {
                                 this.refresh_lyrics();
+                                this.expire_toast();
                                 this.smooth_spectrum();
                                 cx.notify();
                                 this.view == app::View::Listen && this.settings.visualizer != "off" && this.now.lock().unwrap().playing

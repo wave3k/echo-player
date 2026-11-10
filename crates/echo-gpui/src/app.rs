@@ -2,6 +2,7 @@
 //! L'affichage est dans `views.rs`.
 
 use crate::browse::Browse;
+use crate::overlay::Overlay;
 use crate::theme::Theme;
 use crate::ui::{mmss, Spot};
 use echo_core::library::Track as CoreTrack;
@@ -21,6 +22,7 @@ pub struct Dirs {
     pub real_config: PathBuf,
     pub real_cache: PathBuf,
     pub config: PathBuf,
+    pub my_cache: PathBuf,
 }
 
 impl Dirs {
@@ -30,6 +32,7 @@ impl Dirs {
             real_config: home.join(".config/com.echo.player"),
             real_cache: home.join(".cache/com.echo.player"),
             config: home.join(".config/com.echo.player-gpui"),
+            my_cache: home.join(".cache/com.echo.player-gpui"),
         };
         dirs.seed();
         dirs
@@ -48,6 +51,19 @@ impl Dirs {
 
     pub fn covers(&self) -> PathBuf {
         self.real_cache.join("covers")
+    }
+
+    /// Les pochettes ajoutées depuis cette version.
+    pub fn my_covers(&self) -> PathBuf {
+        let dir = self.my_cache.join("covers");
+        let _ = std::fs::create_dir_all(&dir);
+        dir
+    }
+
+    /// Une pochette par son nom : dans le dossier de cette version, sinon dans celui d'Écho.
+    pub fn cover_file(&self, name: &str) -> PathBuf {
+        let mine = self.my_cache.join("covers").join(name);
+        if mine.is_file() { mine } else { self.covers().join(name) }
     }
 }
 
@@ -197,6 +213,9 @@ pub struct Echo {
     pub vol_spot: Spot,
     pub lyrics_open: bool,
     pub search_focus: bool,
+    pub query_cur: usize,
+    pub overlay: Option<Overlay>,
+    pub toast: Option<(String, std::time::Instant)>,
     pub sort_open: bool,
     pub lyrics_for: Option<String>,
     pub lyrics: Option<Lyrics>,
@@ -222,7 +241,6 @@ impl Echo {
         let playlists = store::load_playlists(&dirs.config);
         let tracks = store::load_cache(&dirs.real_config).map(|c| c.tracks).unwrap_or_default();
 
-        let covers = dirs.covers();
         let mut items = Vec::with_capacity(tracks.len());
         for t in &tracks {
             let o = overrides.get(&t.id);
@@ -230,7 +248,7 @@ impl Echo {
                 continue;
             }
             let cover_name = o.and_then(|o| o.cover.clone()).or_else(|| t.cover.clone());
-            let full = cover_name.map(|n| covers.join(n)).filter(|p| p.is_file());
+            let full = cover_name.map(|n| dirs.cover_file(&n)).filter(|p| p.is_file());
             let thumb = full.as_ref().map(|f| echo_core::thumbs::existing(f).unwrap_or_else(|| f.clone()));
             items.push(Item {
                 id: t.id.clone(),
@@ -281,6 +299,9 @@ impl Echo {
             vol_spot: Spot::default(),
             lyrics_open: false,
             search_focus: false,
+            query_cur: 0,
+            overlay: None,
+            toast: None,
             sort_open: false,
             lyrics_for: None,
             lyrics: None,
@@ -324,6 +345,18 @@ impl Echo {
         if let Ok(id) = std::env::var("ECHO_PL") {
             me.pl_open = id;
         }
+        if let Some(row) = std::env::var("ECHO_MENU").ok().and_then(|v| v.parse::<usize>().ok()) {
+            me.open_menu(row, gpui::point(gpui::px(700.0), gpui::px(260.0)), None, None);
+        }
+        if let Some(row) = std::env::var("ECHO_EDIT").ok().and_then(|v| v.parse::<usize>().ok()) {
+            me.open_editor(row);
+        }
+        if std::env::var("ECHO_PROMPT").as_deref() == Ok("new") {
+            me.ask_new_playlist(Vec::new());
+        }
+        if let Ok(t) = std::env::var("ECHO_TOAST") {
+            me.toast(t);
+        }
         if let Some(n) = std::env::var("ECHO_PLAY").ok().and_then(|v| v.parse::<usize>().ok()) {
             me.volume = 0.0;
             me.apply_volume();
@@ -339,31 +372,41 @@ impl Echo {
 
     /// Une touche : saisie dans la recherche, ou raccourci du lecteur.
     pub fn key_down(&mut self, ev: &gpui::KeyDownEvent, cx: &mut Context<Self>) {
-        let k = &ev.keystroke;
-        if k.modifiers.control || k.modifiers.platform || k.modifiers.alt {
+        if self.overlay_key(ev, cx) {
             return;
         }
+        let k = &ev.keystroke;
         if self.search_focus {
-            let before = self.query.clone();
-            match k.key.as_str() {
-                "escape" => {
-                    self.search_focus = false;
-                    self.query.clear();
+            if k.modifiers.control && k.key == "v" {
+                if let Some(t) = cx.read_from_clipboard().and_then(|c| c.text()) {
+                    let mut f = crate::field::Field { text: self.query.clone(), cur: self.query_cur.min(self.query.chars().count()) };
+                    f.insert(t.lines().next().unwrap_or(""));
+                    self.query = f.text;
+                    self.query_cur = f.cur;
+                    self.refilter();
+                    cx.notify();
                 }
-                "enter" => self.search_focus = false,
-                "backspace" => {
-                    self.query.pop();
-                }
-                _ => {
-                    if let Some(c) = k.key_char.as_ref().filter(|c| !c.chars().any(char::is_control)) {
-                        self.query.push_str(c);
-                    }
-                }
+                return;
             }
-            if self.query != before {
+            let mut f = crate::field::Field { text: self.query.clone(), cur: self.query_cur.min(self.query.chars().count()) };
+            match f.key(ev) {
+                crate::field::Edit::Escape => {
+                    self.search_focus = false;
+                    f.clear();
+                }
+                crate::field::Edit::Enter => self.search_focus = false,
+                _ => {}
+            }
+            let changed = f.text != self.query;
+            self.query = f.text;
+            self.query_cur = f.cur;
+            if changed {
                 self.refilter();
             }
             cx.notify();
+            return;
+        }
+        if k.modifiers.control || k.modifiers.platform || k.modifiers.alt {
             return;
         }
         match k.key.as_str() {
@@ -432,6 +475,22 @@ impl Echo {
         if !was_empty {
             self.queue_changed(self.queue.len());
         }
+    }
+
+    /// Une ligne relue après une correction : titre, artiste, album, pochette.
+    pub fn refresh_item(&mut self, row: usize) {
+        let Some(t) = self.core.get(&self.items[row].id).cloned() else { return };
+        let o = self.overrides.get(&t.id);
+        let cover_name = o.and_then(|o| o.cover.clone()).or_else(|| t.cover.clone());
+        let full = cover_name.map(|n| self.dirs.cover_file(&n)).filter(|p| p.is_file());
+        let it = &mut self.items[row];
+        it.title = o.and_then(|o| o.title.clone()).unwrap_or_else(|| t.title.clone()).into();
+        it.artist = o.and_then(|o| o.artist.clone()).unwrap_or_else(|| t.artist.clone()).into();
+        it.album = o.and_then(|o| o.album.clone()).unwrap_or_else(|| t.album.clone()).into();
+        it.thumb = full.as_ref().map(|f| echo_core::thumbs::existing(f).unwrap_or_else(|| f.clone()));
+        it.cover = full;
+        self.refilter();
+        self.rebuild_browse();
     }
 
     pub fn dark(&self) -> bool {

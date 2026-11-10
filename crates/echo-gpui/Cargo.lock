@@ -1494,6 +1494,7 @@ dependencies = [
  "anyhow",
  "echo-core",
  "gpui",
+ "image",
  "serde_json",
 ]
 

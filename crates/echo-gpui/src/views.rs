@@ -400,7 +400,12 @@ impl Echo {
                                 this.play_shuffled();
                                 cx.notify();
                             })))
-                            .child(ghost_btn(&th, "edit-listen", Some("sliders"), "Modifier", false)),
+                            .child(ghost_btn(&th, "edit-listen", Some("sliders"), "Modifier", false).on_click(cx.listener(|this, _ev, _window, cx| {
+                                if let Some(row) = this.current_row() {
+                                    this.open_editor(row);
+                                }
+                                cx.notify();
+                            }))),
                     ),
             );
 
@@ -430,7 +435,10 @@ impl Echo {
             .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(1.0))).child("File d'attente"))
             .child(div().text_size(px(th.rem(0.82))).text_color(th.muted).child(if count == 0 { String::new() } else if count == 1 { "1 morceau".to_string() } else { format!("{count} morceaux") }))
             .child(div().flex_1())
-            .child(ghost_btn(&th, "queue-save", Some("save"), "Enregistrer", true))
+            .child(ghost_btn(&th, "queue-save", Some("save"), "Enregistrer", true).on_click(cx.listener(|this, _ev, _window, cx| {
+                this.ask_save_queue();
+                cx.notify();
+            })))
             .child(ghost_btn(&th, "queue-clear", Some("trash"), "Vider", true).on_click(cx.listener(|this, _ev, _window, cx| {
                 this.clear_queue();
                 cx.notify();
@@ -466,6 +474,10 @@ impl Echo {
                                 .text_size(px(th.rem(0.88)))
                                 .on_click(cx.listener(move |this, _ev, _window, cx| {
                                     this.play_at(k);
+                                    cx.notify();
+                                }))
+                                .on_mouse_down(MouseButton::Right, cx.listener(move |this, ev: &MouseDownEvent, _w, cx| {
+                                    this.open_menu(row, ev.position, None, Some(k));
                                     cx.notify();
                                 }))
                                 .on_drag(DraggedQueueItem(k), {
@@ -598,10 +610,18 @@ impl Echo {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .truncate()
                     .text_size(px(th.rem(0.88)))
-                    .text_color(if self.query.is_empty() { th.muted2 } else { th.text })
-                    .child(if self.query.is_empty() { match self.tab { Tab::Albums => "Rechercher un album…", Tab::Artists => "Rechercher un artiste…", Tab::Songs => "Rechercher un titre, un artiste…" }.to_string() } else { format!("{}{}", self.query, if searching { "▏" } else { "" }) }),
+                    .text_color(th.text)
+                    .child(crate::field::render(
+                        &th,
+                        &crate::field::Field { text: self.query.clone(), cur: self.query_cur.min(self.query.chars().count()) },
+                        searching,
+                        match self.tab {
+                            Tab::Albums => "Rechercher un album…",
+                            Tab::Artists => "Rechercher un artiste…",
+                            Tab::Songs => "Rechercher un titre, un artiste…",
+                        },
+                    )),
             )
             .child(
                 div()
@@ -716,7 +736,11 @@ impl Echo {
                     }
                     cx.notify();
                 })))
-                .child(ghost_btn(&th, "search-save", Some("sparkles"), "Playlist intelligente", true))
+                .child(ghost_btn(&th, "search-save", Some("sparkles"), "Playlist intelligente", true).on_click(cx.listener(|this, _e, _w, cx| {
+                    let q = this.query.clone();
+                    this.ask_smart_playlist(q);
+                    cx.notify();
+                })))
         });
         let list_head = div()
             .flex()
@@ -757,6 +781,10 @@ impl Echo {
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _e, _w, cx| {
                                 this.play_from_list(row);
+                                cx.notify();
+                            }))
+                            .on_mouse_down(MouseButton::Right, cx.listener(move |this, ev: &MouseDownEvent, _w, cx| {
+                                this.open_menu(row, ev.position, None, None);
                                 cx.notify();
                             }));
                         let r = if is_cur { r.bg(alpha(th.accent, 0.10)) } else { r.hover(move |s| s.bg(hover)) };
@@ -877,6 +905,7 @@ impl Render for Echo {
         let th = self.th;
         let now = self.now.lock().unwrap().clone();
         let vw: f32 = window.viewport_size().width.into();
+        let vh: f32 = window.viewport_size().height.into();
         if !self.focus.is_focused(window) {
             window.focus(&self.focus);
         }
@@ -911,5 +940,6 @@ impl Render for Echo {
                     .child(self.player_bar(cx, &now, vw)),
             )
             .children(if self.lyrics_open { Some(self.lyrics_overlay(cx, &now)) } else { None })
+            .children(self.overlay_layer(cx, vw, vh))
     }
 }
