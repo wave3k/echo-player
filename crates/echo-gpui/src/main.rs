@@ -1,6 +1,8 @@
 //! Écho en GPUI : la même application que la version Tauri, sans WebKit, sur le moteur
 //! echo-core (bibliothèque, tags, pochettes, paroles, lecteur GStreamer).
 
+#![allow(clippy::too_many_arguments, clippy::needless_range_loop, clippy::type_complexity, clippy::unnecessary_sort_by)]
+
 mod app;
 mod assets;
 mod background;

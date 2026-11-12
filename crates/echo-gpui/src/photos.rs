@@ -12,7 +12,6 @@ use std::path::PathBuf;
 pub struct PhotoState {
     pub key: String,
     pub name: String,
-    pub seq: u64,
     pub choices: Option<Result<Vec<ArtistChoice>, String>>,
     pub busy: Option<usize>,
 }
@@ -80,7 +79,7 @@ impl Echo {
 
     pub fn open_photo(&mut self, ai: usize, cx: &mut Context<Self>) {
         let a = &self.browse.artists[ai];
-        self.overlay = Some(Overlay::Photo(PhotoState { key: a.key.clone(), name: a.name.clone(), seq: 1, choices: None, busy: None }));
+        self.overlay = Some(Overlay::Photo(PhotoState { key: a.key.clone(), name: a.name.clone(), choices: None, busy: None }));
         let (name, covers) = (a.name.clone(), self.dirs.my_covers());
         cx.spawn(async move |this, cx| {
             let work = cx.background_executor().spawn(async move { runtime().and_then(|rt| rt.block_on(covers_online::artist_choices_with_thumbs(&covers, &name))) });

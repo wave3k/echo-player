@@ -18,7 +18,7 @@ impl Echo {
             row = row.child(div().size(px(190.0)).flex_none().rounded(px(th.md)).bg(th.panel2).flex().items_center().justify_center().child(icon("note3", 40.0, th.muted2)));
         } else {
             // Nombre impair de pochettes pour que celle du morceau en cours reste centrée.
-            let slots: i64 = if total >= 5 { 5 } else if total >= 3 { if total % 2 == 0 { 3 } else { total as i64 } } else { 1 };
+            let slots: i64 = if total >= 5 { 5 } else if total >= 3 { if total.is_multiple_of(2) { 3 } else { total as i64 } } else { 1 };
             for off in -(slots - 1) / 2..=(slots - 1) / 2 {
                 let index = (pos + off).rem_euclid(total as i64) as usize;
                 let it = &self.items[self.queue[index]];

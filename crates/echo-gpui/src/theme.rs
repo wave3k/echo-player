@@ -23,6 +23,7 @@ pub struct Theme {
     pub hover: Rgba,
     /// Fond sous une pochette qui charge.
     pub cover_bg: Rgba,
+    #[allow(dead_code)]
     pub radius: f32,
     pub soft: f32,
     pub md: f32,

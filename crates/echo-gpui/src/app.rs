@@ -777,10 +777,6 @@ impl Echo {
         self.rebuild_browse();
     }
 
-    pub fn dark(&self) -> bool {
-        resolved_dark(&self.settings)
-    }
-
     /// Les couleurs suivent les réglages (palette, thème, rayon, taille du texte).
     pub fn restyle(&mut self) {
         self.th = Theme::new(&self.settings.palette, resolved_dark(&self.settings), self.settings.radius, &self.settings.text_size);
@@ -1005,8 +1001,5 @@ impl Echo {
 }
 
 fn resolved_dark(s: &Settings) -> bool {
-    match s.theme.as_str() {
-        "light" => false,
-        _ => true,
-    }
+    !matches!(s.theme.as_str(), "light")
 }

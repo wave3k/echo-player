@@ -2,7 +2,7 @@
 //! Styles : § 13 et § 20 de styles.css.
 
 use crate::app::Echo;
-use crate::browse::{count_label, norm};
+use crate::browse::count_label;
 use crate::browse_ui::{cover_fill, RowRemove};
 use crate::theme::{alpha, mix, Theme};
 use crate::ui::*;
