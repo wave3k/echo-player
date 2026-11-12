@@ -5,8 +5,8 @@ use crate::app::{AlbumSort, ArtistSort, Echo, Item, Now, Sort, Tab, View};
 use crate::theme::{alpha, Theme};
 use crate::ui::*;
 use gpui::{
-    deferred, div, img, Div, linear_color_stop, linear_gradient, prelude::*, px, uniform_list, AnyElement, BoxShadow, Context,
-    FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, Render, SharedString, StyledImage, Window,
+    deferred, div, Div, Stateful, linear_color_stop, linear_gradient, prelude::*, px, uniform_list, AnyElement, BoxShadow, Context,
+    FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Render, SharedString, Window,
 };
 use std::path::PathBuf;
 
@@ -64,7 +64,7 @@ impl SortPick {
 }
 
 /// Une pochette carrée : l'image rognée, ou le dégradé de la palette.
-fn cover_box(th: &Theme, path: Option<&PathBuf>, side: f32, radius: f32) -> Div {
+pub fn cover_box(th: &Theme, path: Option<&PathBuf>, side: f32, radius: f32) -> Div {
     let base = div().size(px(side)).flex_none().rounded(px(radius)).overflow_hidden();
     match path {
         Some(p) => base.bg(th.cover_bg).child(fit_img(p, radius)),
@@ -107,9 +107,6 @@ impl Echo {
             .on_click(cx.listener(move |this, _ev, _window, cx| {
                 this.view = view;
                 this.lyrics_open = false;
-                if let Some(p) = &this.player {
-                    p.visual(view == View::Listen);
-                }
                 cx.notify();
             }));
         if active {
@@ -327,7 +324,7 @@ impl Echo {
             .child(right)
     }
 
-    fn seek_to(&mut self, ratio: f32) {
+    pub fn seek_to(&mut self, ratio: f32) {
         let dur = self.now.lock().unwrap().duration_ms;
         if let (Some(p), true) = (&self.player, dur > 0) {
             p.seek((ratio as f64 * dur as f64) as u64);
@@ -412,30 +409,34 @@ impl Echo {
                     ),
             );
 
-        // Le visualiseur : une barre par bande, dégradé de la palette, haut arrondi.
-        let n = self.shown.len();
-        let width = (vw - 232.0 - 48.0).max(100.0);
-        let gap = (width / n as f32 / 4.0).round().max(2.0);
-        let bar = (width - gap * (n as f32 - 1.0)) / n as f32;
-        let radius = (bar / 2.0).min(3.0);
-        let bars = div().flex().items_end().gap_of(gap).h(px(44.0)).mar4(0.0, 14.0, 0.0, 18.0).children(self.shown.iter().enumerate().map(|(i, v)| {
-            let t = i as f32 / (n as f32 - 1.0);
-            let c = crate::theme::mix(th.accent2, th.accent, t);
-            div()
-                .w(px(bar))
-                .h(px((v * 44.0 * 0.95).max(2.0)))
-                .rounded_tl(px(radius))
-                .rounded_tr(px(radius))
-                .bg(alpha(c, 0.75))
-        }));
+        let bars = if self.settings.visualizer == "off" {
+            None
+        } else {
+            Some(self.spectrum((vw - 232.0 - 48.0).max(100.0), 44.0).mar4(0.0, 14.0, 0.0, 18.0))
+        };
 
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(view_title(&th, "Écouter").mb_of(16.0))
+            .child(card)
+            .children(bars)
+            .child(self.queue_box(cx, false))
+            .into_any_element()
+    }
+
+    /// La file d'attente : en-tête (enregistrer, vider) et liste. Dans une feuille, le titre est
+    /// déjà celui de la feuille.
+    pub fn queue_box(&self, cx: &mut Context<Self>, in_sheet: bool) -> Div {
+        let th = self.th;
         let count = self.queue.len();
         let queue_head = div()
             .flex()
             .items_center()
             .gap_of(10.0)
             .mb_of(10.0)
-            .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(1.0))).child("File d'attente"))
+            .children((!in_sheet).then(|| div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(1.0))).child("File d'attente")))
             .child(div().text_size(px(th.rem(0.82))).text_color(th.muted).child(if count == 0 { String::new() } else if count == 1 { "1 morceau".to_string() } else { format!("{count} morceaux") }))
             .child(div().flex_1())
             .child(ghost_btn(&th, "queue-save", Some("save"), "Enregistrer", true).on_click(cx.listener(|this, _ev, _window, cx| {
@@ -526,15 +527,21 @@ impl Echo {
             .into_any_element()
         };
 
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .child(view_title(&th, "Écouter").mb_of(16.0))
-            .child(card)
-            .child(bars)
-            .child(div().flex().flex_col().flex_1().min_h_0().child(queue_head).child(div().flex_1().min_h_0().child(queue_body)))
-            .into_any_element()
+        div().flex().flex_col().flex_1().min_h_0().child(queue_head).child(div().flex_1().min_h_0().child(queue_body))
+    }
+
+    /// Le visualiseur : une barre par bande, dégradé de la palette, haut arrondi.
+    pub fn spectrum(&self, width: f32, height: f32) -> Div {
+        let th = self.th;
+        let n = self.shown.len();
+        let gap = (width / n as f32 / 4.0).round().max(2.0);
+        let bar = (width - gap * (n as f32 - 1.0)) / n as f32;
+        let radius = (bar / 2.0).min(3.0);
+        div().flex().items_end().gap_of(gap).h(px(height)).children(self.shown.iter().enumerate().map(|(i, v)| {
+            let t = i as f32 / (n as f32 - 1.0);
+            let c = crate::theme::mix(th.accent2, th.accent, t);
+            div().w(px(bar)).h(px((v * height * 0.95).max(2.0))).rounded_tl(px(radius)).rounded_tr(px(radius)).bg(alpha(c, 0.75))
+        }))
     }
 
     // --------------------------------------------------------- Bibliothèque
@@ -570,33 +577,17 @@ impl Echo {
         }
     }
 
-    fn library_view(&self, cx: &mut Context<Self>, vw: f32) -> AnyElement {
+    /// Le champ de recherche de la bibliothèque (et de la disposition minimaliste).
+    pub fn search_box(&self, cx: &mut Context<Self>, width: f32, placeholder: Option<&'static str>) -> Stateful<Div> {
         let th = self.th;
-        let tabs = seg_frame(&th)
-            .child(seg_item(&th, "tab-songs", "Morceaux", self.tab == Tab::Songs).on_click(cx.listener(|this, _e, _w, cx| {
-                this.tab = Tab::Songs;
-                this.lib_open = None;
-                cx.notify();
-            })))
-            .child(seg_item(&th, "tab-albums", "Albums", self.tab == Tab::Albums).on_click(cx.listener(|this, _e, _w, cx| {
-                this.tab = Tab::Albums;
-                this.lib_open = None;
-                cx.notify();
-            })))
-            .child(seg_item(&th, "tab-artists", "Artistes", self.tab == Tab::Artists).on_click(cx.listener(|this, _e, _w, cx| {
-                this.tab = Tab::Artists;
-                this.lib_open = None;
-                cx.notify();
-            })));
-
         let searching = self.search_focus;
-        let search = div()
+        div()
             .id("search")
             .flex()
             .items_center()
             .gap_of(9.0)
             .min_w_0()
-            .w(px(300.0))
+            .w(px(width))
             .pad_xy(12.0, 8.0)
             .rounded(px(th.soft))
             .bg(th.panel2)
@@ -619,11 +610,11 @@ impl Echo {
                         &th,
                         &crate::field::Field { text: self.query.clone(), cur: self.query_cur.min(self.query.chars().count()) },
                         searching,
-                        match self.tab {
+                        if let Some(p) = placeholder { p } else { match self.tab {
                             Tab::Albums => "Rechercher un album…",
                             Tab::Artists => "Rechercher un artiste…",
                             Tab::Songs => "Rechercher un titre, un artiste…",
-                        },
+                        } }
                     )),
             )
             .child(
@@ -637,7 +628,29 @@ impl Echo {
                     .border_color(th.line2)
                     .text_size(px(th.rem(0.72)))
                     .child("?"),
-            );
+            )
+    }
+
+    pub fn library_view(&self, cx: &mut Context<Self>, vw: f32, in_sheet: bool) -> AnyElement {
+        let th = self.th;
+        let tabs = seg_frame(&th)
+            .child(seg_item(&th, "tab-songs", "Morceaux", self.tab == Tab::Songs).on_click(cx.listener(|this, _e, _w, cx| {
+                this.tab = Tab::Songs;
+                this.lib_open = None;
+                cx.notify();
+            })))
+            .child(seg_item(&th, "tab-albums", "Albums", self.tab == Tab::Albums).on_click(cx.listener(|this, _e, _w, cx| {
+                this.tab = Tab::Albums;
+                this.lib_open = None;
+                cx.notify();
+            })))
+            .child(seg_item(&th, "tab-artists", "Artistes", self.tab == Tab::Artists).on_click(cx.listener(|this, _e, _w, cx| {
+                this.tab = Tab::Artists;
+                this.lib_open = None;
+                cx.notify();
+            })));
+
+        let search = self.search_box(cx, 300.0, None);
 
         let sort_btn = div()
             .id("sort")
@@ -698,10 +711,11 @@ impl Echo {
         let head = div()
             .flex()
             .items_center()
-            .justify_between()
+            .when(in_sheet, |d| d.justify_end())
+            .when(!in_sheet, |d| d.justify_between())
             .gap_of(16.0)
             .mb_of(10.0)
-            .child(view_title(&th, "Bibliothèque"))
+            .children((!in_sheet).then(|| view_title(&th, "Bibliothèque")))
             .child(tabs)
             .child(div().flex().items_center().gap_of(10.0).child(search).child(div().relative().child(sort_btn).children(sort_menu)));
 
@@ -899,6 +913,41 @@ fn time_label(th: &Theme, text: String) -> Div {
     div().w(px(34.0)).flex_none().text_center().text_size(px(th.rem(0.74))).text_color(th.muted2).child(text)
 }
 
+impl Echo {
+    /// La pastille « Lecture de la bibliothèque… ».
+    fn scan_pill(&self) -> Option<AnyElement> {
+        let th = self.th;
+        if !self.scanning {
+            return None;
+        }
+        Some(
+            div()
+                .absolute()
+                .top(px(14.0))
+                .left_0()
+                .right_0()
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_of(10.0)
+                        .pad_xy(14.0, 9.0)
+                        .rounded_full()
+                        .bg(th.panel)
+                        .border_1()
+                        .border_color(th.line2)
+                        .text_size(px(th.rem(0.82)))
+                        .text_color(th.muted)
+                        .child(icon("refresh", 14.0, th.accent))
+                        .child("Lecture de la bibliothèque…"),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
 impl Render for Echo {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let th = self.th;
@@ -909,11 +958,45 @@ impl Render for Echo {
             window.focus(&self.focus);
         }
 
+        let mode = self.settings.mode.clone();
+        let want_visual = self.settings.visualizer != "off"
+            && match mode.as_str() {
+                "compact" | "minimal" => self.sheet.is_none(),
+                _ => self.view == View::Listen,
+            };
+        if want_visual != self.visual_on {
+            self.visual_on = want_visual;
+            if let Some(p) = &self.player {
+                p.visual(want_visual);
+            }
+        }
+
+        if mode == "compact" || mode == "minimal" {
+            let page = if mode == "compact" { self.compact_view(cx, &now, vw, vh) } else { self.minimal_view(cx, &now, vw, vh) };
+            let sheet = self.sheet_layer(cx, vw, vh);
+            return div()
+                .relative()
+                .size_full()
+                .bg(th.bg)
+                .text_color(th.text)
+                .font_family(self.font())
+                .text_size(px(th.rem))
+                .line_height(gpui::relative(1.28))
+                .track_focus(&self.focus)
+                .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _window, cx| this.key_down(ev, cx)))
+                .child(page)
+                .children(sheet)
+                .children(if self.lyrics_open { Some(self.lyrics_overlay(cx, &now)) } else { None })
+                .children(self.scan_pill())
+                .children(self.overlay_layer(cx, vw, vh))
+                .into_any_element();
+        }
+
         let main: AnyElement = match self.view {
             View::Listen => self.listen_view(cx, &now, vw),
-            View::Library => self.library_view(cx, vw),
-            View::Playlists => self.playlists_view(cx),
-            View::Settings => self.settings_view(cx, vw),
+            View::Library => self.library_view(cx, vw, false),
+            View::Playlists => self.playlists_view(cx, false),
+            View::Settings => self.settings_view(cx, vw, false),
         };
 
         div()
@@ -939,27 +1022,8 @@ impl Render for Echo {
                     .child(self.player_bar(cx, &now, vw)),
             )
             .children(if self.lyrics_open { Some(self.lyrics_overlay(cx, &now)) } else { None })
-            .children(if self.scanning {
-                Some(
-                    div().absolute().top(px(14.0)).left_0().right_0().flex().justify_center().child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_of(10.0)
-                            .pad_xy(14.0, 9.0)
-                            .rounded_full()
-                            .bg(th.panel)
-                            .border_1()
-                            .border_color(th.line2)
-                            .text_size(px(th.rem(0.82)))
-                            .text_color(th.muted)
-                            .child(icon("refresh", 14.0, th.accent))
-                            .child("Lecture de la bibliothèque…"),
-                    ),
-                )
-            } else {
-                None
-            })
+            .children(self.scan_pill())
             .children(self.overlay_layer(cx, vw, vh))
+            .into_any_element()
     }
 }

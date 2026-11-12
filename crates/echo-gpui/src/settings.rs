@@ -485,7 +485,7 @@ impl Echo {
         ))
     }
 
-    pub fn settings_view(&self, cx: &mut Context<Self>, vw: f32) -> AnyElement {
+    pub fn settings_view(&self, cx: &mut Context<Self>, vw: f32, in_sheet: bool) -> AnyElement {
         let th = self.th;
         let width = (vw - 232.0 - 24.0 - 22.0 - 28.0).max(300.0);
         let sections: Vec<AnyElement> = vec![
@@ -504,8 +504,8 @@ impl Echo {
             .flex_col()
             .size_full()
             .pad4(18.0, 2.0, 4.0, 40.0)
-            .child(div().text_size(px(th.rem(1.3))).font_weight(FontWeight::SEMIBOLD).child("Réglages"))
-            .child(div().mt_of(4.0).text_size(px(th.rem(0.78))).text_color(th.muted2).child("Tout se règle ici, et tout reste sur ton ordinateur."));
+            .child(if in_sheet { div().h(px(0.0)) } else { div().text_size(px(th.rem(1.3))).font_weight(FontWeight::SEMIBOLD).child("Réglages") })
+            .child(if in_sheet { div().h(px(0.0)) } else { div().mt_of(4.0).text_size(px(th.rem(0.78))).text_color(th.muted2).child("Tout se règle ici, et tout reste sur ton ordinateur.") });
         for s in sections {
             body = body.child(div().mt_of(26.0).child(s));
         }

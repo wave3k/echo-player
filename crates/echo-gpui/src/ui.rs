@@ -67,8 +67,13 @@ pub fn fit_img(path: &std::path::PathBuf, radius: f32) -> gpui::Img {
 
 /// `.icon-btn` : carré de 34 px, couleur atténuée, survol plus marqué.
 pub fn icon_btn(th: &Theme, id: impl Into<ElementId>, name: &str, icon_size: f32, on: bool) -> Stateful<Div> {
+    icon_btn_px(th, id, name, icon_size, on, 34.0)
+}
+
+/// `.icon-btn` d'une autre taille (40 px dans la disposition compacte).
+pub fn icon_btn_px(th: &Theme, id: impl Into<ElementId>, name: &str, icon_size: f32, on: bool, side: f32) -> Stateful<Div> {
     let line = th.line;
-    let b = div().id(id).group("ib").flex().items_center().justify_center().size(px(34.0)).flex_none().rounded(px(th.soft)).cursor_pointer().hover(move |s| s.bg(line));
+    let b = div().id(id).group("ib").flex().items_center().justify_center().size(px(side)).flex_none().rounded(px(th.soft)).cursor_pointer().hover(move |s| s.bg(line));
     if on {
         b.child(icon(name, icon_size, th.accent))
     } else {
@@ -281,4 +286,19 @@ pub fn view_title(th: &Theme, text: &str) -> Div {
 pub fn mmss(ms: u64) -> String {
     let s = ms / 1000;
     format!("{}:{:02}", s / 60, s % 60)
+}
+
+/// `.icon-btn.play` : le rond d'accent de la disposition compacte.
+pub fn icon_play(th: &Theme, id: impl Into<ElementId>, playing: bool, icon_size: f32, side: f32) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(side))
+        .flex_none()
+        .rounded_full()
+        .cursor_pointer()
+        .bg(th.accent)
+        .child(icon(if playing { "pause_fill" } else { "play_fill" }, icon_size, th.accent_ink))
 }

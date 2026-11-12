@@ -96,7 +96,7 @@ impl Echo {
         }
     }
 
-    pub fn playlists_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn playlists_view(&mut self, cx: &mut Context<Self>, in_sheet: bool) -> AnyElement {
         let th = self.th;
         let (mine, generated, artists) = self.entries();
         let all_ids: Vec<&str> = mine.iter().chain(generated.iter()).chain(artists.iter()).map(|e| e.id.as_str()).collect();
@@ -107,10 +107,11 @@ impl Echo {
         let head = div()
             .flex()
             .items_center()
-            .justify_between()
+            .when(in_sheet, |d| d.justify_end())
+            .when(!in_sheet, |d| d.justify_between())
             .gap_of(16.0)
             .mb_of(10.0)
-            .child(view_title(&th, "Playlists"))
+            .children((!in_sheet).then(|| view_title(&th, "Playlists")))
             .child(
                 div()
                     .flex()

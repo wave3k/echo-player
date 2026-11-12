@@ -6,7 +6,7 @@ use crate::browse::{count_label, hue_for, initials, norm, track_no, Album, Artis
 use crate::theme::{alpha, Theme};
 use crate::ui::*;
 use gpui::{
-    div, hsla, img, linear_color_stop, linear_gradient, prelude::*, px, uniform_list, AnyElement, BoxShadow, Context, Div, FontWeight, ObjectFit,
+    div, hsla, linear_color_stop, linear_gradient, prelude::*, px, uniform_list, AnyElement, BoxShadow, Context, Div, FontWeight,
     SharedString, Stateful,
 };
 use std::path::PathBuf;

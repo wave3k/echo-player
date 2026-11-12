@@ -187,6 +187,15 @@ pub struct Item {
     pub video: bool,
 }
 
+/// Ce que montre une feuille (disposition compacte ou minimaliste).
+#[derive(Clone, Copy, PartialEq)]
+pub enum Sheet {
+    Library,
+    Playlists,
+    Settings,
+    Queue,
+}
+
 pub struct Echo {
     pub th: Theme,
     pub settings: Settings,
@@ -240,6 +249,13 @@ pub struct Echo {
     pub overlay: Option<Overlay>,
     pub toast: Option<(String, std::time::Instant)>,
     pub sort_open: bool,
+    /// Feuille ouverte au-dessus des dispositions compacte et minimaliste.
+    pub sheet: Option<Sheet>,
+    /// Albums du mode minimaliste (dans l'ordre alphabétique), et celui qu'on regarde.
+    pub mini_albums: Vec<crate::minimal::MiniAlbum>,
+    pub mini_album: Option<String>,
+    /// L'analyseur de spectre tourne : seulement quand une vue le montre.
+    pub visual_on: bool,
     pub lyrics_for: Option<String>,
     pub lyrics: Option<Lyrics>,
     /// Spectre lissé, de 0 à 1 par bande (montée vive, descente lente).
@@ -345,6 +361,10 @@ impl Echo {
             overlay: None,
             toast: None,
             sort_open: false,
+            sheet: None,
+            mini_albums: Vec::new(),
+            mini_album: None,
+            visual_on: false,
             lyrics_for: None,
             lyrics: None,
             shown: vec![0.0; 32],
@@ -359,6 +379,24 @@ impl Echo {
             Ok("playlists") => me.view = View::Playlists,
             Ok("settings") => me.view = View::Settings,
             _ => {}
+        }
+        if let Ok(m) = std::env::var("ECHO_MODE") {
+            me.settings.mode = m;
+        }
+        if let Ok(t) = std::env::var("ECHO_THEME") {
+            me.settings.theme = t;
+            me.restyle();
+        }
+        match std::env::var("ECHO_SHEET").as_deref() {
+            Ok("library") => me.sheet = Some(Sheet::Library),
+            Ok("playlists") => me.sheet = Some(Sheet::Playlists),
+            Ok("settings") => me.sheet = Some(Sheet::Settings),
+            Ok("queue") => me.sheet = Some(Sheet::Queue),
+            _ => {}
+        }
+        if let Ok(q) = std::env::var("ECHO_QUERY") {
+            me.query = q;
+            me.refilter();
         }
         match std::env::var("ECHO_TAB").as_deref() {
             Ok("albums") => me.tab = Tab::Albums,
@@ -455,7 +493,16 @@ impl Echo {
             "space" => self.toggle_play(),
             "l" => self.lyrics_open = !self.lyrics_open,
             "escape" => {
-                self.lyrics_open = false;
+                if self.lyrics_open {
+                    self.lyrics_open = false;
+                    cx.notify();
+                    return;
+                }
+                if self.sheet.take().is_some() {
+                    self.sort_open = false;
+                    cx.notify();
+                    return;
+                }
                 self.sort_open = false;
                 if !self.query.is_empty() {
                     self.query.clear();
@@ -557,6 +604,7 @@ impl Echo {
     /// ou les écoutes changent.
     pub fn rebuild_browse(&mut self) {
         self.browse = Browse::build(&self.items, &self.core, &self.stats);
+        self.mini_albums = crate::minimal::build_albums(&self.items, &self.core, &self.browse);
     }
 
     /// Lit une liste de morceaux (album, artiste, playlist), au début ou à partir de `start`.
@@ -618,6 +666,12 @@ impl Echo {
     /// Les couleurs suivent les réglages (palette, thème, rayon, taille du texte).
     pub fn restyle(&mut self) {
         self.th = Theme::new(&self.settings.palette, resolved_dark(&self.settings), self.settings.radius, &self.settings.text_size);
+    }
+
+    /// « Clair ou sombre » des dispositions compacte et minimaliste.
+    pub fn toggle_theme(&mut self, cx: &mut Context<Self>) {
+        self.settings.theme = if self.th.dark { "light" } else { "dark" }.into();
+        self.settings_changed(cx);
     }
 
     pub fn font(&self) -> &'static str {
