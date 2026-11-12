@@ -1545,6 +1545,7 @@ dependencies = [
  "echo-core",
  "gpui",
  "image",
+ "libc",
  "serde_json",
  "tokio",
 ]

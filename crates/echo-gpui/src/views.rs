@@ -340,7 +340,7 @@ impl Echo {
         }
     }
 
-    fn set_volume(&mut self, ratio: f32, cx: &mut Context<Self>) {
+    pub fn set_volume(&mut self, ratio: f32, cx: &mut Context<Self>) {
         self.volume = ratio;
         self.muted = false;
         self.apply_volume();

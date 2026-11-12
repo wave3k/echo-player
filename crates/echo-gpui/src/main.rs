@@ -3,6 +3,7 @@
 
 mod app;
 mod assets;
+mod background;
 mod browse;
 mod browse_ui;
 mod edit;
@@ -104,6 +105,8 @@ fn main() {
                                 this.refresh_lyrics();
                                 this.expire_toast();
                                 this.persist_progress();
+                                this.count_listening();
+                                this.pump_frames(cx);
                                 if this.quit.load(std::sync::atomic::Ordering::SeqCst) {
                                     cx.quit();
                                 }

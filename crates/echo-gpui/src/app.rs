@@ -272,6 +272,10 @@ pub struct Echo {
     /// La progression de lecture est gardée dans les réglages (pas pendant les essais).
     pub persist: bool,
     pub saved: (Option<String>, bool, std::time::Instant),
+    pub listening: Option<crate::background::Listening>,
+    pub grabbing: bool,
+    pub frame_misses: std::collections::HashSet<String>,
+    pub frames_dirty: bool,
 }
 
 /// Les morceaux tels qu'on les affiche : corrections appliquées, morceaux masqués retirés.
@@ -403,6 +407,10 @@ impl Echo {
             raise,
             persist: std::env::var("ECHO_NORESUME").is_err(),
             saved: (None, false, std::time::Instant::now()),
+            listening: None,
+            grabbing: false,
+            frame_misses: std::collections::HashSet::new(),
+            frames_dirty: false,
         };
         me.refilter();
         me.rebuild_browse();
@@ -595,6 +603,16 @@ impl Echo {
                     self.refilter();
                 }
             }
+            "right" if k.modifiers.shift => {
+                if let Some(p) = &self.player {
+                    p.step(1);
+                }
+            }
+            "left" if k.modifiers.shift => {
+                if let Some(p) = &self.player {
+                    p.step(-1);
+                }
+            }
             "right" => {
                 if let Some(p) = &self.player {
                     p.media_control("seek-forward");
@@ -604,6 +622,12 @@ impl Echo {
                 if let Some(p) = &self.player {
                     p.media_control("seek-backward");
                 }
+            }
+            "up" | "down" => {
+                let v = (self.volume + if k.key == "up" { 0.05 } else { -0.05 }).clamp(0.0, 1.0);
+                self.set_volume(v, cx);
+                self.toast(format!("Volume : {} %", (v * 100.0).round() as u32));
+                return;
             }
             _ => return,
         }
