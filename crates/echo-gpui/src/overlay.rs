@@ -67,6 +67,7 @@ pub enum Overlay {
     Prompt(Prompt),
     Edit(crate::edit::EditState),
     Dups(crate::dups::DupsState),
+    Cover(crate::covers_ui::CoverState),
 }
 
 fn new_id() -> String {
@@ -280,6 +281,11 @@ impl Echo {
                     self.overlay = None;
                 }
             }
+            Some(Overlay::Cover(_)) => {
+                if ev.keystroke.key == "escape" {
+                    self.close_cover();
+                }
+            }
             Some(Overlay::Dups(d)) => {
                 if ev.keystroke.key == "escape" {
                     if d.confirm.take().is_none() {
@@ -395,7 +401,11 @@ impl Echo {
                 self.view = View::Library;
             }
             MenuAct::Edit => self.open_editor(row),
-            MenuAct::Cover => self.toast("Bientôt : la recherche de pochettes en ligne arrive."),
+            MenuAct::Cover => {
+                self.overlay = None;
+                self.open_cover(row, None, cx);
+                return;
+            }
             _ => {}
         }
         cx.notify();
@@ -585,6 +595,7 @@ impl Echo {
             Some(Overlay::Menu(m)) => layers.push(deferred(self.menu_layer(cx, m, vw, vh)).with_priority(5).into_any_element()),
             Some(Overlay::Prompt(p)) => layers.push(deferred(self.prompt_layer(cx, p)).with_priority(5).into_any_element()),
             Some(Overlay::Edit(e)) => layers.push(deferred(self.edit_layer(cx, e)).with_priority(5).into_any_element()),
+            Some(Overlay::Cover(c)) => layers.push(deferred(self.cover_layer(cx, c, vw, vh)).with_priority(5).into_any_element()),
             Some(Overlay::Dups(d)) => layers.push(deferred(self.dups_layer(cx, d, vw, vh)).with_priority(5).into_any_element()),
             None => {}
         }

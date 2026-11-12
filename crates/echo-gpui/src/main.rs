@@ -14,6 +14,7 @@ mod sheet;
 mod sound;
 mod help;
 mod dups;
+mod covers_ui;
 mod overlay;
 mod playlists_ui;
 mod services;

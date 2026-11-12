@@ -389,7 +389,34 @@ impl Echo {
             .bg(th.panel)
             .border_1()
             .border_color(th.line)
-            .child(cover_box(&th, it.and_then(|i| i.cover.as_ref()), 150.0, th.md))
+            .child(
+                div()
+                    .id("listen-cover")
+                    .group("lcover")
+                    .relative()
+                    .flex_none()
+                    .cursor_pointer()
+                    .child(cover_box(&th, it.and_then(|i| i.cover.as_ref()), 150.0, th.md))
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .rounded(px(th.md))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .bg(gpui::hsla(0.0, 0.0, 0.0, 0.4))
+                            .opacity(0.0)
+                            .group_hover("lcover", |s| s.opacity(1.0))
+                            .child(icon("sliders", 22.0, gpui::white())),
+                    )
+                    .on_click(cx.listener(|this, _e, _w, cx| {
+                        if let Some(row) = this.current_row() {
+                            this.open_cover(row, None, cx);
+                        }
+                        cx.notify();
+                    })),
+            )
             .child(
                 div()
                     .flex()

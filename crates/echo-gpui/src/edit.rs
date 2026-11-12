@@ -217,7 +217,10 @@ impl Echo {
             .gap_of(10.0)
             .mt_of(18.0)
             .child(ghost_btn(&th, "edit-online", None, "Pochette en ligne…", false).on_click(cx.listener(|this, _e, _w, cx| {
-                this.toast("Bientôt : la recherche de pochettes en ligne arrive.");
+                if let Some(Overlay::Edit(e)) = this.overlay.take() {
+                    let row = e.row;
+                    this.open_cover(row, Some(e), cx);
+                }
                 cx.notify();
             })))
             .child(ghost_btn(&th, "edit-reset", None, "Rétablir l'original", false).on_click(cx.listener(|this, _e, _w, cx| {

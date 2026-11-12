@@ -420,6 +420,9 @@ impl Echo {
         if let Ok(p) = std::env::var("ECHO_IMPORT") {
             me.import_paths(vec![PathBuf::from(p)]);
         }
+        if let Some(row) = std::env::var("ECHO_COVER").ok().and_then(|v| v.parse::<usize>().ok()) {
+            me.open_cover(row, None, cx);
+        }
         if std::env::var("ECHO_DUPS").is_ok() {
             me.open_dups();
         }
