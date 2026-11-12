@@ -18,6 +18,7 @@ pub enum PromptAct {
     CreatePlaylist(Vec<String>),
     SaveQueue,
     SmartPlaylist(String),
+    EditQuery(String),
     Rename(String),
     Delete(String),
     ResetSettings,
@@ -108,7 +109,7 @@ impl Echo {
 
     // ------------------------------------------------------------------- playlists
 
-    fn save_playlists(&self) {
+    pub fn save_playlists(&self) {
         echo_core::store::save_playlists(&self.dirs.config, &self.playlists);
     }
 
@@ -174,6 +175,16 @@ impl Echo {
         });
     }
 
+    pub fn ask_query(&mut self, pl_id: &str) {
+        let Some(q) = self.playlists.iter().find(|p| p.id == pl_id).and_then(|p| p.query.clone()) else { return };
+        self.ask(Prompt {
+            title: "Modifier la recherche".into(),
+            text: "Les morceaux qui y répondent remplissent la playlist (exemple : artiste:ninho année>2018).".into(),
+            input: Some(Field::new(&q)),
+            actions: vec![("Annuler", false, PromptAct::Cancel), ("Enregistrer", true, PromptAct::EditQuery(pl_id.to_string()))],
+        });
+    }
+
     pub fn ask_rename(&mut self, pl_id: &str) {
         let Some(pl) = self.playlists.iter().find(|p| p.id == pl_id) else { return };
         self.ask(Prompt {
@@ -218,6 +229,12 @@ impl Echo {
                     self.create_playlist(&name, Vec::new(), Some(q));
                     self.view = View::Playlists;
                     self.toast(format!("Playlist intelligente « {name} » créée."));
+                }
+            }
+            PromptAct::EditQuery(id) => {
+                if let (Some(q), Some(pl)) = (name, self.playlists.iter_mut().find(|p| p.id == id)) {
+                    pl.query = Some(q);
+                    self.save_playlists();
                 }
             }
             PromptAct::Rename(id) => {

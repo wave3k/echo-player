@@ -417,6 +417,9 @@ impl Echo {
             Ok("queue") => me.sheet = Some(Sheet::Queue),
             _ => {}
         }
+        if let Ok(p) = std::env::var("ECHO_IMPORT") {
+            me.import_paths(vec![PathBuf::from(p)]);
+        }
         if std::env::var("ECHO_DUPS").is_ok() {
             me.open_dups();
         }

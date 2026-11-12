@@ -110,7 +110,7 @@ impl Echo {
                     .flex()
                     .items_center()
                     .gap_of(10.0)
-                    .child(ghost_btn(&th, "import-pl", Some("download"), "Importer", false))
+                    .child(ghost_btn(&th, "import-pl", Some("download"), "Importer", false).on_click(cx.listener(|this, _e, _w, cx| this.import_lists(cx))))
                     .child(primary_btn(&th, "new-pl", Some("plus"), "Nouvelle playlist").on_click(cx.listener(|this, _e, _w, cx| {
                         this.ask_new_playlist(Vec::new());
                         cx.notify();
@@ -210,10 +210,19 @@ impl Echo {
             })));
         }
         if smart {
-            actions = actions.child(ghost_btn(&th, "pl-query", Some("search"), "Modifier la recherche", false));
+            let qid = id.clone();
+            actions = actions.child(ghost_btn(&th, "pl-query", Some("search"), "Modifier la recherche", false).on_click(cx.listener(move |this, _e, _w, cx| {
+                this.ask_query(&qid);
+                cx.notify();
+            })));
         }
         let export = ghost_btn(&th, "pl-export", Some("share"), "Exporter", false);
-        actions = actions.child(if rows.is_empty() { export.opacity(0.4).into_any_element() } else { export.into_any_element() });
+        let (xname, xrows) = (name.clone(), rows.clone());
+        actions = actions.child(if rows.is_empty() {
+            export.opacity(0.4).into_any_element()
+        } else {
+            export.on_click(cx.listener(move |this, _e, _w, cx| this.export_list(xname.clone(), xrows.clone(), cx))).into_any_element()
+        });
         if manual {
             let did = id.clone();
             actions = actions.child(ghost_btn(&th, "pl-delete", Some("close"), "Supprimer", false).text_color(th.danger).border_color(alpha(th.danger, 0.35)).on_click(cx.listener(move |this, _e, _w, cx| {
@@ -261,5 +270,102 @@ impl Echo {
             tracks = tracks.child(self.pl_row(cx, ("pl-row", k), r, (k + 1).to_string(), guests.contains(&r), false, list.clone(), remove));
         }
         div().id("pl-detail").overflow_y_scroll().flex().flex_col().size_full().child(head).child(tracks).into_any_element()
+    }
+}
+
+impl Echo {
+    /// Les morceaux de la bibliothèque tels qu'on les voit (titres et artistes corrigés).
+    fn shown_tracks(&self) -> Vec<echo_core::library::Track> {
+        self.items
+            .iter()
+            .filter_map(|it| {
+                let mut t = self.core.get(&it.id)?.clone();
+                t.title = it.title.to_string();
+                t.artist = it.artist.to_string();
+                Some(t)
+            })
+            .collect()
+    }
+
+    /// Exporte une playlist en M3U (celui de VLC, foobar2000, des baladeurs…).
+    pub fn export_list(&mut self, name: String, rows: Vec<usize>, cx: &mut Context<Self>) {
+        let tracks = self.shown_tracks();
+        let ids: Vec<&str> = rows.iter().map(|&r| self.items[r].id.as_str()).collect();
+        let by_id: std::collections::HashMap<&str, &echo_core::library::Track> = tracks.iter().map(|t| (t.id.as_str(), t)).collect();
+        let list: Vec<&echo_core::library::Track> = ids.iter().filter_map(|id| by_id.get(id).copied()).collect();
+        let text = echo_core::collection::to_m3u(&name, &list);
+        let n = list.len();
+        let safe: String = name.chars().map(|c| if "\\/:*?\"<>|".contains(c) { ' ' } else { c }).collect::<String>().trim().to_string();
+        let file = format!("{}.m3u8", if safe.is_empty() { "Playlist" } else { &safe });
+        let rx = cx.prompt_for_new_path(&std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()), Some(&file));
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(mut path))) = rx.await {
+                let _ = this.update(cx, |this: &mut Echo, cx| {
+                    if path.extension().is_none() {
+                        path.set_extension("m3u8");
+                    }
+                    match echo_core::store::write_atomic(&path, text.as_bytes()) {
+                        Ok(()) => this.toast(format!("Playlist exportée ({}).", count_label(n))),
+                        Err(e) => this.toast(format!("Impossible d'écrire ce fichier : {e}")),
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Importe des fichiers M3U / M3U8 comme nouvelles playlists.
+    pub fn import_lists(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: true, prompt: Some("Importer des playlists".into()) });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await {
+                let _ = this.update(cx, |this: &mut Echo, cx| {
+                    this.import_paths(paths);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn import_paths(&mut self, paths: Vec<std::path::PathBuf>) {
+        let tracks = self.shown_tracks();
+        let mut report: Vec<(String, usize, usize)> = Vec::new();
+        for path in paths {
+            let bytes = match std::fs::read(&path) {
+                Ok(b) => b,
+                Err(e) => return self.toast(format!("Fichier illisible : {e}")),
+            };
+            if bytes.len() > 8 * 1024 * 1024 {
+                return self.toast("Ce fichier est trop gros pour une playlist.");
+            }
+            // Les vieux .m3u sont souvent en Latin-1 : chaque octet devient son caractère.
+            let text = String::from_utf8(bytes.clone()).unwrap_or_else(|_| bytes.iter().map(|&b| b as char).collect());
+            let base = path.parent().unwrap_or(std::path::Path::new("/"));
+            let (name, entries) = echo_core::collection::parse_m3u(&text, base);
+            let (ids, missing) = echo_core::collection::match_entries(&entries, &tracks);
+            let name = name.unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+            report.push((name.clone(), ids.len(), missing));
+            if ids.is_empty() {
+                continue;
+            }
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            self.playlists.push(echo_core::store::Playlist { id: format!("pl-{:x}-{}", echo_core::library::stable_hash(path.to_string_lossy().as_bytes()), now), name, tracks: ids, query: None });
+        }
+        self.playlists = echo_core::store::sanitize_playlists(std::mem::take(&mut self.playlists));
+        self.save_playlists();
+        let added: Vec<&(String, usize, usize)> = report.iter().filter(|r| r.1 > 0).collect();
+        let missing: usize = report.iter().map(|r| r.2).sum();
+        if added.is_empty() {
+            self.toast("Aucun de ces morceaux n'est dans ta bibliothèque.");
+        } else {
+            if let Some(last) = self.playlists.last() {
+                self.pl_open = last.id.clone();
+            }
+            let names = added.iter().map(|r| format!("« {} »", r.0)).collect::<Vec<_>>().join(", ");
+            let miss = if missing > 0 { format!(" ({} morceau{} introuvable{})", missing, if missing > 1 { "x" } else { "" }, if missing > 1 { "s" } else { "" }) } else { String::new() };
+            self.toast(format!("{} : {}{}.", if added.len() > 1 { "Playlists importées" } else { "Playlist importée" }, names, miss));
+        }
     }
 }
