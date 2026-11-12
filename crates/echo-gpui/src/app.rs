@@ -276,6 +276,10 @@ pub struct Echo {
     pub grabbing: bool,
     pub frame_misses: std::collections::HashSet<String>,
     pub frames_dirty: bool,
+    /// Photos d'artistes (clé de l'artiste → image), et la recherche en cours.
+    pub photos: std::collections::HashMap<String, PathBuf>,
+    pub photo_tried: std::collections::HashSet<String>,
+    pub photo_busy: bool,
 }
 
 /// Les morceaux tels qu'on les affiche : corrections appliquées, morceaux masqués retirés.
@@ -411,6 +415,9 @@ impl Echo {
             grabbing: false,
             frame_misses: std::collections::HashSet::new(),
             frames_dirty: false,
+            photos: std::collections::HashMap::new(),
+            photo_tried: std::collections::HashSet::new(),
+            photo_busy: false,
         };
         me.refilter();
         me.rebuild_browse();
@@ -715,6 +722,7 @@ impl Echo {
     pub fn rebuild_browse(&mut self) {
         self.browse = Browse::build(&self.items, &self.core, &self.stats);
         self.mini_albums = crate::minimal::build_albums(&self.items, &self.core, &self.browse);
+        self.load_photos();
     }
 
     /// Lit une liste de morceaux (album, artiste, playlist), au début ou à partir de `start`.

@@ -186,7 +186,7 @@ impl Echo {
                 this.lib_open = Some(Open::Artist(key.clone()));
                 cx.notify();
             }))
-            .child(div().mb_of(6.0).child(artist_photo(&th, a, if self.settings.show_covers { self.cover_of(a.cover_row) } else { None }, colw - 16.0, th.rem(1.6))))
+            .child(div().mb_of(6.0).child(artist_photo(&th, a, self.photos.get(&a.key).or(if self.settings.show_covers { self.cover_of(a.cover_row) } else { None }), colw - 16.0, th.rem(1.6))))
             .child(div().max_w_full().truncate().text_size(px(th.rem(0.88))).font_weight(FontWeight::MEDIUM).child(SharedString::from(a.name.clone())))
             .child(div().max_w_full().truncate().text_size(px(th.rem(0.76))).text_color(th.muted).child(SharedString::from(sub)))
     }
@@ -495,13 +495,16 @@ impl Echo {
             meta.push(format!("{} écoute{}", total, if total > 1 { "s" } else { "" }));
         }
         let all: Vec<usize> = main.iter().chain(guest.iter()).copied().collect();
-        let photo = ghost_btn(&th, "page-photo", Some("user"), "Changer la photo", false).into_any_element();
+        let photo = ghost_btn(&th, "page-photo", Some("user"), "Changer la photo", false).on_click(cx.listener(move |this, _e, _w, cx| {
+            this.open_photo(ai, cx);
+            cx.notify();
+        })).into_any_element();
         let head = div()
             .flex()
             .items_center()
             .gap_of(20.0)
             .pad4(0.0, 4.0, 0.0, 18.0)
-            .child(artist_photo(&th, a, if self.settings.show_covers { self.cover_of(a.cover_row) } else { None }, 132.0, th.rem(2.4)))
+            .child(artist_photo(&th, a, self.photos.get(&a.key).or(if self.settings.show_covers { self.cover_of(a.cover_row) } else { None }), 132.0, th.rem(2.4)))
             .child(
                 div()
                     .flex_1()

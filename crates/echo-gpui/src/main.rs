@@ -17,6 +17,7 @@ mod help;
 mod dups;
 mod covers_ui;
 mod overlay;
+mod photos;
 mod playlists_ui;
 mod services;
 mod settings;
@@ -107,6 +108,7 @@ fn main() {
                                 this.persist_progress();
                                 this.count_listening();
                                 this.pump_frames(cx);
+                                this.pump_photos(cx);
                                 if this.quit.load(std::sync::atomic::Ordering::SeqCst) {
                                     cx.quit();
                                 }

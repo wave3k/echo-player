@@ -69,6 +69,7 @@ pub enum Overlay {
     Edit(crate::edit::EditState),
     Dups(crate::dups::DupsState),
     Cover(crate::covers_ui::CoverState),
+    Photo(crate::photos::PhotoState),
 }
 
 fn new_id() -> String {
@@ -303,6 +304,11 @@ impl Echo {
                 return true;
             }
             Some(Overlay::Menu(_)) => {
+                if ev.keystroke.key == "escape" {
+                    self.overlay = None;
+                }
+            }
+            Some(Overlay::Photo(_)) => {
                 if ev.keystroke.key == "escape" {
                     self.overlay = None;
                 }
@@ -621,6 +627,7 @@ impl Echo {
             Some(Overlay::Menu(m)) => layers.push(deferred(self.menu_layer(cx, m, vw, vh)).with_priority(5).into_any_element()),
             Some(Overlay::Prompt(p)) => layers.push(deferred(self.prompt_layer(cx, p)).with_priority(5).into_any_element()),
             Some(Overlay::Edit(e)) => layers.push(deferred(self.edit_layer(cx, e)).with_priority(5).into_any_element()),
+            Some(Overlay::Photo(p)) => layers.push(deferred(self.photo_layer(cx, p, vw, vh)).with_priority(5).into_any_element()),
             Some(Overlay::Cover(c)) => layers.push(deferred(self.cover_layer(cx, c, vw, vh)).with_priority(5).into_any_element()),
             Some(Overlay::Dups(d)) => layers.push(deferred(self.dups_layer(cx, d, vw, vh)).with_priority(5).into_any_element()),
             None => {}

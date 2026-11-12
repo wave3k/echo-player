@@ -732,6 +732,8 @@ pub struct ArtistChoice {
     pub small: String,
     pub full: String,
     pub fans: u64,
+    /// Aperçu téléchargé sur le disque (interfaces qui ne chargent rien depuis Internet).
+    pub thumb: Option<String>,
 }
 
 /// Une vraie photo (Deezer donne une silhouette grise, « /artist// », à défaut).
@@ -835,9 +837,27 @@ pub async fn artist_choices(name: &str) -> Result<Vec<ArtistChoice>, String> {
         .into_iter()
         .filter_map(|a| {
             let full = real_picture(&a.picture_big)?;
-            Some(ArtistChoice { small: real_picture(&a.picture_medium).unwrap_or_else(|| full.clone()), full, name: a.name, fans: a.nb_fan })
+            Some(ArtistChoice { small: real_picture(&a.picture_medium).unwrap_or_else(|| full.clone()), full, name: a.name, fans: a.nb_fan, thumb: None })
         })
         .collect())
+}
+
+/// Comme `artist_choices`, avec l'aperçu de chaque photo téléchargé dans `covers/candidates`.
+pub async fn artist_choices_with_thumbs(covers: &Path, name: &str) -> Result<Vec<ArtistChoice>, String> {
+    let mut list = artist_choices(name).await?;
+    list.truncate(12);
+    let client = crate::lyrics::client()?;
+    let dir = covers.join("candidates");
+    let _ = std::fs::create_dir_all(&dir);
+    for c in &mut list {
+        if let Ok(Some((bytes, ext))) = fetch_image(&client, &c.small).await {
+            let dest = dir.join(format!("{:016x}.{ext}", crate::library::stable_hash(&bytes)));
+            if dest.is_file() || crate::store::write_atomic(&dest, &bytes).is_ok() {
+                c.thumb = Some(dest.to_string_lossy().into_owned());
+            }
+        }
+    }
+    Ok(list)
 }
 
 /// Pose la photo choisie (adresse Deezer ou image du disque) : elle remplace la
