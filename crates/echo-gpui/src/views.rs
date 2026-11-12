@@ -1004,6 +1004,10 @@ impl Render for Echo {
         if !self.focus.is_focused(window) {
             window.focus(&self.focus);
         }
+        self.services.window_active.store(window.is_window_active(), std::sync::atomic::Ordering::Relaxed);
+        if self.raise.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            window.activate_window();
+        }
 
         let mode = self.settings.mode.clone();
         let want_visual = self.settings.visualizer != "off"

@@ -19,6 +19,7 @@ pub enum PromptAct {
     SaveQueue,
     SmartPlaylist(String),
     EditQuery(String),
+    Quit,
     Rename(String),
     Delete(String),
     ResetSettings,
@@ -186,6 +187,27 @@ impl Echo {
         });
     }
 
+    /// « Quand je ferme la fenêtre : Demander ».
+    pub fn ask_quit(&mut self) {
+        self.ask(Prompt {
+            title: "Quitter Écho ?".into(),
+            text: "La lecture s'arrêtera.".into(),
+            input: None,
+            actions: vec![("Annuler", false, PromptAct::Cancel), ("Quitter", true, PromptAct::Quit)],
+        });
+    }
+
+    /// Le bouton de fermeture de la fenêtre : vrai pour fermer, faux pour rester (on demande d'abord).
+    pub fn close_requested(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.quit.load(std::sync::atomic::Ordering::SeqCst) || !self.settings.ask_before_quit || self.settings.close_to_tray {
+            self.persist_progress();
+            return true;
+        }
+        self.ask_quit();
+        cx.notify();
+        false
+    }
+
     pub fn ask_rename(&mut self, pl_id: &str) {
         let Some(pl) = self.playlists.iter().find(|p| p.id == pl_id) else { return };
         self.ask(Prompt {
@@ -231,6 +253,10 @@ impl Echo {
                     self.view = View::Playlists;
                     self.toast(format!("Playlist intelligente « {name} » créée."));
                 }
+            }
+            PromptAct::Quit => {
+                self.persist_progress();
+                self.quit.store(true, std::sync::atomic::Ordering::SeqCst);
             }
             PromptAct::EditQuery(id) => {
                 if let (Some(q), Some(pl)) = (name, self.playlists.iter_mut().find(|p| p.id == id)) {

@@ -267,6 +267,11 @@ pub struct Echo {
     /// Spectre lissé, de 0 à 1 par bande (montée vive, descente lente).
     pub shown: Vec<f32>,
     pub focus: FocusHandle,
+    /// Une autre instance demande la fenêtre au premier plan.
+    pub raise: Arc<AtomicBool>,
+    /// La progression de lecture est gardée dans les réglages (pas pendant les essais).
+    pub persist: bool,
+    pub saved: (Option<String>, bool, std::time::Instant),
 }
 
 /// Les morceaux tels qu'on les affiche : corrections appliquées, morceaux masqués retirés.
@@ -316,7 +321,7 @@ pub fn find_lyrics(dirs: &Dirs, t: &CoreTrack) -> Option<Lyrics> {
 }
 
 impl Echo {
-    pub fn load(cx: &mut Context<Self>, dirs: Dirs, services: Arc<crate::services::Services>, quit: Arc<AtomicBool>, player_factory: impl FnOnce(Shared, Arc<Mutex<Now>>, &Dirs, &Settings) -> Option<Arc<Player>>) -> Self {
+    pub fn load(cx: &mut Context<Self>, dirs: Dirs, services: Arc<crate::services::Services>, quit: Arc<AtomicBool>, raise: Arc<AtomicBool>, player_factory: impl FnOnce(Shared, Arc<Mutex<Now>>, &Dirs, &Settings) -> Option<Arc<Player>>) -> Self {
         let settings = store::load_settings(&dirs.config);
         let overrides = store::load_overrides(&dirs.config);
         let stats = store::load_stats(&dirs.config);
@@ -332,6 +337,9 @@ impl Echo {
         let player = player_factory(shared.clone(), now.clone(), &dirs, &settings);
         let th = Theme::new(&settings.palette, resolved_dark(&settings), settings.radius, &settings.text_size);
         let volume = settings.volume as f32 / 100.0;
+        let (settings_shuffle, settings_repeat) = (settings.shuffle_default, settings.repeat_default.clone());
+        services.notify.store(settings.notify, Ordering::Relaxed);
+        *services.cover_dirs.lock().unwrap() = vec![dirs.my_covers(), dirs.covers()];
         let mut me = Echo {
             th,
             settings,
@@ -361,8 +369,8 @@ impl Echo {
             query: String::new(),
             visible: Vec::new(),
             queue: Vec::new(),
-            shuffle: false,
-            repeat: "off".into(),
+            shuffle: settings_shuffle,
+            repeat: settings_repeat,
             volume,
             muted: false,
             radius_spot: Spot::default(),
@@ -392,9 +400,13 @@ impl Echo {
             lyrics: None,
             shown: vec![0.0; 32],
             focus: cx.focus_handle(),
+            raise,
+            persist: std::env::var("ECHO_NORESUME").is_err(),
+            saved: (None, false, std::time::Instant::now()),
         };
         me.refilter();
         me.rebuild_browse();
+        me.resume();
         // Pour les essais et les captures : vue de départ, et lecture sans son.
         match std::env::var("ECHO_VIEW").as_deref() {
             Ok("library") => me.view = View::Library,
@@ -486,6 +498,40 @@ impl Echo {
             }
         }
         me
+    }
+
+    /// Au démarrage : la lecture repart du dernier morceau (et de sa position, si on la garde).
+    fn resume(&mut self) {
+        if !self.persist || !self.settings.resume_last {
+            return;
+        }
+        let Some(row) = self.settings.last_track.as_ref().and_then(|id| self.index_of.get(id).copied()) else { return };
+        let Some(p) = self.player.clone() else { return };
+        self.queue = self.visible.clone();
+        let Some(pos) = self.queue.iter().position(|&r| r == row) else { return };
+        let start = (self.settings.remember_position && self.settings.last_position_ms > 0).then_some(self.settings.last_position_ms);
+        p.play(self.queue_ids(), pos, self.settings.last_playing, start, self.shuffle, self.repeat.clone());
+    }
+
+    /// Garde ce qui joue (morceau, position, lecture ou pause) : à chaque changement, puis toutes les 5 s.
+    pub fn persist_progress(&mut self) {
+        if !self.persist {
+            return;
+        }
+        let (id, position, playing) = {
+            let n = self.now.lock().unwrap();
+            (n.id.clone(), n.position_ms, n.playing)
+        };
+        let Some(id) = id else { return };
+        let changed = self.saved.0.as_ref() != Some(&id) || self.saved.1 != playing;
+        if !changed && !(playing && self.saved.2.elapsed() >= std::time::Duration::from_secs(5)) {
+            return;
+        }
+        self.saved = (Some(id.clone()), playing, std::time::Instant::now());
+        self.settings.last_track = Some(id);
+        self.settings.last_position_ms = if self.settings.remember_position { position } else { 0 };
+        self.settings.last_playing = playing;
+        store::save_settings(&self.dirs.config, &self.settings);
     }
 
     /// Une touche : saisie dans la recherche, ou raccourci du lecteur.
@@ -737,6 +783,7 @@ impl Echo {
     /// Un réglage a changé : enregistré, appliqué au lecteur, thème mis à jour.
     pub fn settings_changed(&mut self, cx: &mut Context<Self>) {
         store::save_settings(&self.dirs.config, &self.settings);
+        self.services.notify.store(self.settings.notify, Ordering::Relaxed);
         self.restyle();
         self.apply_services();
         if let Some(p) = &self.player {

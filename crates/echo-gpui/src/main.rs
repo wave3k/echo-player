@@ -31,7 +31,38 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+/// Une seule fenêtre d'Écho : une deuxième ouverture réveille la première puis s'efface.
+/// Renvoie le drapeau « montre-toi » de la première instance, ou `None` quand on est la seconde.
+fn single_instance() -> Option<Arc<AtomicBool>> {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::{UnixListener, UnixStream};
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let path = dir.join("echo-gpui.sock");
+    if std::env::var("ECHO_MULTI").is_ok() {
+        return Some(Arc::new(AtomicBool::new(false)));
+    }
+    if let Ok(mut s) = UnixStream::connect(&path) {
+        let _ = s.write_all(b"raise\n");
+        return None;
+    }
+    let _ = std::fs::remove_file(&path);
+    let raise = Arc::new(AtomicBool::new(false));
+    if let Ok(listener) = UnixListener::bind(&path) {
+        let flag = raise.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut line = String::new();
+                if BufReader::new(stream).read_line(&mut line).is_ok() {
+                    flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
+        });
+    }
+    Some(raise)
+}
+
 fn main() {
+    let Some(raise) = single_instance() else { return };
     Application::new().with_assets(assets::Assets).run(|cx: &mut App| {
         assets::load_fonts(cx);
         let dirs = Dirs::new();
@@ -56,9 +87,9 @@ fn main() {
         let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
         cx.open_window(
             WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
-            move |_, cx| {
-                cx.new(|cx| {
-                    let echo = Echo::load(cx, dirs, services, quit, |shared, now, dirs, settings| {
+            move |window, cx| {
+                let entity = cx.new(|cx| {
+                    let echo = Echo::load(cx, dirs, services, quit, raise, |shared, now, dirs, settings| {
                         let host = AppHost { services: services_for_host, tracks: shared, now, dir: dirs.config.clone(), settings: settings.clone() };
                         let player = Arc::new(Player::new(Arc::new(host)));
                         player.start();
@@ -72,6 +103,7 @@ fn main() {
                             .update(cx, |this: &mut Echo, cx| {
                                 this.refresh_lyrics();
                                 this.expire_toast();
+                                this.persist_progress();
                                 if this.quit.load(std::sync::atomic::Ordering::SeqCst) {
                                     cx.quit();
                                 }
@@ -95,10 +127,21 @@ fn main() {
                         echo.start_watch();
                     }
                     echo
-                })
+                });
+                // Le bouton de fermeture : quitter, ou demander d'abord (réglage « Quand je ferme la fenêtre »).
+                let closing = entity.clone();
+                window.on_window_should_close(cx, move |_window, cx| closing.update(cx, |this: &mut Echo, cx| this.close_requested(cx)));
+                entity
             },
         )
         .unwrap();
+        // Plus aucune fenêtre : Écho s'arrête.
+        cx.on_window_closed(|cx| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
         cx.activate(true);
     });
 }

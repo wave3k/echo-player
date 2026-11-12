@@ -4,6 +4,8 @@ use echo_core::discord::{Discord, NowPlaying};
 use echo_core::library::Track;
 use echo_core::mpris::Mpris;
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -15,11 +17,16 @@ pub struct Services {
     /// Pochettes en ligne déjà cherchées pour Discord : (artiste, titre) → adresse.
     covers: Mutex<HashMap<(String, String), Option<String>>>,
     pub discord_on: Mutex<bool>,
+    /// Notification du système à chaque nouveau morceau, quand la fenêtre n'est pas au premier plan.
+    pub notify: AtomicBool,
+    pub window_active: AtomicBool,
+    /// Dossiers où chercher la pochette d'un morceau (pour l'icône de la notification).
+    pub cover_dirs: Mutex<Vec<PathBuf>>,
 }
 
 impl Services {
     pub fn new(mpris: Mpris, discord_on: bool) -> Self {
-        Services { mpris: Mutex::new(mpris), discord: Discord::start(discord_on), now: Mutex::new(None), covers: Mutex::new(HashMap::new()), discord_on: Mutex::new(discord_on) }
+        Services { mpris: Mutex::new(mpris), discord: Discord::start(discord_on), now: Mutex::new(None), covers: Mutex::new(HashMap::new()), discord_on: Mutex::new(discord_on), notify: AtomicBool::new(false), window_active: AtomicBool::new(true), cover_dirs: Mutex::new(Vec::new()) }
     }
 
     pub fn set_discord(&self, on: bool) {
@@ -33,8 +40,28 @@ impl Services {
         self.discord.update(now.clone());
     }
 
-    /// Un morceau démarre : touches média et Discord.
+    fn notify_track(&self, t: &Track) {
+        if !self.notify.load(Ordering::Relaxed) || self.window_active.load(Ordering::Relaxed) || t.title.is_empty() {
+            return;
+        }
+        let icon = t
+            .cover
+            .as_ref()
+            .and_then(|name| self.cover_dirs.lock().ok().and_then(|d| d.iter().map(|dir| dir.join(name)).find(|p| p.is_file())))
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "audio-x-generic".to_string());
+        let body = if t.artist.is_empty() { t.album.clone() } else { t.artist.clone() };
+        let _ = std::process::Command::new("notify-send")
+            .args(["-a", "Écho", "-i", &icon, "-h", "string:x-canonical-private-synchronous:echo-track", &t.title, &body])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+
+    /// Un morceau démarre : touches média, Discord et notification.
     pub fn track_started(self: &std::sync::Arc<Self>, t: &Track) {
+        self.notify_track(t);
         if let Ok(mut m) = self.mpris.lock() {
             m.set_metadata(&t.title, &t.artist, &t.album, None, Some(Duration::from_millis(t.duration_ms)));
         }
