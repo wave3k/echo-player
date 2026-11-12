@@ -25,6 +25,7 @@ mod services;
 mod settings;
 mod sysact;
 mod theme;
+mod tray;
 mod ui;
 mod views;
 
@@ -65,6 +66,20 @@ fn single_instance() -> Option<Arc<AtomicBool>> {
     Some(raise)
 }
 
+/// La fenêtre d'Écho. Son bouton de fermeture quitte, demande d'abord, ou range la fenêtre
+/// dans la barre du système (réglage « Quand je ferme la fenêtre »).
+fn open_main(cx: &mut App, root: impl FnOnce(&mut gpui::Window, &mut App) -> gpui::Entity<Echo> + 'static) {
+    let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
+    cx.open_window(WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() }, move |window, cx| {
+        let entity = root(window, cx);
+        let closing = entity.clone();
+        window.on_window_should_close(cx, move |_window, cx| closing.update(cx, |this: &mut Echo, cx| this.close_requested(cx)));
+        entity
+    })
+    .unwrap();
+    cx.activate(true);
+}
+
 fn main() {
     let Some(raise) = single_instance() else { return };
     Application::new().with_assets(assets::Assets).run(|cx: &mut App| {
@@ -88,11 +103,8 @@ fn main() {
         let discord_on = echo_core::store::load_settings(&dirs.config).discord;
         let services = Arc::new(services::Services::new(mpris, discord_on));
         let services_for_host = services.clone();
-        let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
-        cx.open_window(
-            WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
-            move |window, cx| {
-                let entity = cx.new(|cx| {
+        open_main(cx, move |_window, cx| {
+                cx.new(|cx| {
                     let echo = Echo::load(cx, dirs, services, quit, raise, |shared, now, dirs, settings| {
                         let host = AppHost { services: services_for_host, tracks: shared, now, dir: dirs.config.clone(), settings: settings.clone() };
                         let player = Arc::new(Player::new(Arc::new(host)));
@@ -134,14 +146,8 @@ fn main() {
                         echo.start_watch();
                     }
                     echo
-                });
-                // Le bouton de fermeture : quitter, ou demander d'abord (réglage « Quand je ferme la fenêtre »).
-                let closing = entity.clone();
-                window.on_window_should_close(cx, move |_window, cx| closing.update(cx, |this: &mut Echo, cx| this.close_requested(cx)));
-                entity
-            },
-        )
-        .unwrap();
+                })
+        });
         // Plus aucune fenêtre : Écho s'arrête.
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {

@@ -22,11 +22,26 @@ pub struct Services {
     pub window_active: AtomicBool,
     /// Dossiers où chercher la pochette d'un morceau (pour l'icône de la notification).
     pub cover_dirs: Mutex<Vec<PathBuf>>,
+    pub tray: Mutex<Option<ksni::blocking::Handle<crate::tray::EchoTray>>>,
 }
 
 impl Services {
     pub fn new(mpris: Mpris, discord_on: bool) -> Self {
-        Services { mpris: Mutex::new(mpris), discord: Discord::start(discord_on), now: Mutex::new(None), covers: Mutex::new(HashMap::new()), discord_on: Mutex::new(discord_on), notify: AtomicBool::new(false), window_active: AtomicBool::new(true), cover_dirs: Mutex::new(Vec::new()) }
+        Services { mpris: Mutex::new(mpris), discord: Discord::start(discord_on), now: Mutex::new(None), covers: Mutex::new(HashMap::new()), discord_on: Mutex::new(discord_on), notify: AtomicBool::new(false), window_active: AtomicBool::new(true), cover_dirs: Mutex::new(Vec::new()), tray: Mutex::new(None) }
+    }
+
+    /// L'icône dans la barre du système suit le réglage.
+    pub fn set_tray(&self, on: bool, player: Option<std::sync::Arc<echo_core::player::Player>>, raise: std::sync::Arc<AtomicBool>, quit: std::sync::Arc<AtomicBool>) {
+        let Ok(mut slot) = self.tray.lock() else { return };
+        match (on, slot.is_some()) {
+            (true, false) => *slot = crate::tray::start(player, raise, quit),
+            (false, true) => {
+                if let Some(h) = slot.take() {
+                    h.shutdown();
+                }
+            }
+            _ => {}
+        }
     }
 
     pub fn set_discord(&self, on: bool) {

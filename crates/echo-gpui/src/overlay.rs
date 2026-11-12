@@ -200,7 +200,7 @@ impl Echo {
 
     /// Le bouton de fermeture de la fenêtre : vrai pour fermer, faux pour rester (on demande d'abord).
     pub fn close_requested(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.quit.load(std::sync::atomic::Ordering::SeqCst) || !self.settings.ask_before_quit || self.settings.close_to_tray {
+        if self.quit.load(std::sync::atomic::Ordering::SeqCst) || !self.settings.ask_before_quit {
             self.persist_progress();
             return true;
         }

@@ -422,6 +422,9 @@ impl Echo {
         me.refilter();
         me.rebuild_browse();
         me.resume();
+        if me.settings.tray {
+            me.services.set_tray(true, me.player.clone(), me.raise.clone(), me.quit.clone());
+        }
         // Pour les essais et les captures : vue de départ, et lecture sans son.
         match std::env::var("ECHO_VIEW").as_deref() {
             Ok("library") => me.view = View::Library,
@@ -432,6 +435,10 @@ impl Echo {
         }
         if let Ok(m) = std::env::var("ECHO_MODE") {
             me.settings.mode = m;
+        }
+        if std::env::var("ECHO_TRAY").is_ok() {
+            me.settings.tray = true;
+            me.settings.close_to_tray = true;
         }
         if let Ok(t) = std::env::var("ECHO_THEME") {
             me.settings.theme = t;

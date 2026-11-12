@@ -13,6 +13,7 @@ libc = "0.2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # Le vrai moteur d'Écho : bibliothèque, lecteur audio GStreamer.
 echo-core = { path = "../echo-core" }
+ksni = { version = "0.3.7", features = ["blocking"] }
 
 # Compilation légère pour la RAM de la machine ; le profil ne change pas la mémoire à l'exécution.
 [profile.release]

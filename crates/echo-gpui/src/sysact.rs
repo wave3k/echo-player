@@ -85,6 +85,7 @@ impl Echo {
         let retired = self.services.mpris.lock().ok().and_then(|mut m| m.set_enabled(self.settings.media_keys));
         drop(retired);
         self.services.set_discord(self.settings.discord);
+        self.services.set_tray(self.settings.tray, self.player.clone(), self.raise.clone(), self.quit.clone());
         let desktop = PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config/autostart/echo-gpui.desktop");
         if self.settings.autostart {
             if let Ok(exe) = std::env::current_exe() {

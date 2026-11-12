@@ -377,8 +377,8 @@ impl Echo {
     fn sec_systeme(&self, cx: &mut Context<Self>) -> Div {
         let th = self.th;
         let s = &self.settings;
-        let close_val = if s.close_to_tray && s.tray { "tray" } else if s.ask_before_quit { "ask" } else { "quit" };
-        let close_opts: &'static [(&'static str, &'static str)] = if s.tray { &[("quit", "Quitter"), ("ask", "Demander"), ("tray", "Réduire")] } else { &[("quit", "Quitter"), ("ask", "Demander")] };
+        let close_val = if s.ask_before_quit { "ask" } else { "quit" };
+        let close_opts: &'static [(&'static str, &'static str)] = &[("quit", "Quitter"), ("ask", "Demander")];
         let close = self.seg_row(cx, "close", close_opts, close_val.to_string(), |s, v| {
             s.close_to_tray = v == "tray";
             s.ask_before_quit = v == "ask";
@@ -400,7 +400,7 @@ impl Echo {
                     set_row(&th, "Icône dans la barre du système", "Lecture, suivant, précédent et retour à la fenêtre, depuis la barre", self.sw(cx, "tray", s.tray, |s, v| s.tray = v)).into_any_element(),
                     set_row(&th, "Notification à chaque morceau", "Un petit bandeau quand le titre change et qu'Écho est en arrière-plan", self.sw(cx, "notify", s.notify, |s, v| s.notify = v)).into_any_element(),
                     set_row(&th, "Statut Discord", "Affiche « Écoute… » avec le titre, l'artiste et la pochette sur ton profil Discord. La pochette est cherchée sur Deezer (seuls l'artiste et le titre sont envoyés) ; sans résultat, le logo d'Écho.", self.sw(cx, "discord", s.discord, |s, v| s.discord = v)).into_any_element(),
-                    set_row(&th, "Quand je ferme la fenêtre", if s.tray { "Ce que fait le bouton de fermeture" } else { "« Réduire » range Écho dans la barre du système (à activer ci-dessus)" }, close).into_any_element(),
+                    set_row(&th, "Quand je ferme la fenêtre", "Ce que fait le bouton de fermeture", close).into_any_element(),
                 ],
             ))
             .child(heading(&th, "Mises à jour", false))

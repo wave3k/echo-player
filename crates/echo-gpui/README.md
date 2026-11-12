@@ -15,9 +15,12 @@ paroles, recherche, lecteur GStreamer). Mêmes couleurs, mêmes icônes (Hugeico
 - Menu clic droit, modification d'un morceau, pochette en ligne, photos d'artistes, doublons,
   import et export M3U, « Vitesse et effets » (vitesse, tonalité, réverbération, volume du morceau).
 - Réglages complets, relecture et surveillance des dossiers, touches média (MPRIS), Discord,
-  notifications, instance unique, reprise de la lecture, écoutes comptées, images des clips.
+  notifications, icône dans la barre du système (lecture, suivant, précédent, afficher, quitter),
+  instance unique, reprise de la lecture, écoutes comptées, images des clips.
 
-**À venir** : icône dans la barre du système, mises à jour intégrées, paquets (AppImage, deb…).
+**À venir** : mises à jour intégrées, paquets (AppImage, deb…).
+**Limite** : « Réduire dans la barre » à la fermeture n'existe pas ici : GPUI 0.2.2 arrête tout dès que la
+dernière fenêtre se ferme et ne sait pas la cacher. Fermer la fenêtre quitte (ou demande d'abord).
 
 ```bash
 python3 gen_assets.py            # icônes et polices (une fois, ou si src/icons.js change)
