@@ -17,6 +17,7 @@ pub mod mpris;
 pub mod ogg;
 #[cfg(target_os = "linux")]
 pub mod player;
+pub mod search;
 pub mod store;
 pub mod thumbs;
 pub mod titles;

@@ -5,7 +5,7 @@ use std::time::UNIX_EPOCH;
 use walkdir::WalkDir;
 
 /// Un morceau de la bibliotheque. Tout est lu comme de l'audio : pour un mp4, seule la piste son est jouee.
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Track {
     /// Identifiant stable : le chemin complet du fichier.
     pub id: String,

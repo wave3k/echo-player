@@ -244,7 +244,13 @@ impl Spot {
 /// `.bar` et `input[type=range]` : une piste de 4 px remplie jusqu'à `ratio`.
 /// La zone cliquable est plus haute que la piste (la souris n'a pas à viser 4 px).
 pub fn slider_track(th: &Theme, id: impl Into<ElementId>, ratio: f32, spot: &Spot) -> Stateful<Div> {
-    let r = ratio.clamp(0.0, 1.0);
+    slider_between(th, id, 0.0, ratio, spot)
+}
+
+/// Un curseur rempli entre `from` et `to` (le milieu pour la tonalité et le volume), de 0 à 1.
+pub fn slider_between(th: &Theme, id: impl Into<ElementId>, from: f32, to: f32, spot: &Spot) -> Stateful<Div> {
+    let (lo, hi) = (from.min(to).clamp(0.0, 1.0), from.max(to).clamp(0.0, 1.0));
+    let r = to.clamp(0.0, 1.0);
     div()
         .id(id)
         .group("slider")
@@ -262,7 +268,7 @@ pub fn slider_track(th: &Theme, id: impl Into<ElementId>, ratio: f32, spot: &Spo
                 .h(px(4.0))
                 .rounded(px(4.0))
                 .bg(th.line2)
-                .child(div().h_full().w(gpui::relative(r)).rounded(px(4.0)).bg(th.accent)),
+                .child(div().absolute().top_0().h_full().left(gpui::relative(lo)).w(gpui::relative(hi - lo)).rounded(px(4.0)).bg(th.accent)),
         )
         .child(
             div()

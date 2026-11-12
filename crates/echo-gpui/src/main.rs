@@ -11,6 +11,8 @@ mod field;
 mod minimal;
 mod compact;
 mod sheet;
+mod sound;
+mod help;
 mod overlay;
 mod playlists_ui;
 mod services;

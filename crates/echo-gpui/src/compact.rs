@@ -173,7 +173,16 @@ impl Echo {
                 this.lyrics_open = !this.lyrics_open;
                 cx.notify();
             })))
-            .child(icon_btn_px(&th, "comp-sound", "gauge", 19.0, false, 40.0));
+            .child(
+                icon_btn_px(&th, "comp-sound", "gauge", 19.0, self.sound_effect(), 40.0)
+                    .relative()
+                    .child(self.sound_spot.marker())
+                    .children(self.sound_badge())
+                    .on_click(cx.listener(|this, _e, _w, cx| {
+                        this.toggle_sound();
+                        cx.notify();
+                    })),
+            );
 
         let dock = div().flex().justify_center().child(
             div()

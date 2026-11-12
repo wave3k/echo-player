@@ -355,7 +355,16 @@ impl Echo {
                 this.sheet = Some(Sheet::Queue);
                 cx.notify();
             })))
-            .child(icon_btn(&th, "min-sound", "gauge", 18.0, false))
+            .child(
+                icon_btn(&th, "min-sound", "gauge", 18.0, self.sound_effect())
+                    .relative()
+                    .child(self.sound_spot.marker())
+                    .children(self.sound_badge())
+                    .on_click(cx.listener(|this, _e, _w, cx| {
+                        this.toggle_sound();
+                        cx.notify();
+                    })),
+            )
             .child(icon_btn(&th, "min-volume", if self.muted { "volume_mute" } else { "volume_high" }, 18.0, self.muted).on_click(cx.listener(|this, _e, _w, cx| {
                 this.muted = !this.muted;
                 this.apply_volume();

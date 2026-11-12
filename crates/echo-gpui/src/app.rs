@@ -240,6 +240,12 @@ pub struct Echo {
     pub settings_section: usize,
     pub settings_scroll: gpui::ScrollHandle,
     pub sound_open: bool,
+    pub help_open: bool,
+    pub help_spot: Spot,
+    pub sound_spot: Spot,
+    pub spd_spot: Spot,
+    pub rev_spot: Spot,
+    pub gain_spot: Spot,
     pub update_note: Option<String>,
     pub seek_spot: Spot,
     pub vol_spot: Spot,
@@ -289,6 +295,17 @@ pub fn build_items(tracks: &[CoreTrack], overrides: &Overrides, dirs: &Dirs) -> 
     items
 }
 
+/// Le volume propre à chaque morceau (corrections) est rendu au lecteur avec le morceau.
+fn with_gains(tracks: Vec<CoreTrack>, overrides: &Overrides) -> Vec<CoreTrack> {
+    tracks
+        .into_iter()
+        .map(|mut t| {
+            t.gain_db = overrides.get(&t.id).and_then(|o| o.gain_db).unwrap_or(0.0);
+            t
+        })
+        .collect()
+}
+
 pub fn find_lyrics(dirs: &Dirs, t: &CoreTrack) -> Option<Lyrics> {
     let found = |l: &Lyrics| l.synced.is_some() || l.plain.is_some() || l.instrumental;
     if let Some(l) = echo_core::lyrics::local(Path::new(&t.path)).filter(found) {
@@ -309,7 +326,7 @@ impl Echo {
 
         let items = build_items(&tracks, &overrides, &dirs);
         let index_of: HashMap<String, usize> = items.iter().enumerate().map(|(i, it)| (it.id.clone(), i)).collect();
-        let core: Arc<HashMap<String, CoreTrack>> = Arc::new(tracks.into_iter().map(|t| (t.id.clone(), t)).collect());
+        let core: Arc<HashMap<String, CoreTrack>> = Arc::new(with_gains(tracks, &overrides).into_iter().map(|t| (t.id.clone(), t)).collect());
         let shared: Shared = Arc::new(RwLock::new(core.clone()));
         let now = Arc::new(Mutex::new(Now::default()));
         let player = player_factory(shared.clone(), now.clone(), &dirs, &settings);
@@ -352,6 +369,12 @@ impl Echo {
             settings_section: 0,
             settings_scroll: gpui::ScrollHandle::new(),
             sound_open: false,
+            help_open: false,
+            help_spot: Spot::default(),
+            sound_spot: Spot::default(),
+            spd_spot: Spot::default(),
+            rev_spot: Spot::default(),
+            gain_spot: Spot::default(),
             update_note: None,
             seek_spot: Spot::default(),
             vol_spot: Spot::default(),
@@ -393,6 +416,12 @@ impl Echo {
             Ok("settings") => me.sheet = Some(Sheet::Settings),
             Ok("queue") => me.sheet = Some(Sheet::Queue),
             _ => {}
+        }
+        if std::env::var("ECHO_HELP").is_ok() {
+            me.help_open = true;
+        }
+        if std::env::var("ECHO_SOUND").is_ok() {
+            me.sound_open = true;
         }
         if let Ok(q) = std::env::var("ECHO_QUERY") {
             me.query = q;
@@ -492,6 +521,8 @@ impl Echo {
         match k.key.as_str() {
             "space" => self.toggle_play(),
             "l" => self.lyrics_open = !self.lyrics_open,
+            "[" | "^" => self.nudge_speed(-0.05),
+            "]" | "$" => self.nudge_speed(0.05),
             "escape" => {
                 if self.lyrics_open {
                     self.lyrics_open = false;
@@ -564,7 +595,7 @@ impl Echo {
         self.scanning = false;
         self.items = build_items(&tracks, &self.overrides, &self.dirs);
         self.index_of = self.items.iter().enumerate().map(|(i, it)| (it.id.clone(), i)).collect();
-        self.core = Arc::new(tracks.into_iter().map(|t| (t.id.clone(), t)).collect());
+        self.core = Arc::new(with_gains(tracks, &self.overrides).into_iter().map(|t| (t.id.clone(), t)).collect());
         *self.shared.write().unwrap() = self.core.clone();
         // La file et la recherche repartent des morceaux qui existent encore.
         self.queue.retain(|&r| r < self.items.len());
@@ -697,16 +728,7 @@ impl Echo {
 
     /// Recalcule la liste affichée : recherche (sans accents ni majuscules), puis tri.
     pub fn refilter(&mut self) {
-        let needle = echo_core::lyrics::fold(&self.query);
-        let mut v: Vec<usize> = (0..self.items.len())
-            .filter(|&i| {
-                if needle.is_empty() {
-                    return true;
-                }
-                let it = &self.items[i];
-                echo_core::lyrics::fold(&format!("{} {} {}", it.title, it.artist, it.album)).contains(&needle)
-            })
-            .collect();
+        let mut v = self.search_rows(&self.query.clone());
         let items = &self.items;
         match self.sort {
             Sort::Title => v.sort_by_cached_key(|&i| echo_core::lyrics::fold(&items[i].title)),
@@ -715,6 +737,24 @@ impl Echo {
             Sort::Duration => v.sort_by_key(|&i| items[i].duration_ms),
         }
         self.visible = v;
+    }
+
+    /// Les morceaux qui répondent à une recherche, simple ou avancée (`artiste:ninho année>2018`),
+    /// dans l'ordre de la bibliothèque.
+    pub fn search_rows(&self, text: &str) -> Vec<usize> {
+        let q = echo_core::search::parse(text);
+        if q.is_empty() {
+            return (0..self.items.len()).collect();
+        }
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let ctx = echo_core::search::Context { stats: &self.stats, now };
+        (0..self.items.len())
+            .filter(|&i| {
+                let it = &self.items[i];
+                let Some(t) = self.core.get(&it.id) else { return false };
+                echo_core::search::matches(&q, &echo_core::search::Subject { track: t, title: &it.title, artist: &it.artist, album: &it.album }, &ctx)
+            })
+            .collect()
     }
 
     pub fn current_row(&self) -> Option<usize> {
@@ -734,6 +774,9 @@ impl Echo {
         }
         let _ = store::save_stats(&self.dirs.config, &self.stats);
         self.rebuild_browse();
+        if echo_core::search::parse(&self.query).advanced {
+            self.refilter();
+        }
     }
 
     // ---------- file d'attente ----------

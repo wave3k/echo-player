@@ -289,7 +289,16 @@ impl Echo {
             .items_center()
             .justify_end()
             .gap_of(10.0)
-            .child(ctl(&th, "sound", "gauge", 17.0, false))
+            .child(
+                ctl(&th, "sound", "gauge", 17.0, self.sound_effect())
+                    .relative()
+                    .child(self.sound_spot.marker())
+                    .children(self.sound_badge())
+                    .on_click(cx.listener(|this, _e, _w, cx| {
+                        this.toggle_sound();
+                        cx.notify();
+                    })),
+            )
             .child(ctl(&th, "lyrics-btn", "mic", 17.0, self.lyrics_open).on_click(cx.listener(|this, _ev, _window, cx| {
                 this.lyrics_open = !this.lyrics_open;
                 cx.notify();
@@ -619,15 +628,26 @@ impl Echo {
             )
             .child(
                 div()
+                    .id("search-help")
+                    .relative()
                     .flex()
                     .items_center()
                     .justify_center()
                     .size(px(20.0))
+                    .flex_none()
                     .rounded_full()
                     .border_1()
-                    .border_color(th.line2)
+                    .border_color(if self.help_open { alpha(th.accent, 0.6) } else { th.line2 })
+                    .text_color(if self.help_open { th.accent } else { th.muted2 })
                     .text_size(px(th.rem(0.72)))
-                    .child("?"),
+                    .cursor_pointer()
+                    .child(self.help_spot.marker())
+                    .child("?")
+                    .on_click(cx.listener(|this, _e, _w, cx| {
+                        cx.stop_propagation();
+                        this.help_open = !this.help_open;
+                        cx.notify();
+                    })),
             )
     }
 
@@ -736,7 +756,7 @@ impl Echo {
                 0 => "Aucun résultat".to_string(),
                 1 => "1 résultat".to_string(),
                 n => format!("{n} résultats"),
-            })
+            } + if echo_core::search::parse(&self.query).advanced { " · recherche avancée" } else { "" })
         };
         let search_bar = results.map(|label| {
             div()
@@ -988,6 +1008,8 @@ impl Render for Echo {
                 .children(sheet)
                 .children(if self.lyrics_open { Some(self.lyrics_overlay(cx, &now)) } else { None })
                 .children(self.scan_pill())
+                .children(self.sound_layer(cx, vw, vh))
+                .children(self.help_layer(cx, vw, vh))
                 .children(self.overlay_layer(cx, vw, vh))
                 .into_any_element();
         }
@@ -1023,6 +1045,8 @@ impl Render for Echo {
             )
             .children(if self.lyrics_open { Some(self.lyrics_overlay(cx, &now)) } else { None })
             .children(self.scan_pill())
+            .children(self.sound_layer(cx, vw, vh))
+            .children(self.help_layer(cx, vw, vh))
             .children(self.overlay_layer(cx, vw, vh))
             .into_any_element()
     }

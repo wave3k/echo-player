@@ -30,14 +30,7 @@ impl Echo {
         }
         let Some(pl) = self.playlists.iter().find(|p| p.id == id) else { return Vec::new() };
         if let Some(q) = &pl.query {
-            let words: Vec<String> = norm(q).split_whitespace().map(str::to_string).collect();
-            return (0..self.items.len())
-                .filter(|&r| {
-                    let it = &self.items[r];
-                    let hay = norm(&format!("{} {} {}", it.title, it.artist, it.album));
-                    words.iter().all(|w| hay.contains(w))
-                })
-                .collect();
+            return self.search_rows(q);
         }
         pl.tracks.iter().filter_map(|t| self.index_of.get(t).copied()).collect()
     }
