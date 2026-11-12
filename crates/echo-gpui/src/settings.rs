@@ -360,7 +360,7 @@ impl Echo {
             ))
             .child(heading(&th, "Doublons", false))
             .child(card(&th, vec![set_row(&th, "Trouver les doublons", "Le même morceau en plusieurs fichiers (MP3 et FLAC, clip téléchargé deux fois…) : choisis lesquels masquer", ghost_btn(&th, "dups", Some("search"), "Chercher", false).on_click(cx.listener(|this, _e, _w, cx| {
-                this.toast("Bientôt : la recherche de doublons arrive.");
+                this.open_dups();
                 cx.notify();
             }))).into_any_element()]))
             .child(heading(&th, "Pochettes en cache", false))

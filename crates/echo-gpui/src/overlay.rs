@@ -65,6 +65,7 @@ pub enum Overlay {
     Menu(MenuState),
     Prompt(Prompt),
     Edit(crate::edit::EditState),
+    Dups(crate::dups::DupsState),
 }
 
 fn new_id() -> String {
@@ -260,6 +261,13 @@ impl Echo {
             Some(Overlay::Menu(_)) => {
                 if ev.keystroke.key == "escape" {
                     self.overlay = None;
+                }
+            }
+            Some(Overlay::Dups(d)) => {
+                if ev.keystroke.key == "escape" {
+                    if d.confirm.take().is_none() {
+                        self.overlay = None;
+                    }
                 }
             }
             Some(Overlay::Prompt(p)) => {
@@ -560,6 +568,7 @@ impl Echo {
             Some(Overlay::Menu(m)) => layers.push(deferred(self.menu_layer(cx, m, vw, vh)).with_priority(5).into_any_element()),
             Some(Overlay::Prompt(p)) => layers.push(deferred(self.prompt_layer(cx, p)).with_priority(5).into_any_element()),
             Some(Overlay::Edit(e)) => layers.push(deferred(self.edit_layer(cx, e)).with_priority(5).into_any_element()),
+            Some(Overlay::Dups(d)) => layers.push(deferred(self.dups_layer(cx, d, vw, vh)).with_priority(5).into_any_element()),
             None => {}
         }
         if let Some((text, _)) = &self.toast {

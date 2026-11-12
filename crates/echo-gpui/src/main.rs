@@ -13,6 +13,7 @@ mod compact;
 mod sheet;
 mod sound;
 mod help;
+mod dups;
 mod overlay;
 mod playlists_ui;
 mod services;

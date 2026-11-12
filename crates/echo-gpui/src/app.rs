@@ -417,6 +417,9 @@ impl Echo {
             Ok("queue") => me.sheet = Some(Sheet::Queue),
             _ => {}
         }
+        if std::env::var("ECHO_DUPS").is_ok() {
+            me.open_dups();
+        }
         if std::env::var("ECHO_HELP").is_ok() {
             me.help_open = true;
         }
@@ -711,6 +714,18 @@ impl Echo {
             "outfit" => "Outfit",
             _ => "Space Grotesk",
         }
+    }
+
+    /// Relit les morceaux depuis la mémoire après un masquage : la file garde ses morceaux.
+    pub fn rebuild_library(&mut self) {
+        let ids = self.queue_ids();
+        let mut tracks: Vec<CoreTrack> = self.core.values().cloned().collect();
+        tracks.sort_by(|a, b| a.path.cmp(&b.path));
+        self.items = build_items(&tracks, &self.overrides, &self.dirs);
+        self.index_of = self.items.iter().enumerate().map(|(i, it)| (it.id.clone(), i)).collect();
+        self.queue = ids.iter().filter_map(|id| self.index_of.get(id).copied()).collect();
+        self.refilter();
+        self.rebuild_browse();
     }
 
     /// Un réglage a changé : enregistré, appliqué au lecteur, thème mis à jour.
