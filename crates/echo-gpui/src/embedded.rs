@@ -69,9 +69,8 @@ pub static FILES: &[(&str, &[u8])] = &[
     ("icons/trash.svg", include_bytes!("../assets/icons/trash.svg")),
     ("icons/gauge.svg", include_bytes!("../assets/icons/gauge.svg")),
     ("icons/save.svg", include_bytes!("../assets/icons/save.svg")),
-    ("fonts/outfit.ttf", include_bytes!("../assets/fonts/outfit.ttf")),
-    ("fonts/sora.ttf", include_bytes!("../assets/fonts/sora.ttf")),
-    ("fonts/space_grotesk.ttf", include_bytes!("../assets/fonts/space_grotesk.ttf")),
+    ("fonts/geist.ttf", include_bytes!("../assets/fonts/geist.ttf")),
+    ("fonts/geist_mono.ttf", include_bytes!("../assets/fonts/geist_mono.ttf")),
 ];
 
-pub static FONTS: &[&str] = &["fonts/outfit.ttf", "fonts/sora.ttf", "fonts/space_grotesk.ttf"];
+pub static FONTS: &[&str] = &["fonts/geist.ttf", "fonts/geist_mono.ttf"];

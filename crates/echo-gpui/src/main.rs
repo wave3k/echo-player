@@ -11,14 +11,12 @@ mod browse_ui;
 mod edit;
 mod embedded;
 mod field;
-mod minimal;
-mod compact;
-mod sheet;
 mod sound;
 mod help;
 mod dups;
 mod covers_ui;
 mod overlay;
+mod pages;
 mod photos;
 mod playlists_ui;
 mod services;
@@ -131,7 +129,7 @@ fn main() {
                                 }
                                 this.smooth_spectrum();
                                 cx.notify();
-                                this.view == app::View::Listen && this.settings.visualizer != "off" && this.now.lock().unwrap().playing
+                                this.view == app::View::Library && this.settings.visualizer != "off" && this.now.lock().unwrap().playing
                             })
                             .unwrap_or(false);
                         cx.background_executor().timer(Duration::from_millis(if fast { 33 } else { 250 })).await;

@@ -198,7 +198,7 @@ impl Echo {
                     }))
                     .child(icon("play_fill", 20.0, th.accent_ink)),
             )
-            .child(ghost_btn(&th, "pl-shuffle", Some("shuffle"), "Aléatoire", false).on_click(cx.listener(move |this, _e, _w, cx| {
+            .child(ghost_btn(&th, "pl-shuffle", Some("shuffle"), "Shuffle", false).on_click(cx.listener(move |this, _e, _w, cx| {
                 this.play_rows(&r2, None, true);
                 cx.notify();
             })));
@@ -255,11 +255,11 @@ impl Echo {
         let mut tracks = div().flex().flex_col().gap_of(2.0);
         if rows.is_empty() {
             let msg = if favorites {
-                "Aucun favori pour l'instant : touche le cœur à côté du morceau en cours."
+                "No favorites yet: tap the heart next to the song playing."
             } else if smart {
-                "Aucun morceau ne répond à cette recherche pour l'instant."
+                "No song matches this search yet."
             } else if manual {
-                "Playlist vide : clic droit sur un morceau de la bibliothèque → « Ajouter à une playlist »."
+                "Empty playlist: right-click a song in your library → « Add to a playlist »."
             } else {
                 "Rien ici pour l'instant."
             };
@@ -305,8 +305,8 @@ impl Echo {
                         path.set_extension("m3u8");
                     }
                     match echo_core::store::write_atomic(&path, text.as_bytes()) {
-                        Ok(()) => this.toast(format!("Playlist exportée ({}).", count_label(n))),
-                        Err(e) => this.toast(format!("Impossible d'écrire ce fichier : {e}")),
+                        Ok(()) => this.toast(format!("Playlist exported ({}).", count_label(n))),
+                        Err(e) => this.toast(format!("Could not write that file: {e}")),
                     }
                     cx.notify();
                 });
@@ -358,14 +358,14 @@ impl Echo {
         let added: Vec<&(String, usize, usize)> = report.iter().filter(|r| r.1 > 0).collect();
         let missing: usize = report.iter().map(|r| r.2).sum();
         if added.is_empty() {
-            self.toast("Aucun de ces morceaux n'est dans ta bibliothèque.");
+            self.toast("None of these songs is in your library.");
         } else {
             if let Some(last) = self.playlists.last() {
                 self.pl_open = last.id.clone();
             }
             let names = added.iter().map(|r| format!("« {} »", r.0)).collect::<Vec<_>>().join(", ");
             let miss = if missing > 0 { format!(" ({} morceau{} introuvable{})", missing, if missing > 1 { "x" } else { "" }, if missing > 1 { "s" } else { "" }) } else { String::new() };
-            self.toast(format!("{} : {}{}.", if added.len() > 1 { "Playlists importées" } else { "Playlist importée" }, names, miss));
+            self.toast(format!("{}: {}{}.", if added.len() > 1 { "Playlists imported" } else { "Playlist imported" }, names, miss));
         }
     }
 }

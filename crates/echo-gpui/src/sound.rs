@@ -206,7 +206,7 @@ impl Echo {
                 },
             ));
         if !speed_ok {
-            body = body.child(div().mt_of(6.0).text_size(px(th.rem(0.74))).text_color(th.muted).line_height(gpui::relative(1.4)).child("La vitesse sans changer la voix demande le greffon GStreamer « scaletempo » (paquet gstreamer1.0-plugins-good). Active « Tonalité liée » pour ralentir comme un disque."));
+            body = body.child(div().mt_of(6.0).text_size(px(th.rem(0.74))).text_color(th.muted).line_height(gpui::relative(1.4)).child("Changing speed without changing pitch needs the GStreamer « scaletempo » plugin (gstreamer1.0-plugins-good). Turn on « Linked pitch » to slow down like a record."));
         }
         if caps.vinyl {
             body = body.child(
@@ -220,8 +220,8 @@ impl Echo {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child(div().text_size(px(th.rem(0.84))).child("Tonalité liée à la vitesse"))
-                            .child(div().mt_of(2.0).text_size(px(th.rem(0.74))).text_color(th.muted).child(format!("Comme un disque : plus lent, plus grave. Tonalité : {}.", semitones(if linked { 12.0 * s.speed.log2() } else { 0.0 })))),
+                            .child(div().text_size(px(th.rem(0.84))).child("Pitch linked to speed"))
+                            .child(div().mt_of(2.0).text_size(px(th.rem(0.74))).text_color(th.muted).child(format!("Like a record: slower is lower. Pitch: {}.", semitones(if linked { 12.0 * s.speed.log2() } else { 0.0 })))),
                     )
                     .child(switch(&th, "snd-linked", s.pitch_linked).on_click(cx.listener(|this, _e, _w, cx| {
                         let (sp, l, rv) = (this.settings.speed, !this.settings.pitch_linked, this.settings.reverb);
@@ -232,7 +232,7 @@ impl Echo {
         }
         if caps.reverb {
             body = body
-                .child(label_row("Réverbération", if s.reverb > 0 { format!("{} %", s.reverb) } else { "aucune".into() }))
+                .child(label_row("Reverb", if s.reverb > 0 { format!("{} %", s.reverb) } else { "none".into() }))
                 .child(self.sound_slider(
                     cx,
                     "snd-reverb",
@@ -279,7 +279,7 @@ impl Echo {
                 .mt_of(14.0)
                 .child(div().flex().flex_1().min_w_0().overflow_hidden().items_center().gap_of(4.0).text_size(px(th.rem(0.7))).text_color(th.muted2).child("Touches").child(kbd("^")).child("et").child(kbd("$")).child(": vitesse"))
                 .child({
-                    let b = ghost_btn(&th, "snd-reset", None, "Remettre à la normale", true).flex_none();
+                    let b = ghost_btn(&th, "snd-reset", None, "Back to normal", true).flex_none();
                     if preset == Some(0) {
                         b.opacity(0.4)
                     } else {

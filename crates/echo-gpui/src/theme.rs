@@ -1,29 +1,50 @@
-//! Les couleurs, rayons et tailles d'Écho : quatre palettes, claires et sombres, comme
-//! dans la feuille de style de la version Tauri (styles.css, section « Couleurs »).
+//! Les couleurs, rayons, tailles et échelle typographique de Groove.
+//!
+//! Trois palettes (Carbon, Ember, Iris), chacune en sombre et en clair. Les valeurs viennent
+//! des maquettes (`design/groove/`), mesurées au pixel.
 
 use gpui::{rgba, Rgba};
 
 #[derive(Clone, Copy)]
 pub struct Theme {
     pub dark: bool,
+
+    /// Fond de fenêtre.
     pub bg: Rgba,
-    pub panel: Rgba,
-    pub panel2: Rgba,
-    pub sidebar: Rgba,
+    /// Cartes, barre du haut, barre de lecture.
+    pub surface: Rgba,
+    /// Champs de recherche, survols.
+    pub surface2: Rgba,
+    /// Carte mise en avant, ligne en lecture.
+    pub highlight: Rgba,
+    /// Carte mise en avant plus claire, morceaux à venir.
+    pub highlight2: Rgba,
+    /// Badge de format (« FLAC », « LOSSLESS »).
+    pub chip: Rgba,
+
     pub text: Rgba,
     pub muted: Rgba,
     pub muted2: Rgba,
+
+    pub accent: Rgba,
+    /// Une seconde teinte, pour les dégradés de pochette.
+    pub accent2: Rgba,
+    /// Texte posé sur l'accent.
+    pub accent_ink: Rgba,
+
     pub line: Rgba,
     pub line2: Rgba,
-    pub accent: Rgba,
-    pub accent2: Rgba,
-    pub accent_ink: Rgba,
     pub danger: Rgba,
     /// Survol d'une ligne : le texte à 6 % sur le fond.
     pub hover: Rgba,
     /// Fond sous une pochette qui charge.
     pub cover_bg: Rgba,
-    #[allow(dead_code)]
+
+    /// Anciennes familles, gardées le temps de la bascule.
+    pub panel: Rgba,
+    pub panel2: Rgba,
+    pub sidebar: Rgba,
+
     pub radius: f32,
     pub soft: f32,
     pub md: f32,
@@ -46,70 +67,180 @@ pub fn mix(a: Rgba, b: Rgba, t: f32) -> Rgba {
     Rgba { r: a.r * t + b.r * (1.0 - t), g: a.g * t + b.g * (1.0 - t), b: a.b * t + b.b * (1.0 - t), a: 1.0 }
 }
 
+/// Une palette : les six teintes de fond, le texte et l'accent, en sombre et en clair.
 struct Pal {
     bg: u32,
-    panel: u32,
-    panel2: u32,
-    sidebar: u32,
+    surface: u32,
+    surface2: u32,
+    highlight: u32,
+    highlight2: u32,
+    chip: u32,
     text: u32,
     muted: u32,
     muted2: u32,
     accent: u32,
     accent2: u32,
     ink: u32,
-    /// Couleur de base des traits en thème clair.
+    /// Couleur de base des traits (les transparences sont appliquées par `Theme`).
     line_base: u32,
 }
 
-const NUIT: (Pal, Pal) = (
-    Pal { bg: 0x0d0d12, panel: 0x15151c, panel2: 0x101018, sidebar: 0x0b0b10, text: 0xf1f1f5, muted: 0x8d8d9c, muted2: 0x7d7d8c, accent: 0x38bdf8, accent2: 0x8b5cf6, ink: 0x06121a, line_base: 0xffffff },
-    Pal { bg: 0xeef0f7, panel: 0xffffff, panel2: 0xf6f7fb, sidebar: 0xf2f3f9, text: 0x14141c, muted: 0x6b6b7b, muted2: 0x6e6e7e, accent: 0x0369a1, accent2: 0x7c3aed, ink: 0xffffff, line_base: 0x0f0f19 },
-);
-const AURORE: (Pal, Pal) = (
-    Pal { bg: 0x131011, panel: 0x1c1917, panel2: 0x171413, sidebar: 0x100e0d, text: 0xf6f1ee, muted: 0xa39b95, muted2: 0x8a817b, accent: 0xfb7185, accent2: 0xfbbf24, ink: 0x2b0a10, line_base: 0xffffff },
-    Pal { bg: 0xfdf8f4, panel: 0xffffff, panel2: 0xfbf4ee, sidebar: 0xf7efe8, text: 0x1c1917, muted: 0x78716c, muted2: 0x787068, accent: 0xe11d48, accent2: 0xd97706, ink: 0xffffff, line_base: 0x1c1917 },
-);
-const MENTHE: (Pal, Pal) = (
-    Pal { bg: 0x0a1211, panel: 0x131c1a, panel2: 0x0f1817, sidebar: 0x08100f, text: 0xeef6f3, muted: 0x8ba39d, muted2: 0x768f88, accent: 0x34d399, accent2: 0x22d3ee, ink: 0x04110d, line_base: 0xffffff },
-    Pal { bg: 0xf4fbf8, panel: 0xffffff, panel2: 0xeef8f4, sidebar: 0xe9f4ef, text: 0x0f172a, muted: 0x64748b, muted2: 0x677589, accent: 0x047857, accent2: 0x0891b2, ink: 0xffffff, line_base: 0x0f172a },
-);
-const PRUNE: (Pal, Pal) = (
-    Pal { bg: 0x0f0b14, panel: 0x181124, panel2: 0x130e1c, sidebar: 0x0b0810, text: 0xf3eefb, muted: 0x9d90b3, muted2: 0x85799a, accent: 0xa78bfa, accent2: 0xf472b6, ink: 0x160b28, line_base: 0xffffff },
-    Pal { bg: 0xfaf7fd, panel: 0xffffff, panel2: 0xf5f0fa, sidebar: 0xf1eaf7, text: 0x1a1029, muted: 0x6d6383, muted2: 0x71678a, accent: 0x7c3aed, accent2: 0xdb2777, ink: 0xffffff, line_base: 0x1a1029 },
+/// Carbon & Lime : la palette des maquettes.
+const CARBON: (Pal, Pal) = (
+    Pal {
+        bg: 0x101214,
+        surface: 0x151719,
+        surface2: 0x181c1b,
+        highlight: 0x20291f,
+        highlight2: 0x262e22,
+        chip: 0x262b27,
+        text: 0xf3f5ef,
+        muted: 0xa2aba3,
+        muted2: 0x6e7573,
+        accent: 0xd4f77d,
+        accent2: 0xa8d45c,
+        ink: 0x101214,
+        line_base: 0xffffff,
+    },
+    Pal {
+        bg: 0xf7f8f4,
+        surface: 0xffffff,
+        surface2: 0xf0f2ec,
+        highlight: 0xeaf1dc,
+        highlight2: 0xe0ead0,
+        chip: 0xe8ebe3,
+        text: 0x141614,
+        muted: 0x5f665f,
+        muted2: 0x838a83,
+        accent: 0x6c8e1f,
+        accent2: 0x93b04a,
+        ink: 0xffffff,
+        line_base: 0x0f110f,
+    },
 );
 
+/// Ember : la même structure, accent ambre et fonds chauds.
+const EMBER: (Pal, Pal) = (
+    Pal {
+        bg: 0x14110f,
+        surface: 0x1a1714,
+        surface2: 0x1e1a16,
+        highlight: 0x2b231a,
+        highlight2: 0x33291e,
+        chip: 0x2a241f,
+        text: 0xf7f1ea,
+        muted: 0xa89e94,
+        muted2: 0x766c63,
+        accent: 0xf5c56b,
+        accent2: 0xe0a44f,
+        ink: 0x1a1409,
+        line_base: 0xffffff,
+    },
+    Pal {
+        bg: 0xfaf6f0,
+        surface: 0xffffff,
+        surface2: 0xf4efe7,
+        highlight: 0xf6ead4,
+        highlight2: 0xefdfc2,
+        chip: 0xefe8de,
+        text: 0x1a1512,
+        muted: 0x6b6058,
+        muted2: 0x8a7f75,
+        accent: 0x9a6212,
+        accent2: 0xbb8235,
+        ink: 0xffffff,
+        line_base: 0x1a1512,
+    },
+);
+
+/// Iris : la même structure, accent violet et fonds froids.
+const IRIS: (Pal, Pal) = (
+    Pal {
+        bg: 0x0f1014,
+        surface: 0x14161a,
+        surface2: 0x181a1f,
+        highlight: 0x232335,
+        highlight2: 0x2b2b40,
+        chip: 0x252633,
+        text: 0xf1f1f7,
+        muted: 0x9a9aab,
+        muted2: 0x6e6e80,
+        accent: 0xc4b5fd,
+        accent2: 0xa18bfc,
+        ink: 0x14101f,
+        line_base: 0xffffff,
+    },
+    Pal {
+        bg: 0xf6f5fb,
+        surface: 0xffffff,
+        surface2: 0xf0eff8,
+        highlight: 0xeae7fb,
+        highlight2: 0xdfdaf5,
+        chip: 0xe9e7f2,
+        text: 0x16131f,
+        muted: 0x605c72,
+        muted2: 0x817c93,
+        accent: 0x6a4fd1,
+        accent2: 0x8f74e8,
+        ink: 0xffffff,
+        line_base: 0x16131f,
+    },
+);
+
+/// Les palettes proposées dans les réglages, avec les couleurs de leur vignette.
+pub const PALETTES: [(&str, &str, [u32; 3]); 3] = [
+    ("carbon", "Carbon", [0x101214, 0xd4f77d, 0x20291f]),
+    ("ember", "Ember", [0x14110f, 0xf5c56b, 0x2b231a]),
+    ("iris", "Iris", [0x0f1014, 0xc4b5fd, 0x232335]),
+];
+
+/// Comment lire les anciennes valeurs des réglages (« nuit », « aurore »…).
+pub fn palette_id(name: &str) -> &'static str {
+    match name {
+        "ember" => "ember",
+        "iris" => "iris",
+        // Les palettes d'Écho n'existent plus : Carbon est la nouvelle identité.
+        _ => "carbon",
+    }
+}
+
 impl Theme {
-    /// `palette` : nuit, aurore, menthe, prune. `radius` : le réglage « coins arrondis ».
+    /// `palette` : carbon, ember, iris. `radius` : le réglage « coins arrondis ».
     /// `text_size` : petit, normal, grand.
     pub fn new(palette: &str, dark: bool, radius: u32, text_size: &str) -> Self {
-        let set = match palette {
-            "aurore" => AURORE,
-            "menthe" => MENTHE,
-            "prune" => PRUNE,
-            _ => NUIT,
+        let set = match palette_id(palette) {
+            "ember" => EMBER,
+            "iris" => IRIS,
+            _ => CARBON,
         };
         let p = if dark { set.0 } else { set.1 };
-        let (line_a, line2_a) = if dark { (0.07, 0.13) } else { (0.08, 0.16) };
+        let (line_a, line2_a) = if dark { (0.07, 0.13) } else { (0.09, 0.16) };
         let radius = radius as f32;
         let text = hex(p.text);
-        let panel = hex(p.panel);
+        let surface = hex(p.surface);
         Theme {
             dark,
             bg: hex(p.bg),
-            panel,
-            panel2: hex(p.panel2),
-            sidebar: hex(p.sidebar),
+            surface,
+            surface2: hex(p.surface2),
+            highlight: hex(p.highlight),
+            highlight2: hex(p.highlight2),
+            chip: hex(p.chip),
             text,
             muted: hex(p.muted),
             muted2: hex(p.muted2),
-            line: alpha(hex(p.line_base), line_a),
-            line2: alpha(hex(p.line_base), line2_a),
             accent: hex(p.accent),
             accent2: hex(p.accent2),
             accent_ink: hex(p.ink),
+            line: alpha(hex(p.line_base), line_a),
+            line2: alpha(hex(p.line_base), line2_a),
             danger: if dark { hex(0xf87171) } else { hex(0xdc2626) },
             hover: alpha(text, 0.06),
-            cover_bg: mix(text, panel, 0.07),
+            cover_bg: mix(text, surface, 0.07),
+            // Anciens noms : le temps que tous les écrans passent aux nouveaux.
+            panel: surface,
+            panel2: hex(p.surface2),
+            sidebar: hex(p.bg),
             radius,
             soft: radius * 0.83,
             md: radius * 1.17,
@@ -125,5 +256,47 @@ impl Theme {
     /// Taille en pixels pour un texte exprimé en rem (comme dans la feuille de style).
     pub fn rem(&self, factor: f32) -> f32 {
         self.rem * factor
+    }
+
+    // ------------------------------------------------------------ échelle typographique
+
+    /// « Your library » : le grand titre d'une page.
+    pub fn display(&self) -> f32 {
+        self.rem(2.27)
+    }
+
+    /// « Back in rotation » : le titre d'une section.
+    pub fn section(&self) -> f32 {
+        self.rem(1.6)
+    }
+
+    /// Le titre d'une carte, d'une ligne de morceau.
+    pub fn body(&self) -> f32 {
+        self.rem(0.94)
+    }
+
+    /// Métadonnées d'une carte.
+    pub fn meta(&self) -> f32 {
+        self.rem(0.87)
+    }
+
+    /// « COLLECTION », « PLAYLISTS » : un libellé de groupe.
+    pub fn label(&self) -> f32 {
+        self.rem(0.73)
+    }
+
+    /// Temps, positions, nombres alignés.
+    pub fn mono(&self) -> f32 {
+        self.rem(0.8)
+    }
+
+    /// Famille des nombres et des durées.
+    pub fn mono_family(&self) -> &'static str {
+        "Geist Mono"
+    }
+
+    /// La famille du texte.
+    pub fn family(&self) -> &'static str {
+        "Geist"
     }
 }

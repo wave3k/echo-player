@@ -52,13 +52,13 @@ impl Tray for EchoTray {
             .into()
         };
         vec![
-            StandardItem { label: "Afficher Écho".into(), activate: Box::new(|t: &mut EchoTray| t.raise.store(true, Ordering::SeqCst)), ..Default::default() }.into(),
+            StandardItem { label: "Show Groove".into(), activate: Box::new(|t: &mut EchoTray| t.raise.store(true, Ordering::SeqCst)), ..Default::default() }.into(),
             MenuItem::Separator,
-            control("Lecture / pause", "toggle"),
+            control("Play / pause", "toggle"),
             control("Suivant", "next"),
-            control("Précédent", "previous"),
+            control("Previous", "previous"),
             MenuItem::Separator,
-            StandardItem { label: "Quitter".into(), activate: Box::new(|t: &mut EchoTray| t.quit.store(true, Ordering::SeqCst)), ..Default::default() }.into(),
+            StandardItem { label: "Quit".into(), activate: Box::new(|t: &mut EchoTray| t.quit.store(true, Ordering::SeqCst)), ..Default::default() }.into(),
         ]
     }
 }

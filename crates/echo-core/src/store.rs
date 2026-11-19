@@ -12,7 +12,7 @@ pub struct Settings {
     pub folders: Vec<String>,
     /// "system", "light" ou "dark"
     pub theme: String,
-    /// "nuit", "aurore", "menthe" ou "prune"
+    /// "carbon", "ember" ou "iris"
     pub palette: String,
     /// "space", "sora" ou "outfit"
     pub font: String,
@@ -92,8 +92,8 @@ impl Default for Settings {
         Self {
             folders: Vec::new(),
             theme: "dark".into(),
-            palette: "nuit".into(),
-            font: "space".into(),
+            palette: "carbon".into(),
+            font: "geist".into(),
             mode: "normal".into(),
             animations: true,
             radius: 12,
@@ -156,8 +156,8 @@ impl Settings {
             }
         }
         pick(&mut self.theme, &["system", "light", "dark"], "dark");
-        pick(&mut self.palette, &["nuit", "aurore", "menthe", "prune"], "nuit");
-        pick(&mut self.font, &["space", "sora", "outfit"], "space");
+        pick(&mut self.palette, &["carbon", "ember", "iris", "nuit", "aurore", "menthe", "prune"], "carbon");
+        pick(&mut self.font, &["geist", "space", "sora", "outfit"], "geist");
         pick(&mut self.mode, &["normal", "compact", "minimal"], "normal");
         pick(&mut self.text_size, &["petit", "normal", "grand"], "normal");
         pick(&mut self.repeat_default, &["off", "all", "one"], "off");

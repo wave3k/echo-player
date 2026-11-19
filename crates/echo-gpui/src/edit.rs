@@ -91,7 +91,7 @@ impl Echo {
         let title = e.fields[0].text.trim().to_string();
         if title.is_empty() {
             self.overlay = Some(Overlay::Edit(e));
-            self.toast("Le titre ne peut pas être vide.");
+            self.toast("The title cannot be empty.");
             return;
         }
         let (artist, album) = (e.fields[1].text.trim().to_string(), e.fields[2].text.trim().to_string());
@@ -120,7 +120,7 @@ impl Echo {
         }
         echo_core::store::save_overrides(&self.dirs.config, &self.overrides);
         self.refresh_item(e.row);
-        self.toast("Morceau mis à jour.");
+        self.toast("Song updated.");
     }
 
     /// Range une image choisie dans le dossier de pochettes de cette version (réduite).
@@ -223,7 +223,7 @@ impl Echo {
                 }
                 cx.notify();
             })))
-            .child(ghost_btn(&th, "edit-reset", None, "Rétablir l'original", false).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(ghost_btn(&th, "edit-reset", None, "Restore the original", false).on_click(cx.listener(|this, _e, _w, cx| {
                 this.reset_edit();
                 cx.notify();
             })))

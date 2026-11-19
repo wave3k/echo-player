@@ -103,9 +103,9 @@ pub fn ctl_play(th: &Theme, id: impl Into<ElementId>, playing: bool) -> Stateful
         .flex_none()
         .rounded_full()
         .cursor_pointer()
-        .bg(th.text)
-        .text_color(th.bg)
-        .child(icon(if playing { "pause_fill" } else { "play_fill" }, 18.0, th.bg))
+        .bg(th.accent)
+        .text_color(th.accent_ink)
+        .child(icon(if playing { "pause_fill" } else { "play_fill" }, 18.0, th.accent_ink))
 }
 
 /// `.ghost-btn` : bouton à contour (icône et texte).

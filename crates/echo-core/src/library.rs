@@ -52,6 +52,14 @@ pub struct Track {
     pub album_artist: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub genre: String,
+    /// Qualité réelle du fichier, lue par lofty : profondeur de bits, taux d'échantillonnage,
+    /// et le fait que le format soit sans perte. 0 quand le fichier ne l'annonce pas.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub bit_depth: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub sample_rate: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lossless: bool,
     /// Volume propre au morceau, en dB (réglé dans Écho, jamais gardé dans le cache).
     #[serde(default, skip_serializing_if = "is_zero_f32")]
     pub gain_db: f32,
@@ -235,6 +243,9 @@ pub fn scan(
                 disc_no: 0,
                 album_artist: String::new(),
                 genre: String::new(),
+                bit_depth: 0,
+                sample_rate: 0,
+                lossless: is_lossless(path),
                 gain_db: 0.0,
             };
 
@@ -262,6 +273,9 @@ pub fn scan(
                 track.disc_no = meta.extra.disc_no;
                 track.album_artist = meta.extra.album_artist;
                 track.genre = meta.extra.genre;
+                track.bit_depth = meta.bit_depth;
+                track.sample_rate = meta.sample_rate;
+                track.lossless = track.lossless || meta.bit_depth > 16 || meta.sample_rate > 48_000;
             }
 
             // Pas d'artiste dans les tags : on le cherche dans le titre (« Artiste - Titre »).
@@ -308,6 +322,8 @@ pub fn scan(
 
 struct Meta {
     title: String,
+    bit_depth: u32,
+    sample_rate: u32,
     artist: String,
     album: String,
     duration_ms: u64,
@@ -316,6 +332,12 @@ struct Meta {
     /// `None` : on ne sait pas (on s'en tient à l'extension).
     has_video: Option<bool>,
     extra: Extra,
+}
+
+/// Un format sans perte, d'après son extension.
+pub fn is_lossless(path: &Path) -> bool {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    matches!(ext.as_str(), "flac" | "wav" | "aiff" | "aif" | "alac" | "ape" | "wv")
 }
 
 /// Tags secondaires, lus seulement quand le fichier en a.
@@ -361,6 +383,8 @@ fn read_mp4(path: &Path) -> Option<Meta> {
         artist: String::new(),
         album: String::new(),
         duration_ms: info.duration_ms,
+        bit_depth: 0,
+        sample_rate: 0,
         cover: None,
         has_audio: info.has_audio,
         has_video: Some(info.has_video),
@@ -376,6 +400,8 @@ fn read_ogg(path: &Path) -> Option<Meta> {
         artist: info.artist,
         album: info.album,
         duration_ms: info.duration_ms,
+        bit_depth: 0,
+        sample_rate: 0,
         cover: None,
         has_audio: info.has_audio,
         has_video: Some(info.has_video),
@@ -390,6 +416,8 @@ fn read_matroska(path: &Path, covers_dir: &Path, covers: &mut HashMap<String, Pa
         artist: info.artist,
         album: info.album,
         duration_ms: info.duration_ms,
+        bit_depth: 0,
+        sample_rate: 0,
         cover: info.cover.map(|(mime, data)| save_cover(&data, &mime, covers_dir, covers)),
         has_audio: info.has_audio.unwrap_or(true),
         has_video: info.has_audio.map(|_| info.has_video),
@@ -424,6 +452,8 @@ fn read_metadata(
 
     let mut meta = Meta {
         title: String::new(),
+        bit_depth: properties.bit_depth().unwrap_or(0) as u32,
+        sample_rate: properties.sample_rate().unwrap_or(0),
         artist: String::new(),
         album: String::new(),
         duration_ms,
@@ -502,6 +532,9 @@ pub mod tests {
             disc_no: 0,
             album_artist: String::new(),
             genre: String::new(),
+            bit_depth: 0,
+            sample_rate: 0,
+            lossless: false,
             gain_db: 0.0,
         }
     }

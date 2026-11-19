@@ -10,7 +10,7 @@ use gpui::{
     Stateful,
 };
 
-pub const SECTIONS: [(&str, &str); 6] = [("Apparence", "palette"), ("Lecture", "headphones"), ("Bibliothèque", "library"), ("Système", "settings"), ("Données", "history"), ("À propos", "dashboard")];
+pub const SECTIONS: [(&str, &str); 6] = [("Appearance", "palette"), ("Playback", "headphones"), ("Library", "library"), ("System", "settings"), ("Data", "history"), ("About", "dashboard")];
 
 const FORMAT_NAMES: [(&str, &str); 1] = [("autres", "Autres")];
 
@@ -97,13 +97,13 @@ impl Echo {
     fn sec_apparence(&self, cx: &mut Context<Self>, width: f32) -> Div {
         let th = self.th;
         let s = &self.settings;
-        let theme = self.seg_row(cx, "theme", &[("system", "Système"), ("light", "Clair"), ("dark", "Sombre")], s.theme.clone(), |s, v| s.theme = v.into());
+        let theme = self.seg_row(cx, "theme", &[("system", "System"), ("light", "Light"), ("dark", "Dark")], s.theme.clone(), |s, v| s.theme = v.into());
         let n = (((width + 10.0) / 138.0).floor() as usize).clamp(1, 4);
         let cw = (width - 10.0 * (n as f32 - 1.0)) / n as f32;
 
         // Palettes : trois pastilles de couleur et le nom.
         let mut swatches = div().flex().flex_wrap().gap_of(10.0);
-        for (i, (id, name, colors)) in [("nuit", "Nuit bleue", [0x0d0d12u32, 0x38bdf8, 0x8b5cf6]), ("aurore", "Aurore", [0x131011, 0xfb7185, 0xfbbf24]), ("menthe", "Menthe", [0x0a1211, 0x34d399, 0x22d3ee]), ("prune", "Prune", [0x0f0b14, 0xa78bfa, 0xf472b6])].into_iter().enumerate() {
+        for (i, &(id, name, colors)) in crate::theme::PALETTES.iter().enumerate() {
             let sel = s.palette == id;
             swatches = swatches.child(
                 div()
@@ -126,72 +126,6 @@ impl Echo {
             );
         }
 
-        // Polices : un aperçu dans la police elle-même.
-        let mut fonts = div().flex().flex_wrap().gap_of(10.0);
-        for (i, (id, name, desc, family)) in [("space", "Space Grotesk", "Par défaut · singulière, un peu rétro", "Space Grotesk"), ("sora", "Sora", "Large et nette, très lisible", "Sora"), ("outfit", "Outfit", "Douce et neutre", "Outfit")].into_iter().enumerate() {
-            let sel = s.font == id;
-            fonts = fonts.child(
-                div()
-                    .id(("fontcard", i))
-                    .relative()
-                    .w(px(((width - 20.0) / 3.0).max(170.0)))
-                    .pad4(15.0, 13.0, 34.0, 13.0)
-                    .rounded(px(th.md))
-                    .border_2()
-                    .border_color(if sel { th.accent } else { th.line2 })
-                    .bg(th.panel2)
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _e, _w, cx| {
-                        this.settings.font = id.into();
-                        this.settings_changed(cx);
-                    }))
-                    .when(sel, |d| d.child(div().absolute().top(px(11.0)).right(px(11.0)).child(icon("check", 14.0, th.accent))))
-                    .child(div().font_family(family).text_size(px(th.rem(1.28))).font_weight(FontWeight::SEMIBOLD).child("Écho"))
-                    .child(div().mt_of(9.0).text_size(px(th.rem(0.8))).child(name))
-                    .child(div().mt_of(2.0).text_size(px(th.rem(0.76))).text_color(th.muted).child(desc)),
-            );
-        }
-
-        // Dispositions : une maquette de chaque.
-        let line = |w: f32| div().h(px(7.0)).w(gpui::relative(w)).rounded(px(4.0)).bg(th.line2);
-        let sq = |side: f32| div().size(px(side)).rounded(px(8.0)).bg(linear_gradient(140.0, linear_color_stop(th.accent, 0.0), linear_color_stop(th.accent2, 1.0)));
-        let mut modes = div().flex().flex_wrap().gap_of(12.0);
-        for (i, (id, name)) in [("normal", "Normale"), ("compact", "Compacte"), ("minimal", "Minimaliste")].into_iter().enumerate() {
-            let sel = s.mode == id;
-            let inner = match id {
-                "normal" => div()
-                    .flex()
-                    .gap_of(6.0)
-                    .size_full()
-                    .child(div().w(px(26.0)).rounded(px(5.0)).bg(th.sidebar).border_1().border_color(th.line))
-                    .child(div().flex().flex_col().flex_1().gap_of(6.0).child(line(1.0)).child(line(1.0)).child(line(1.0)).child(div().mt_auto().h(px(10.0)).rounded(px(5.0)).bg(alpha(th.accent, 0.7)))),
-                "compact" => div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap_of(6.0)
-                    .size_full()
-                    .child(sq(34.0))
-                    .child(line(0.7))
-                    .child(line(0.45))
-                    .child(div().w(gpui::relative(0.6)).h(px(3.0)).rounded(px(3.0)).bg(th.accent)),
-                _ => div().flex().gap_of(6.0).size_full().child(sq(34.0)).child(div().flex().flex_col().flex_1().gap_of(6.0).child(line(1.0)).child(line(0.7)).child(line(0.7)).child(line(0.45))),
-            };
-            modes = modes.child(
-                div()
-                    .id(("mode", i))
-                    .w(px(((width - 24.0) / 3.0).max(150.0)))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _e, _w, cx| {
-                        this.settings.mode = id.into();
-                        this.settings_changed(cx);
-                    }))
-                    .child(div().h(px(86.0)).p(px(8.0)).rounded(px(th.soft)).border_2().border_color(if sel { th.accent } else { th.line2 }).bg(th.panel2).child(inner))
-                    .child(div().mt_of(7.0).text_center().text_size(px(th.rem(0.8))).text_color(if sel { th.text } else { th.muted }).child(name)),
-            );
-        }
-
         let radius = div()
             .flex()
             .items_center()
@@ -207,27 +141,23 @@ impl Echo {
                     })),
             )
             .child(div().text_size(px(th.rem(0.78))).text_color(th.muted2).child(format!("{} px", s.radius)));
-        let size = self.seg_row(cx, "tsize", &[("petit", "Petit"), ("normal", "Normal"), ("grand", "Grand")], s.text_size.clone(), |s, v| s.text_size = v.into());
+        let size = self.seg_row(cx, "tsize", &[("petit", "Small"), ("normal", "Normal"), ("grand", "Large")], s.text_size.clone(), |s, v| s.text_size = v.into());
 
         div()
             .flex()
             .flex_col()
-            .child(heading(&th, "Apparence", true))
-            .child(card(&th, vec![set_row(&th, "Couleurs de l'application", "Suivre le système ou forcer clair / sombre", theme).into_any_element()]))
+            .child(heading(&th, "Appearance", true))
+            .child(card(&th, vec![set_row(&th, "Theme", "Follow the system, or force light / dark", theme).into_any_element()]))
             .child(heading(&th, "Palette", false))
             .child(swatches)
-            .child(heading(&th, "Police", false))
-            .child(fonts)
-            .child(heading(&th, "Disposition", false))
-            .child(modes)
-            .child(heading(&th, "Détails de l'affichage", false))
+            .child(heading(&th, "Display", false))
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Animations", "Transitions douces à l'ouverture des vues", self.sw(cx, "animations", s.animations, |s, v| s.animations = v)).into_any_element(),
-                    set_row(&th, "Afficher les pochettes", "Sinon, une note remplace la pochette", self.sw(cx, "show_covers", s.show_covers, |s, v| s.show_covers = v)).into_any_element(),
-                    set_row(&th, "Coins arrondis", "Forme des cartes et des pochettes", radius).into_any_element(),
-                    set_row(&th, "Taille du texte", "S'applique à toute l'application", size).into_any_element(),
+                    set_row(&th, "Animations", "Soft transitions when a page opens", self.sw(cx, "animations", s.animations, |s, v| s.animations = v)).into_any_element(),
+                    set_row(&th, "Show covers", "Otherwise a note stands in for the artwork", self.sw(cx, "show_covers", s.show_covers, |s, v| s.show_covers = v)).into_any_element(),
+                    set_row(&th, "Rounded corners", "Shape of cards and artwork", radius).into_any_element(),
+                    set_row(&th, "Text size", "Applies to the whole app", size).into_any_element(),
                 ],
             ))
     }
@@ -243,49 +173,49 @@ impl Echo {
     fn sec_lecture(&self, cx: &mut Context<Self>) -> Div {
         let th = self.th;
         let s = &self.settings;
-        let repeat = self.seg_row(cx, "repeat", &[("off", "Aucune"), ("all", "La file"), ("one", "Un titre")], s.repeat_default.clone(), |s, v| s.repeat_default = v.into());
+        let repeat = self.seg_row(cx, "repeat", &[("off", "None"), ("all", "Queue"), ("one", "One song")], s.repeat_default.clone(), |s, v| s.repeat_default = v.into());
         let skip = self.chips(cx, "skip", &[("5", "5 s"), ("10", "10 s"), ("30", "30 s")], s.skip_seconds.to_string(), |s, v| s.skip_seconds = v.parse().unwrap_or(10));
         let xfade = self.seg_row(cx, "xfade", &[("0", "Aucun"), ("3", "3 s"), ("6", "6 s"), ("10", "10 s")], s.crossfade.to_string(), |s, v| s.crossfade = v.parse().unwrap_or(0));
-        let visual = self.seg_row(cx, "visual", &[("bars", "Barres"), ("wave", "Onde"), ("off", "Aucun")], s.visualizer.clone(), |s, v| s.visualizer = v.into());
-        let eq = self.chips(cx, "eq", &[("flat", "Neutre"), ("bass", "Basses"), ("rap", "Rap"), ("vocal", "Voix"), ("treble", "Aigus"), ("acoustic", "Acoustique")], s.eq.clone(), |s, v| s.eq = v.into());
+        let visual = self.seg_row(cx, "visual", &[("bars", "Bars"), ("wave", "Wave"), ("off", "Aucun")], s.visualizer.clone(), |s, v| s.visualizer = v.into());
+        let eq = self.chips(cx, "eq", &[("flat", "Flat"), ("bass", "Bass"), ("rap", "Rap"), ("vocal", "Vocal"), ("treble", "Treble"), ("acoustic", "Acoustic")], s.eq.clone(), |s, v| s.eq = v.into());
         let prefer = self.seg_row(cx, "prefer", &[("auto", "Auto"), ("album", "Album"), ("single", "Single")], s.covers_prefer.clone(), |s, v| s.covers_prefer = v.into());
         div()
             .flex()
             .flex_col()
-            .child(heading(&th, "Lecture", true))
+            .child(heading(&th, "Playback", true))
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Reprendre au dernier morceau", "À l'ouverture, la lecture repart où tu l'as laissée", self.sw(cx, "resume", s.resume_last, |s, v| s.resume_last = v)).into_any_element(),
-                    set_row(&th, "Mémoriser la position", "Même au milieu d'un titre", self.sw(cx, "rempos", s.remember_position, |s, v| s.remember_position = v)).into_any_element(),
-                    set_row(&th, "Aléatoire au démarrage", "Commence en mode mélangé", self.sw(cx, "shufdef", s.shuffle_default, |s, v| s.shuffle_default = v)).into_any_element(),
-                    set_row(&th, "Passer au suivant en cas de problème", "Si un fichier est illisible, on continue", self.sw(cx, "onerror", s.next_on_error, |s, v| s.next_on_error = v)).into_any_element(),
-                    set_row(&th, "Répétition par défaut", "Ce que fait Écho à la fin d'un titre", repeat).into_any_element(),
-                    set_row(&th, "Saut avant / arrière", "Durée des boutons et des flèches du clavier", skip).into_any_element(),
-                    set_row(&th, "Fondu enchaîné", "Le titre suivant démarre en douceur pendant que l'autre s'éteint", xfade).into_any_element(),
+                    set_row(&th, "Resume the last song", "On open, playback resumes where you left it", self.sw(cx, "resume", s.resume_last, |s, v| s.resume_last = v)).into_any_element(),
+                    set_row(&th, "Remember the position", "Even in the middle of a song", self.sw(cx, "rempos", s.remember_position, |s, v| s.remember_position = v)).into_any_element(),
+                    set_row(&th, "Shuffle on startup", "Start in shuffle mode", self.sw(cx, "shufdef", s.shuffle_default, |s, v| s.shuffle_default = v)).into_any_element(),
+                    set_row(&th, "Skip to the next one on error", "Si un fichier est illisible, on continue", self.sw(cx, "onerror", s.next_on_error, |s, v| s.next_on_error = v)).into_any_element(),
+                    set_row(&th, "Default repeat", "What Groove does at the end of a song", repeat).into_any_element(),
+                    set_row(&th, "Seek step", "Length of the buttons and arrow keys", skip).into_any_element(),
+                    set_row(&th, "Crossfade", "The next song starts softly as the other fades out", xfade).into_any_element(),
                 ],
             ))
-            .child(heading(&th, "Son", false))
+            .child(heading(&th, "Sound", false))
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Volume égal", "Rattrape les différences de niveau entre les morceaux, sans jamais saturer", self.sw(cx, "loudness", s.loudness, |s, v| s.loudness = v)).into_any_element(),
-                    set_row(&th, "Vitesse et effets", "Vitesse, tonalité, « slowed + reverb », et le volume propre à un morceau. Aussi sur le bouton à côté des paroles.", ghost_btn(&th, "set-sound", Some("gauge"), "Régler", false).on_click(cx.listener(|this, _e, _w, cx| {
+                    set_row(&th, "Volume normalisation", "Evens out level differences between songs, without ever clipping", self.sw(cx, "loudness", s.loudness, |s, v| s.loudness = v)).into_any_element(),
+                    set_row(&th, "Speed & effects", "Speed, pitch, « slowed + reverb », and the per-song volume. Also on the button next to the lyrics.", ghost_btn(&th, "set-sound", Some("gauge"), "Adjust", false).on_click(cx.listener(|this, _e, _w, cx| {
                         this.sound_open = true;
                         cx.notify();
                     }))).into_any_element(),
-                    set_row(&th, "Visualiseur", "Le son mis en image sous le morceau en cours (dans chaque disposition) et sous les paroles", visual).into_any_element(),
-                    set_row(&th, "Égaliseur", "Couleur du son, appliquée à tous les morceaux", eq).into_any_element(),
+                    set_row(&th, "Visualizer", "Le son mis en image sous le morceau en cours (dans chaque disposition) et sous les paroles", visual).into_any_element(),
+                    set_row(&th, "Equalizer", "Sound colour, applied to every song", eq).into_any_element(),
                 ],
             ))
-            .child(heading(&th, "Paroles, pochettes et photos", false))
+            .child(heading(&th, "Lyrics, artwork and photos", false))
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Chercher les paroles en ligne", "Sur LRCLIB, une base libre, quand le fichier n'en a pas. Seuls l'artiste, le titre et la durée sont envoyés.", self.sw(cx, "lyr-online", s.lyrics_online, |s, v| s.lyrics_online = v)).into_any_element(),
-                    set_row(&th, "Chercher les pochettes en ligne", "Pour les morceaux sans pochette ou avec une image de clip : MusicBrainz et Cover Art Archive (bases libres), Deezer en secours. Seuls l'artiste, le titre et l'album sont envoyés.", self.sw(cx, "cov-online", s.covers_online, |s, v| s.covers_online = v)).into_any_element(),
-                    set_row(&th, "Photos des artistes en ligne", "Pour la vue Artistes : la photo de l'artiste sur Deezer, seulement si son nom correspond exactement. Seul le nom de l'artiste est envoyé.", self.sw(cx, "art-photos", s.artist_photos, |s, v| s.artist_photos = v)).into_any_element(),
-                    set_row(&th, "Pochette préférée", "Auto : celle de l'album s'il est dans les tags du fichier, sinon celle du single", prefer).into_any_element(),
+                    set_row(&th, "Look up lyrics online", "On LRCLIB, an open database, when the file has none. Only artist, title and duration are sent.", self.sw(cx, "lyr-online", s.lyrics_online, |s, v| s.lyrics_online = v)).into_any_element(),
+                    set_row(&th, "Look up artwork online", "For songs without artwork or with a clip still: MusicBrainz and Cover Art Archive (open databases), Deezer as a fallback. Only artist, title and album are sent.", self.sw(cx, "cov-online", s.covers_online, |s, v| s.covers_online = v)).into_any_element(),
+                    set_row(&th, "Artist photos online", "For the Artists view: the artist photo from Deezer, only when the name matches exactly. Only the artist name is sent.", self.sw(cx, "art-photos", s.artist_photos, |s, v| s.artist_photos = v)).into_any_element(),
+                    set_row(&th, "Preferred artwork", "Auto : celle de l'album s'il est dans les tags du fichier, sinon celle du single", prefer).into_any_element(),
                 ],
             ))
     }
@@ -315,14 +245,14 @@ impl Echo {
             );
         }
         if s.folders.is_empty() {
-            folders.push(path_row(&th, vec![div().text_size(px(th.rem(0.78))).text_color(th.muted2).child("Aucun dossier pour l'instant. Ajoute celui où tu ranges ta musique.").into_any_element()]).into_any_element());
+            folders.push(path_row(&th, vec![div().text_size(px(th.rem(0.78))).text_color(th.muted2).child("No folders yet. Add the one where you keep your music.").into_any_element()]).into_any_element());
         }
         folders.push(
             path_row(
                 &th,
                 vec![
                     primary_btn(&th, "set-add-folder", Some("plus"), "Ajouter un dossier").on_click(cx.listener(|this, _e, _w, cx| this.add_folders(cx))).into_any_element(),
-                    div().text_size(px(th.rem(0.78))).text_color(th.muted2).child("Les fichiers sont lus sur place, rien n'est copié.").into_any_element(),
+                    div().text_size(px(th.rem(0.78))).text_color(th.muted2).child("Files are read in place, nothing is copied.").into_any_element(),
                 ],
             )
             .into_any_element(),
@@ -347,28 +277,28 @@ impl Echo {
         div()
             .flex()
             .flex_col()
-            .child(heading(&th, "Bibliothèque", true))
+            .child(heading(&th, "Library", true))
             .child(card(&th, folders))
-            .child(heading(&th, "Formats acceptés", false))
+            .child(heading(&th, "Accepted formats", false))
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Extensions lues par la bibliothèque", "Décoche ce que tu veux éviter de voir", formats).into_any_element(),
-                    set_row(&th, "Actualiser au démarrage", "Vérifie la bibliothèque à chaque ouverture", self.sw(cx, "refresh", s.refresh_on_start, |s, v| s.refresh_on_start = v)).into_any_element(),
-                    set_row(&th, "Ajouter les nouveaux morceaux automatiquement", "Un fichier ajouté, déplacé ou supprimé dans tes dossiers est pris en compte tout seul", self.sw(cx, "watch", s.watch, |s, v| s.watch = v)).into_any_element(),
+                    set_row(&th, "Extensions the library reads", "Uncheck what you would rather not see", formats).into_any_element(),
+                    set_row(&th, "Refresh on startup", "Checks the library on every open", self.sw(cx, "refresh", s.refresh_on_start, |s, v| s.refresh_on_start = v)).into_any_element(),
+                    set_row(&th, "Add new songs automatically", "A file added, moved or removed in your folders is picked up on its own", self.sw(cx, "watch", s.watch, |s, v| s.watch = v)).into_any_element(),
                 ],
             ))
-            .child(heading(&th, "Doublons", false))
-            .child(card(&th, vec![set_row(&th, "Trouver les doublons", "Le même morceau en plusieurs fichiers (MP3 et FLAC, clip téléchargé deux fois…) : choisis lesquels masquer", ghost_btn(&th, "dups", Some("search"), "Chercher", false).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(heading(&th, "Duplicates", false))
+            .child(card(&th, vec![set_row(&th, "Find duplicates", "The same song in several files (MP3 and FLAC, a clip downloaded twice…): choose which ones to hide", ghost_btn(&th, "dups", Some("search"), "Chercher", false).on_click(cx.listener(|this, _e, _w, cx| {
                 this.open_dups();
                 cx.notify();
             }))).into_any_element()]))
-            .child(heading(&th, "Pochettes en cache", false))
-            .child(card(&th, vec![set_row(&th, "Cache (vignettes et pochettes en ligne)", &mo, ghost_btn(&th, "clear-cache", None, "Vider", false).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(heading(&th, "Cached artwork", false))
+            .child(card(&th, vec![set_row(&th, "Cache (thumbnails and online artwork)", &mo, ghost_btn(&th, "clear-cache", None, "Vider", false).on_click(cx.listener(|this, _e, _w, cx| {
                 this.clear_cache();
                 cx.notify();
             }))).into_any_element()]))
-            .child(div().mt_of(10.0).child(card(&th, vec![set_row(&th, "Relire les dossiers", "Utile si tu viens d'ajouter des fichiers", ghost_btn(&th, "set-rescan", Some("refresh"), "Actualiser", false).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(div().mt_of(10.0).child(card(&th, vec![set_row(&th, "Rescan folders", "Utile si tu viens d'ajouter des fichiers", ghost_btn(&th, "set-rescan", Some("refresh"), "Actualiser", false).on_click(cx.listener(|this, _e, _w, cx| {
                 this.rescan(cx);
                 cx.notify();
             }))).into_any_element()])))
@@ -378,37 +308,37 @@ impl Echo {
         let th = self.th;
         let s = &self.settings;
         let close_val = if s.ask_before_quit { "ask" } else { "quit" };
-        let close_opts: &'static [(&'static str, &'static str)] = &[("quit", "Quitter"), ("ask", "Demander")];
+        let close_opts: &'static [(&'static str, &'static str)] = &[("quit", "Quit"), ("ask", "Ask")];
         let close = self.seg_row(cx, "close", close_opts, close_val.to_string(), |s, v| {
             s.close_to_tray = v == "tray";
             s.ask_before_quit = v == "ask";
         });
-        let updates = self.seg_row(cx, "updates", &[("auto", "Automatiques"), ("notify", "Me prévenir"), ("off", "Jamais")], s.updates.clone(), |s, v| s.updates = v.into());
+        let updates = self.seg_row(cx, "updates", &[("auto", "Automatic"), ("notify", "Notify me"), ("off", "Never")], s.updates.clone(), |s, v| s.updates = v.into());
         let (status, check_label) = match &self.update_note {
-            Some(t) => (t.clone(), "Vérifier maintenant"),
-            None => (format!("Version {}", env!("CARGO_PKG_VERSION")), "Vérifier maintenant"),
+            Some(t) => (t.clone(), "Check now"),
+            None => (format!("Version {}", env!("CARGO_PKG_VERSION")), "Check now"),
         };
         div()
             .flex()
             .flex_col()
-            .child(heading(&th, "Système", true))
+            .child(heading(&th, "System", true))
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Touches média du clavier", "Les boutons lecture / suivant de ton clavier", self.sw(cx, "mediakeys", s.media_keys, |s, v| s.media_keys = v)).into_any_element(),
-                    set_row(&th, "Démarrer avec la session", "Écho s'ouvre à l'allumage de l'ordinateur", self.sw(cx, "autostart", s.autostart, |s, v| s.autostart = v)).into_any_element(),
-                    set_row(&th, "Icône dans la barre du système", "Lecture, suivant, précédent et retour à la fenêtre, depuis la barre", self.sw(cx, "tray", s.tray, |s, v| s.tray = v)).into_any_element(),
-                    set_row(&th, "Notification à chaque morceau", "Un petit bandeau quand le titre change et qu'Écho est en arrière-plan", self.sw(cx, "notify", s.notify, |s, v| s.notify = v)).into_any_element(),
-                    set_row(&th, "Statut Discord", "Affiche « Écoute… » avec le titre, l'artiste et la pochette sur ton profil Discord. La pochette est cherchée sur Deezer (seuls l'artiste et le titre sont envoyés) ; sans résultat, le logo d'Écho.", self.sw(cx, "discord", s.discord, |s, v| s.discord = v)).into_any_element(),
-                    set_row(&th, "Quand je ferme la fenêtre", "Ce que fait le bouton de fermeture", close).into_any_element(),
+                    set_row(&th, "Media keys", "Les boutons lecture / suivant de ton clavier", self.sw(cx, "mediakeys", s.media_keys, |s, v| s.media_keys = v)).into_any_element(),
+                    set_row(&th, "Start with the session", "Groove opens when the computer starts", self.sw(cx, "autostart", s.autostart, |s, v| s.autostart = v)).into_any_element(),
+                    set_row(&th, "Tray icon", "Play, next, previous and back to the window, from the tray", self.sw(cx, "tray", s.tray, |s, v| s.tray = v)).into_any_element(),
+                    set_row(&th, "Notification on every song", "A small banner when the song changes and Groove is in the background", self.sw(cx, "notify", s.notify, |s, v| s.notify = v)).into_any_element(),
+                    set_row(&th, "Discord status", "Shows « Listening to… » with the title, artist and artwork on your Discord profile. The artwork is looked up on Deezer (only artist and title are sent); without a match, the Groove logo.", self.sw(cx, "discord", s.discord, |s, v| s.discord = v)).into_any_element(),
+                    set_row(&th, "When I close the window", "Ce que fait le bouton de fermeture", close).into_any_element(),
                 ],
             ))
-            .child(heading(&th, "Mises à jour", false))
+            .child(heading(&th, "Updates", false))
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Mises à jour", "Versions signées : un fichier qui ne vient pas d'Écho est refusé", updates).into_any_element(),
-                    set_row(&th, "Version installée", &status, ghost_btn(&th, "check-update", Some("refresh"), check_label, false).on_click(cx.listener(|this, _e, _w, cx| this.check_update(cx)))).into_any_element(),
+                    set_row(&th, "Updates", "Signed releases: a file that does not come from Groove is refused", updates).into_any_element(),
+                    set_row(&th, "Installed version", &status, ghost_btn(&th, "check-update", Some("refresh"), check_label, false).on_click(cx.listener(|this, _e, _w, cx| this.check_update(cx)))).into_any_element(),
                 ],
             ))
     }
@@ -419,15 +349,15 @@ impl Echo {
         div()
             .flex()
             .flex_col()
-            .child(heading(&th, "Données", true))
+            .child(heading(&th, "Data", true))
             .child(card(
                 &th,
                 vec![
                     path_row(&th, vec![path_box(&th, &dir).into_any_element(), ghost_btn(&th, "open-config", Some("folder"), "Ouvrir le dossier", false).on_click(cx.listener(|this, _e, _w, _cx| this.open_path(this.dirs.config.clone()))).into_any_element()]).into_any_element(),
                     set_row(
                         &th,
-                        "Sauvegarde des réglages",
-                        "Un fichier que tu peux garder de côté",
+                        "Settings backup",
+                        "A file you can keep aside",
                         div()
                             .flex()
                             .gap_of(8.0)
@@ -435,7 +365,7 @@ impl Echo {
                             .child(ghost_btn(&th, "import-settings", Some("download"), "Importer…", false).on_click(cx.listener(|this, _e, _w, cx| this.import_settings(cx)))),
                     )
                     .into_any_element(),
-                    set_row(&th, "Réinitialiser les réglages", "Remet tout à l'état d'origine", ghost_btn(&th, "reset-settings", None, "Réinitialiser", false).text_color(th.danger).border_color(alpha(th.danger, 0.35)).on_click(cx.listener(|this, _e, _w, cx| {
+                    set_row(&th, "Reset settings", "Puts everything back to default", ghost_btn(&th, "reset-settings", None, "Reset", false).text_color(th.danger).border_color(alpha(th.danger, 0.35)).on_click(cx.listener(|this, _e, _w, cx| {
                         this.ask_reset();
                         cx.notify();
                     }))).into_any_element(),
@@ -446,7 +376,7 @@ impl Echo {
     fn sec_about(&self) -> Div {
         let th = self.th;
         let fact = |ic: &'static str, t: &'static str| div().flex().items_center().gap_of(7.0).text_size(px(th.rem(0.78))).text_color(th.muted).child(icon(ic, 13.0, th.muted)).child(t);
-        div().flex().flex_col().child(heading(&th, "À propos", true)).child(card(
+        div().flex().flex_col().child(heading(&th, "About", true)).child(card(
             &th,
             vec![div()
                 .flex()
@@ -478,16 +408,16 @@ impl Echo {
                                 .child(div().pad_xy(8.0, 2.0).rounded_full().border_1().border_color(th.line2).text_size(px(th.rem(0.68))).font_weight(FontWeight::NORMAL).text_color(th.muted2).child(env!("CARGO_PKG_VERSION"))),
                         )
                         .child(div().mt_of(6.0).text_size(px(th.rem(0.84))).text_color(th.muted).child("Lecteur de musique, pour tes fichiers, sur ton ordinateur."))
-                        .child(div().flex().flex_wrap().gap_of(12.0).mt_of(14.0).child(fact("dashboard", "Léger sur la mémoire")).child(fact("check", "Gratuit et libre")).child(fact("sparkles", "Icônes Hugeicons")).child(fact("magic", "Police Space Grotesk")))
-                        .child(div().mt_of(15.0).pad_xy(13.0, 11.0).rounded(px(th.soft)).bg(alpha(th.accent, 0.09)).text_size(px(th.rem(0.82))).child("Aucun compte, aucune publicité, aucune connexion : tout reste chez toi.")),
+                        .child(div().flex().flex_wrap().gap_of(12.0).mt_of(14.0).child(fact("dashboard", "Light on memory")).child(fact("check", "Gratuit et libre")).child(fact("sparkles", "Hugeicons")).child(fact("magic", "Police Space Grotesk")))
+                        .child(div().mt_of(15.0).pad_xy(13.0, 11.0).rounded(px(th.soft)).bg(alpha(th.accent, 0.09)).text_size(px(th.rem(0.82))).child("No account, no ads, no tracking: everything stays with you.")),
                 )
                 .into_any_element()],
         ))
     }
 
-    pub fn settings_view(&self, cx: &mut Context<Self>, vw: f32, in_sheet: bool) -> AnyElement {
+    pub fn settings_view(&self, cx: &mut Context<Self>, vw: f32, _in_sheet: bool) -> AnyElement {
         let th = self.th;
-        let width = (vw - 232.0 - 24.0 - 22.0 - 28.0).max(300.0);
+        let width = (vw - 216.0 - 48.0 - 24.0).clamp(320.0, 1080.0);
         let sections: Vec<AnyElement> = vec![
             self.sec_apparence(cx, width).into_any_element(),
             self.sec_lecture(cx).into_any_element(),
@@ -503,11 +433,12 @@ impl Echo {
             .flex()
             .flex_col()
             .size_full()
-            .pad4(18.0, 2.0, 4.0, 40.0)
-            .child(if in_sheet { div().h(px(0.0)) } else { div().text_size(px(th.rem(1.3))).font_weight(FontWeight::SEMIBOLD).child("Réglages") })
-            .child(if in_sheet { div().h(px(0.0)) } else { div().mt_of(4.0).text_size(px(th.rem(0.78))).text_color(th.muted2).child("Tout se règle ici, et tout reste sur ton ordinateur.") });
+            .max_w(px(width))
+            .pb(px(40.0))
+            .child(div().text_size(px(th.display())).font_weight(FontWeight::SEMIBOLD).child("Make it sound like you."))
+            .child(div().mt_of(6.0).text_size(px(th.meta())).text_color(th.muted).child("Your music stays local. Your listening stays personal."));
         for s in sections {
-            body = body.child(div().mt_of(26.0).child(s));
+            body = body.child(div().mt_of(30.0).child(s));
         }
         body.into_any_element()
     }

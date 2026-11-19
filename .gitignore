@@ -15,3 +15,6 @@ node_modules/
 # artefacts du navigateur de vérification
 .playwright-mcp/
 videos/
+
+# maquettes de travail (Figma exportée)
+/design/

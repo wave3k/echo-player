@@ -56,7 +56,7 @@ impl Echo {
         let want = Want { artist: it.artist.to_string(), title: it.title.to_string(), album: covers_online::clean_album(&it.album, &it.title), duration_ms: it.duration_ms, video, prefer, scope: Scope::Full };
         if want.title.trim().is_empty() {
             if let Some(Overlay::Cover(c)) = &mut self.overlay {
-                c.choices = Some(Err("Ce morceau n'a pas de titre à chercher.".into()));
+                c.choices = Some(Err("This song has no title to search for.".into()));
             }
             return;
         }
@@ -80,7 +80,7 @@ impl Echo {
         let covers = self.dirs.my_covers();
         cx.spawn(async move |this, cx| {
             let work = cx.background_executor().spawn(async move { runtime().and_then(|rt| rt.block_on(covers_online::candidates(&covers, &want))) });
-            let res = work.await.map_err(|_| "Recherche impossible : vérifie ta connexion.".to_string());
+            let res = work.await.map_err(|_| "Could not search: check your connection.".to_string());
             let _ = this.update(cx, |this: &mut Echo, cx| {
                 if let Some(Overlay::Cover(c)) = &mut this.overlay {
                     if c.seq == seq {
@@ -137,7 +137,7 @@ impl Echo {
                             }
                             this.close_cover();
                         }
-                        this.toast("Pochette mise à jour.");
+                        this.toast("Artwork updated.");
                     }
                     Err(e) => {
                         if let Some(Overlay::Cover(c)) = &mut this.overlay {
@@ -194,7 +194,7 @@ impl Echo {
         let grid: AnyElement = match &c.choices {
             None => wait("Recherche des pochettes…".into()).into_any_element(),
             Some(Err(e)) => wait(e.clone()).into_any_element(),
-            Some(Ok(list)) if list.is_empty() => wait("Aucune pochette trouvée pour ce morceau. Vérifie l'artiste et le titre (clic droit → Modifier le morceau).".into()).into_any_element(),
+            Some(Ok(list)) if list.is_empty() => wait("No artwork found for this song. Check the artist and title (right-click → Edit song).".into()).into_any_element(),
             Some(Ok(list)) => {
                 let mut g = div().flex().flex_wrap().content_start().gap_of(12.0).min_h(px(150.0)).p(px(2.0));
                 for (i, cand) in list.iter().enumerate() {
@@ -278,7 +278,7 @@ impl Echo {
             )
             .child(prefer)
             .child(grid)
-            .child(div().mt_of(12.0).text_size(px(th.rem(0.78))).text_color(th.muted2).child("Sources : MusicBrainz et Cover Art Archive (bases libres), Deezer. Seuls l'artiste, le titre et l'album sont envoyés."));
+            .child(div().mt_of(12.0).text_size(px(th.rem(0.78))).text_color(th.muted2).child("Sources: MusicBrainz and Cover Art Archive (open databases), Deezer. Only artist, title and album are sent."));
 
         div()
             .id("cover-scrim")

@@ -108,7 +108,7 @@ impl Echo {
         echo_core::store::save_overrides(&self.dirs.config, &self.overrides);
         self.rebuild_library();
         let n = ids.len();
-        self.toast(format!("{} {}.", count(n), if hidden { if n > 1 { "masqués" } else { "masqué" } } else if n > 1 { "réaffichés" } else { "réaffiché" }));
+        self.toast(format!("{}{}", count(n), if hidden { if n > 1 { "hidden" } else { "hidden" } } else if n > 1 { "shown again" } else { "shown again" }));
         let (groups, hid) = (self.find_dups(), self.hidden_list());
         if let Some(Overlay::Dups(d)) = &mut self.overlay {
             d.groups = groups;
@@ -123,7 +123,7 @@ impl Echo {
 
         let mut body = div().id("dups-body").track_scroll(&d.scroll).overflow_y_scroll().flex().flex_col().min_h(px(120.0)).pad4(0.0, 0.0, 12.0, 0.0);
         if d.groups.is_empty() {
-            body = body.child(div().pad_xy(0.0, 28.0).text_center().text_color(th.muted).child("Aucun doublon dans ta bibliothèque."));
+            body = body.child(div().pad_xy(0.0, 28.0).text_center().text_color(th.muted).child("No duplicates in your library."));
         } else {
             let adv = advised.clone();
             body = body.child(
@@ -154,11 +154,11 @@ impl Echo {
                     .border_color(th.line)
                     .child(div().font_weight(FontWeight::SEMIBOLD).mb_of(6.0).child(first.title.clone()).child(div().text_color(th.muted).font_weight(FontWeight::NORMAL).child(format!("— {}", if first.artist.is_empty() { "Artiste inconnu" } else { &first.artist }))));
                 if g.mixed {
-                    group = group.child(div().mb_of(6.0).text_size(px(th.rem(0.8))).text_color(th.muted).child("Le même morceau en audio et en clip : garde les deux si tu regardes le clip."));
+                    group = group.child(div().mb_of(6.0).text_size(px(th.rem(0.8))).text_color(th.muted).child("The same song as audio and as a clip: keep both if you watch the clip."));
                 }
                 for (ii, i) in g.items.iter().enumerate() {
                     let meta = [i.format.clone(), if i.size > 0 { size_label(i.size) } else { String::new() }, if i.duration_ms > 0 { mmss(i.duration_ms) } else { String::new() }].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
-                    let badge: Option<&str> = if i.keep { Some("Meilleure qualité") } else if g.mixed && i.video { Some("Clip") } else { None };
+                    let badge: Option<&str> = if i.keep { Some("Best quality") } else if g.mixed && i.video { Some("Clip") } else { None };
                     let id = i.id.clone();
                     group = group.child(
                         div()
@@ -210,8 +210,8 @@ impl Echo {
                     .gap_of(12.0)
                     .mb_of(6.0)
                     .text_size(px(th.rem(0.88)))
-                    .child(div().font_weight(FontWeight::MEDIUM).child(format!("Morceaux masqués ({})", d.hidden.len())))
-                    .child(ghost_btn(&th, "dups-show-all", None, "Tout réafficher", false).on_click(cx.listener(move |this, _e, _w, cx| {
+                    .child(div().font_weight(FontWeight::MEDIUM).child(format!("Hidden songs ({})", d.hidden.len())))
+                    .child(ghost_btn(&th, "dups-show-all", None, "Show all again", false).on_click(cx.listener(move |this, _e, _w, cx| {
                         this.set_hidden(&all, false);
                         cx.notify();
                     }))),
@@ -231,7 +231,7 @@ impl Echo {
                                 .child(div().truncate().text_size(px(th.rem(0.84))).child(format!("{} — {}", h.title, if h.artist.is_empty() { "—" } else { &h.artist })))
                                 .child(div().truncate().text_size(px(th.rem(0.74))).text_color(th.muted2).child(tail(&h.path))),
                         )
-                        .child(ghost_btn(&th, ("dup-show", hi), None, "Réafficher", false).flex_none().on_click(cx.listener(move |this, _e, _w, cx| {
+                        .child(ghost_btn(&th, ("dup-show", hi), None, "Show again", false).flex_none().on_click(cx.listener(move |this, _e, _w, cx| {
                             this.set_hidden(&[id.clone()], false);
                             cx.notify();
                         }))),
@@ -262,7 +262,7 @@ impl Echo {
                     .child(
                         div()
                             .child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child("Doublons"))
-                            .child(div().mt_of(4.0).text_size(px(th.rem(0.8))).text_color(th.muted).child("Un morceau masqué disparaît de la bibliothèque, mais son fichier reste sur le disque.")),
+                            .child(div().mt_of(4.0).text_size(px(th.rem(0.8))).text_color(th.muted).child("A hidden song leaves the library, but its file stays on disk.")),
                     )
                     .child(icon_btn(&th, "dups-close", "close", 16.0, false).on_click(cx.listener(|this, _e, _w, cx| {
                         this.overlay = None;
@@ -296,7 +296,7 @@ impl Echo {
                         .border_color(th.line2)
                         .shadow(vec![BoxShadow { color: gpui::hsla(0.0, 0.0, 0.0, 0.4), offset: point(px(0.0), px(14.0)), blur_radius: px(34.0), spread_radius: px(0.0) }])
                         .child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(format!("Masquer {} ?", count(ids.len())))))
-                        .child(div().mt_of(8.0).text_size(px(th.rem(0.88))).text_color(th.muted).line_height(gpui::relative(1.5)).child("Pour chaque doublon, le fichier de meilleure qualité reste dans la bibliothèque. Les autres sont masqués, sans être supprimés : tu peux les réafficher ici."))
+                        .child(div().mt_of(8.0).text_size(px(th.rem(0.88))).text_color(th.muted).line_height(gpui::relative(1.5)).child("For each duplicate, the best-quality file stays in the library. The others are hidden, not deleted: you can show them again here."))
                         .child(
                             div()
                                 .flex()

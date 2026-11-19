@@ -73,10 +73,38 @@ impl Dirs {
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum View {
-    Listen,
     Library,
+    Favorites,
+    Recent,
+    Folders,
     Playlists,
     Settings,
+}
+
+/// Une page quittée : les flèches de la barre du haut y reviennent.
+#[derive(Clone)]
+pub struct Crumb {
+    pub view: View,
+    pub open: Option<Open>,
+    pub pl: String,
+}
+
+impl View {
+    /// La page racine de la sidebar à laquelle cette vue appartient.
+    pub fn root(self) -> View {
+        self
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            View::Library => "Your library",
+            View::Favorites => "Favorites",
+            View::Recent => "Recently played",
+            View::Folders => "Local folders",
+            View::Playlists => "Playlists",
+            View::Settings => "Settings",
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -84,6 +112,7 @@ pub enum Tab {
     Songs,
     Albums,
     Artists,
+    Genres,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -187,15 +216,6 @@ pub struct Item {
     pub video: bool,
 }
 
-/// Ce que montre une feuille (disposition compacte ou minimaliste).
-#[derive(Clone, Copy, PartialEq)]
-pub enum Sheet {
-    Library,
-    Playlists,
-    Settings,
-    Queue,
-}
-
 pub struct Echo {
     pub th: Theme,
     pub settings: Settings,
@@ -219,6 +239,8 @@ pub struct Echo {
     pub now: Arc<Mutex<Now>>,
 
     pub view: View,
+    /// Les pages poussées : les flèches de la barre du haut reculent d'une entrée.
+    pub history: Vec<Crumb>,
     pub tab: Tab,
     pub sort: Sort,
     pub album_sort: AlbumSort,
@@ -255,11 +277,7 @@ pub struct Echo {
     pub overlay: Option<Overlay>,
     pub toast: Option<(String, std::time::Instant)>,
     pub sort_open: bool,
-    /// Feuille ouverte au-dessus des dispositions compacte et minimaliste.
-    pub sheet: Option<Sheet>,
     /// Albums du mode minimaliste (dans l'ordre alphabétique), et celui qu'on regarde.
-    pub mini_albums: Vec<crate::minimal::MiniAlbum>,
-    pub mini_album: Option<String>,
     /// L'analyseur de spectre tourne : seulement quand une vue le montre.
     pub visual_on: bool,
     pub lyrics_for: Option<String>,
@@ -366,7 +384,8 @@ impl Echo {
             playlists,
             player,
             now,
-            view: View::Listen,
+            view: View::Library,
+            history: Vec::new(),
             tab: Tab::Songs,
             sort: Sort::Title,
             album_sort: AlbumSort::Name,
@@ -400,9 +419,6 @@ impl Echo {
             overlay: None,
             toast: None,
             sort_open: false,
-            sheet: None,
-            mini_albums: Vec::new(),
-            mini_album: None,
             visual_on: false,
             lyrics_for: None,
             lyrics: None,
@@ -428,7 +444,10 @@ impl Echo {
         // Pour les essais et les captures : vue de départ, et lecture sans son.
         match std::env::var("ECHO_VIEW").as_deref() {
             Ok("library") => me.view = View::Library,
-            Ok("albums") | Ok("artists") => me.view = View::Library,
+            Ok("albums") | Ok("artists") | Ok("genres") => me.view = View::Library,
+            Ok("favorites") => me.view = View::Favorites,
+            Ok("recent") => me.view = View::Recent,
+            Ok("folders") => me.view = View::Folders,
             Ok("playlists") => me.view = View::Playlists,
             Ok("settings") => me.view = View::Settings,
             _ => {}
@@ -443,13 +462,6 @@ impl Echo {
         if let Ok(t) = std::env::var("ECHO_THEME") {
             me.settings.theme = t;
             me.restyle();
-        }
-        match std::env::var("ECHO_SHEET").as_deref() {
-            Ok("library") => me.sheet = Some(Sheet::Library),
-            Ok("playlists") => me.sheet = Some(Sheet::Playlists),
-            Ok("settings") => me.sheet = Some(Sheet::Settings),
-            Ok("queue") => me.sheet = Some(Sheet::Queue),
-            _ => {}
         }
         if let Ok(p) = std::env::var("ECHO_IMPORT") {
             me.import_paths(vec![PathBuf::from(p)]);
@@ -473,6 +485,8 @@ impl Echo {
         match std::env::var("ECHO_TAB").as_deref() {
             Ok("albums") => me.tab = Tab::Albums,
             Ok("artists") => me.tab = Tab::Artists,
+            Ok("genres") => me.tab = Tab::Genres,
+            Ok("songs") => me.tab = Tab::Songs,
             _ => {}
         }
         if let Ok(v) = std::env::var("ECHO_OPEN") {
@@ -516,7 +530,7 @@ impl Echo {
             let pos = n.min(me.queue.len().saturating_sub(1));
             me.play_at(pos);
             if let Some(p) = &me.player {
-                p.visual(me.view == View::Listen);
+                p.visual(me.view == View::Library);
             }
         }
         me
@@ -603,11 +617,6 @@ impl Echo {
             "escape" => {
                 if self.lyrics_open {
                     self.lyrics_open = false;
-                    cx.notify();
-                    return;
-                }
-                if self.sheet.take().is_some() {
-                    self.sort_open = false;
                     cx.notify();
                     return;
                 }
@@ -728,7 +737,6 @@ impl Echo {
     /// ou les écoutes changent.
     pub fn rebuild_browse(&mut self) {
         self.browse = Browse::build(&self.items, &self.core, &self.stats);
-        self.mini_albums = crate::minimal::build_albums(&self.items, &self.core, &self.browse);
         self.load_photos();
     }
 
@@ -796,10 +804,33 @@ impl Echo {
     }
 
     pub fn font(&self) -> &'static str {
-        match self.settings.font.as_str() {
-            "sora" => "Sora",
-            "outfit" => "Outfit",
-            _ => "Space Grotesk",
+        "Geist"
+    }
+
+    /// Va sur une page racine (sidebar). L'historique repart de zéro.
+    pub fn go(&mut self, view: View) {
+        if self.view != view || self.lib_open.is_some() || !self.pl_open.is_empty() {
+            self.history.clear();
+            self.view = view;
+            self.lib_open = None;
+        }
+    }
+
+    /// Mémorise la page qu'on quitte, pour la flèche « précédent ».
+    pub fn remember(&mut self) {
+        self.history.push(Crumb { view: self.view, open: self.lib_open.clone(), pl: self.pl_open.clone() });
+    }
+
+    /// Revient à la page précédente.
+    pub fn back(&mut self) -> bool {
+        match self.history.pop() {
+            Some(c) => {
+                self.view = c.view;
+                self.lib_open = c.open;
+                self.pl_open = c.pl;
+                true
+            }
+            None => false,
         }
     }
 

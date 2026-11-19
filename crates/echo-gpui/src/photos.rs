@@ -83,7 +83,7 @@ impl Echo {
         let (name, covers) = (a.name.clone(), self.dirs.my_covers());
         cx.spawn(async move |this, cx| {
             let work = cx.background_executor().spawn(async move { runtime().and_then(|rt| rt.block_on(covers_online::artist_choices_with_thumbs(&covers, &name))) });
-            let res = work.await.map_err(|_| "Pas de connexion à Deezer. Choisis une image du disque.".to_string());
+            let res = work.await.map_err(|_| "No connection to Deezer. Pick an image from disk.".to_string());
             let _ = this.update(cx, |this: &mut Echo, cx| {
                 if let Some(Overlay::Photo(p)) = &mut this.overlay {
                     p.choices = Some(res);
@@ -106,7 +106,7 @@ impl Echo {
                     Ok(path) => {
                         this.photos.insert(key, path);
                         this.overlay = None;
-                        this.toast("Photo mise à jour.");
+                        this.toast("Photo updated.");
                     }
                     Err(e) => {
                         if let Some(Overlay::Photo(p)) = &mut this.overlay {
@@ -139,7 +139,7 @@ impl Echo {
         let grid: AnyElement = match &p.choices {
             None => wait("Recherche des photos…".into()).into_any_element(),
             Some(Err(e)) => wait(e.clone()).into_any_element(),
-            Some(Ok(list)) if list.is_empty() => wait("Aucune photo trouvée sur Deezer. Choisis une image du disque.".into()).into_any_element(),
+            Some(Ok(list)) if list.is_empty() => wait("No photo found on Deezer. Pick an image from disk.".into()).into_any_element(),
             Some(Ok(list)) => {
                 let mut g = div().flex().flex_wrap().content_start().gap_of(12.0).min_h(px(150.0)).p(px(2.0));
                 for (i, c) in list.iter().enumerate() {
@@ -215,7 +215,7 @@ impl Echo {
             )
             .child(div().flex().mb_of(14.0).child(ghost_btn(&th, "photo-file", Some("folder"), "Image du disque…", true).on_click(cx.listener(|this, _e, _w, cx| this.pick_photo_file(cx)))))
             .child(grid)
-            .child(div().mt_of(12.0).text_size(px(th.rem(0.78))).text_color(th.muted2).child("Source : Deezer. Seul le nom de l'artiste est envoyé."));
+            .child(div().mt_of(12.0).text_size(px(th.rem(0.78))).text_color(th.muted2).child("Source: Deezer. Only the artist name is sent."));
         div()
             .id("photo-scrim")
             .absolute()

@@ -51,6 +51,22 @@ pub struct Browse {
     pub auto: Vec<AutoList>,
     /// Morceau (indice dans `items`) → album qui le contient.
     pub album_of_row: HashMap<usize, usize>,
+    /// Les genres des tags, agrégés : nom, morceaux, albums.
+    pub genres: Vec<Genre>,
+}
+
+/// Un genre tel qu'on le montre : son nom une fois normalisé, et ce qu'il contient.
+pub struct Genre {
+    pub name: String,
+    pub rows: Vec<usize>,
+}
+
+/// Découpe un champ genre en genres distincts : « Rock; Pop », « Rock / Pop », « Rock, Pop ».
+pub fn split_genres(raw: &str) -> Vec<String> {
+    raw.split([';', '/', ',', '&', '|'])
+        .map(|g| g.trim().trim_matches('.').trim().to_string())
+        .filter(|g| !g.is_empty() && g.len() <= 40)
+        .collect()
 }
 
 pub fn norm(s: &str) -> String {
@@ -231,7 +247,35 @@ impl Browse {
                 album_of_row.insert(r, i);
             }
         }
-        Browse { albums, loose, artists, album_by_key, artist_by_key, auto, album_of_row }
+        // --- genres
+        let mut genre_map: HashMap<String, (String, Vec<usize>)> = HashMap::new();
+        let mut genre_order: Vec<String> = Vec::new();
+        for row in 0..items.len() {
+            let Some(t) = t_of(row) else { continue };
+            if t.genre.is_empty() {
+                continue;
+            }
+            for g in split_genres(&t.genre) {
+                let key = norm(&g);
+                if key.is_empty() {
+                    continue;
+                }
+                let e = genre_map.entry(key.clone()).or_insert_with(|| {
+                    genre_order.push(key);
+                    (g, Vec::new())
+                });
+                if !e.1.contains(&row) {
+                    e.1.push(row);
+                }
+            }
+        }
+        let mut genres: Vec<Genre> = genre_order
+            .into_iter()
+            .filter_map(|k| genre_map.remove(&k).map(|(name, rows)| Genre { name, rows }))
+            .collect();
+        genres.sort_by(|a, b| b.rows.len().cmp(&a.rows.len()).then_with(|| norm(&a.name).cmp(&norm(&b.name))));
+
+        Browse { albums, loose, artists, album_by_key, artist_by_key, auto, album_of_row, genres }
     }
 
     pub fn plays(&self, a: &Artist, items: &[Item], stats: &Stats) -> u32 {

@@ -5,15 +5,15 @@ use crate::ui::*;
 use gpui::{deferred, div, prelude::*, px, AnyElement, BoxShadow, Context, FontWeight, MouseButton, MouseDownEvent, SharedString};
 
 const HELP: [(&str, &str); 9] = [
-    ("artiste:ninho", "l'artiste, featurings compris"),
-    ("titre:\"lettre à\"", "guillemets pour garder les espaces"),
-    ("album:destin", "ou genre:rap"),
-    ("année>2018", "ou année:2010-2015"),
-    ("durée<3:00", "ou durée>5m"),
-    ("écoutes>10", "les plus écoutés"),
-    ("ajouté<30j", "arrivés ce mois-ci (sem, mois, an)"),
-    ("est:favori", "ou est:clip, est:jamais"),
-    ("-live", "exclut un mot (ou -artiste:x)"),
+    ("artist:ninho", "the artist, features included"),
+    ("title:\"letter to\"", "quotes keep the spaces"),
+    ("album:destin", "or genre:rap"),
+    ("year>2018", "or year:2010-2015"),
+    ("duration<3:00", "or duration>5m"),
+    ("plays>10", "most played"),
+    ("added<30d", "added this month (w, m, y)"),
+    ("is:favorite", "or is:clip, is:never"),
+    ("-live", "excludes a word (or -artist:x)"),
 ];
 
 impl Echo {
@@ -74,15 +74,15 @@ impl Echo {
                     .items_center()
                     .justify_between()
                     .mb_of(8.0)
-                    .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(0.95))).child("Recherche avancée"))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(0.95))).child("Advanced search"))
                     .child(icon_btn(&th, "help-close", "close", 16.0, false).on_click(cx.listener(|this, _e, _w, cx| {
                         this.help_open = false;
                         cx.notify();
                     }))),
             )
-            .child(hint("Combine des filtres séparés par des espaces : tous doivent correspondre. Clique un exemple pour l'ajouter."))
+            .child(hint("Combine filters separated by spaces: all of them must match. Click an example to add it."))
             .child(list)
-            .child(hint("Une recherche se garde en playlist intelligente : elle se remplit seule, même avec les morceaux ajoutés plus tard."));
+            .child(hint("A search can be saved as a smart playlist: it fills itself, even with songs added later."));
         Some(
             deferred(
                 div()

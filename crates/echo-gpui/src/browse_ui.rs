@@ -4,6 +4,7 @@
 use crate::app::{AlbumSort, ArtistSort, Echo, Open, Tab};
 use crate::browse::{count_label, hue_for, initials, norm, track_no, Album, Artist};
 use crate::theme::{alpha, Theme};
+use crate::pages::{chip_label, quality_badge, table_head};
 use crate::ui::*;
 use gpui::{
     div, hsla, linear_color_stop, linear_gradient, prelude::*, px, uniform_list, AnyElement, BoxShadow, Context, Div, FontWeight,
@@ -34,7 +35,7 @@ pub fn cover_fill(th: &Theme, path: Option<&PathBuf>, radius: f32) -> Div {
 
 /// La photo ronde d'un artiste : sa pochette, sinon ses initiales sur un dégradé.
 pub fn artist_photo(th: &Theme, a: &Artist, cover: Option<&PathBuf>, side: f32, font: f32) -> Div {
-    let base = div().size(px(side)).flex_none().rounded_full().overflow_hidden().shadow(shadow(0.18, 6.0, 18.0));
+    let base = div().size(px(side)).flex_none().rounded_full().overflow_hidden().shadow(shadow(0.10, 4.0, 14.0));
     match cover {
         Some(p) => base.bg(th.cover_bg).child(fit_img(p, side / 2.0)),
         None => {
@@ -128,6 +129,7 @@ impl Echo {
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
             .on_click(cx.listener(move |this, _e, _w, cx| {
+                this.remember();
                 this.lib_open = Some(Open::Album(key.clone()));
                 cx.notify();
             }))
@@ -136,7 +138,7 @@ impl Echo {
                     .relative()
                     .mb_of(6.0)
                     .size(px(side))
-                    .child(div().size(px(side)).rounded(px(th.soft)).overflow_hidden().shadow(shadow(0.18, 6.0, 18.0)).child(cover_fill(&th, self.cover_of(album.cover_row), th.soft)))
+                    .child(div().size(px(side)).rounded(px(th.soft)).overflow_hidden().shadow(shadow(0.10, 4.0, 14.0)).child(cover_fill(&th, self.cover_of(album.cover_row), th.soft)))
                     .child(
                         div()
                             .id(("alb-play", i))
@@ -160,8 +162,8 @@ impl Echo {
                             .child(icon("play_fill", 18.0, th.accent_ink)),
                     ),
             )
-            .child(div().truncate().text_size(px(th.rem(0.88))).font_weight(FontWeight::MEDIUM).child(SharedString::from(album.name.clone())))
-            .child(div().truncate().text_size(px(th.rem(0.76))).text_color(th.muted).child(SharedString::from(sub)))
+            .child(div().truncate().text_size(px(th.body())).font_weight(FontWeight::MEDIUM).child(SharedString::from(album.name.clone())))
+            .child(div().truncate().text_size(px(th.meta())).text_color(th.muted).child(SharedString::from(sub)))
     }
 
     fn artist_card(&self, cx: &mut Context<Self>, i: usize, a: &Artist, colw: f32) -> Stateful<Div> {
@@ -183,12 +185,13 @@ impl Echo {
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
             .on_click(cx.listener(move |this, _e, _w, cx| {
+                this.remember();
                 this.lib_open = Some(Open::Artist(key.clone()));
                 cx.notify();
             }))
             .child(div().mb_of(6.0).child(artist_photo(&th, a, self.photos.get(&a.key).or(if self.settings.show_covers { self.cover_of(a.cover_row) } else { None }), colw - 16.0, th.rem(1.6))))
-            .child(div().max_w_full().truncate().text_size(px(th.rem(0.88))).font_weight(FontWeight::MEDIUM).child(SharedString::from(a.name.clone())))
-            .child(div().max_w_full().truncate().text_size(px(th.rem(0.76))).text_color(th.muted).child(SharedString::from(sub)))
+            .child(div().max_w_full().truncate().text_size(px(th.body())).font_weight(FontWeight::MEDIUM).child(SharedString::from(a.name.clone())))
+            .child(div().max_w_full().truncate().text_size(px(th.meta())).text_color(th.muted).child(SharedString::from(sub)))
     }
 
     /// Une rangée de la grille : `cols` cartes côte à côte.
@@ -227,7 +230,7 @@ impl Echo {
         match &self.lib_open {
             Some(Open::Album(key)) => {
                 if let Some(&i) = self.browse.album_by_key.get(key) {
-                    return self.album_page(cx, i);
+                    return self.album_page(cx, i, vw);
                 }
             }
             Some(Open::Artist(key)) => {
@@ -241,22 +244,22 @@ impl Echo {
         if self.tab == Tab::Albums {
             let n = self.sorted_albums().len();
             if n == 0 {
-                let msg = if searching { format!("Aucun album pour « {} ».", self.query) } else { "Aucun album : les morceaux n'ont pas d'album dans leurs tags.".to_string() };
-                return div().pad_xy(10.0, 40.0).text_center().text_size(px(th.rem(0.78))).text_color(th.muted2).child(msg).into_any_element();
+                let msg = if searching { format!("No album for \"{}\".", self.query) } else { "No albums yet: the files have no album in their tags.".to_string() };
+                return div().pad_xy(10.0, 40.0).text_center().text_size(px(th.meta())).text_color(th.muted2).child(msg).into_any_element();
             }
-            let (cols, colw) = self.grid_dims(vw, 150.0, 16.0);
+            let (cols, colw) = self.grid_dims(vw, 170.0, 16.0);
             let note = (self.browse.loose > 0 && !searching).then(|| {
                 let l = self.browse.loose;
-                div().mar4(4.0, 14.0, 4.0, 0.0).text_size(px(th.rem(0.8))).text_color(th.muted2).child(format!("{} sans album dans leurs tags : {} dans Morceaux et Artistes.", count_label(l), if l > 1 { "ils sont" } else { "il est" }))
+                div().mar4(4.0, 14.0, 4.0, 0.0).text_size(px(th.meta())).text_color(th.muted2).child(format!("{} without an album in their tags.", count_label(l)))
             });
             return div().flex().flex_col().size_full().child(div().flex_1().min_h_0().child(self.grid_list(cx, "album-grid", n, cols, colw, true))).children(note).into_any_element();
         }
         let n = self.sorted_artists().len();
         if n == 0 {
-            let msg = if searching { format!("Aucun artiste pour « {} ».", self.query) } else { "Aucun artiste pour l'instant.".to_string() };
-            return div().pad_xy(10.0, 40.0).text_center().text_size(px(th.rem(0.78))).text_color(th.muted2).child(msg).into_any_element();
+            let msg = if searching { format!("No artist for \"{}\".", self.query) } else { "No artists yet.".to_string() };
+            return div().pad_xy(10.0, 40.0).text_center().text_size(px(th.meta())).text_color(th.muted2).child(msg).into_any_element();
         }
-        let (cols, colw) = self.grid_dims(vw, 150.0, 16.0);
+        let (cols, colw) = self.grid_dims(vw, 170.0, 16.0);
         self.grid_list(cx, "artist-grid", n, cols, colw, false)
     }
 
@@ -264,7 +267,7 @@ impl Echo {
 
     fn back_button(&self, cx: &mut Context<Self>, label: &'static str) -> Div {
         div().flex().mb_of(12.0).child(ghost_btn(&self.th, "browse-back", Some("arrow_left"), label, true).on_click(cx.listener(|this, _e, _w, cx| {
-            this.lib_open = None;
+            this.back();
             cx.notify();
         })))
     }
@@ -297,7 +300,7 @@ impl Echo {
                     }))
                     .child(icon("play_fill", 20.0, th.accent_ink)),
             )
-            .child(ghost_btn(&th, "page-shuffle", Some("shuffle"), "Aléatoire", false).on_click(cx.listener(move |this, _e, _w, cx| {
+            .child(ghost_btn(&th, "page-shuffle", Some("shuffle"), "Shuffle", false).on_click(cx.listener(move |this, _e, _w, cx| {
                 this.play_rows(&r2, None, true);
                 cx.notify();
             })))
@@ -399,13 +402,12 @@ impl Echo {
 
     // ------------------------------------------------------------ page d'album
 
-    fn album_page(&self, cx: &mut Context<Self>, ai: usize) -> AnyElement {
+    fn album_page(&self, cx: &mut Context<Self>, ai: usize, vw: f32) -> AnyElement {
         let th = self.th;
         let a = &self.browse.albums[ai];
         let rows = a.rows.clone();
         let list = Rc::new(rows.clone());
         let mut meta: Vec<String> = vec![];
-        meta.push(a.artist.clone());
         if a.year > 0 {
             meta.push(a.year.to_string());
         }
@@ -413,41 +415,78 @@ impl Echo {
         if a.duration > 0 {
             meta.push(mmss(a.duration));
         }
+        // Le badge de qualité : celui du premier morceau qui en a un.
+        let quality = rows.iter().find_map(|&r| self.core.get(&self.items[r].id).and_then(quality_badge));
         let discs: std::collections::BTreeSet<u32> = rows.iter().map(|&r| self.core.get(&self.items[r].id).map(|t| t.disc_no).unwrap_or(0)).collect();
-        let mut body = div().flex().flex_col().gap_of(2.0);
+        let mut body = div().flex().flex_col().gap_of(1.0);
         let mut k = 0usize;
         for d in &discs {
             if discs.len() > 1 {
-                body = body.child(div().mar4(0.0, 14.0, 0.0, 6.0).text_size(px(th.rem(0.78))).text_color(th.muted).child(format!("DISQUE {}", if *d == 0 { "?".to_string() } else { d.to_string() })));
+                body = body.child(div().mt_of(14.0).mb_of(6.0).text_size(px(th.label())).text_color(th.muted2).child(format!("DISC {}", if *d == 0 { "?".to_string() } else { d.to_string() })));
             }
             for &r in rows.iter().filter(|&&r| self.core.get(&self.items[r].id).map(|t| t.disc_no).unwrap_or(0) == *d) {
-                let n = self.core.get(&self.items[r].id).map(track_no).filter(|n| *n > 0).map(|n| n.to_string()).unwrap_or_else(|| "—".to_string());
+                let n = self.core.get(&self.items[r].id).map(track_no).filter(|n| *n > 0).map(|n| format!("{:02}", n)).unwrap_or_else(|| "—".to_string());
                 body = body.child(self.pl_row(cx, ("alb-row", k), r, n, false, false, list.clone(), None));
                 k += 1;
             }
         }
         let queue_rows = rows.clone();
-        let extra = ghost_btn(&th, "page-queue", Some("queue"), "Ajouter à la file", false)
-            .on_click(cx.listener(move |this, _e, _w, cx| {
-                this.enqueue_rows(&queue_rows);
-                cx.notify();
-            }))
-            .into_any_element();
+        let play_rows = rows.clone();
+        let cover = self.cover_of(a.cover_row);
+
+        // La grande carte d'en-tête, mise en avant.
         let head = div()
             .flex()
             .items_center()
-            .gap_of(20.0)
-            .pad4(0.0, 4.0, 0.0, 18.0)
-            .child(div().size(px(132.0)).flex_none().rounded(px(th.md)).overflow_hidden().shadow(shadow(0.45, 12.0, 34.0)).child(cover_fill(&th, self.cover_of(a.cover_row), th.md)))
+            .gap_of(26.0)
+            .p(px(22.0))
+            .mb_of(22.0)
+            .rounded(px(th.md))
+            .bg(th.highlight)
+            .child(div().size(px(190.0)).flex_none().rounded(px(th.soft)).overflow_hidden().shadow(shadow(0.28, 8.0, 22.0)).child(cover_fill(&th, cover, th.soft)))
             .child(
                 div()
+                    .flex()
+                    .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .child(div().text_size(px(th.rem(0.72))).text_color(th.muted2).child("ALBUM"))
-                    .child(div().mar4(0.0, 4.0, 0.0, 2.0).truncate().text_size(px(th.rem(1.6))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(a.name.clone())))
-                    .child(div().mt_of(6.0).text_size(px(th.rem(0.88))).text_color(th.muted).child(SharedString::from(meta.join(" · "))))
-                    .child(self.page_actions(cx, rows, Some(extra))),
+                    .child(div().text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted).child("ALBUM"))
+                    .child(div().mt_of(6.0).truncate().text_size(px(th.rem(2.9))).font_weight(FontWeight::BOLD).child(SharedString::from(a.name.clone())))
+                    .child(div().mt_of(2.0).truncate().text_size(px(th.rem(1.1))).text_color(th.muted).child(SharedString::from(a.artist.clone())))
+                    .child(div().mt_of(8.0).text_size(px(th.meta())).text_color(th.muted2).child(SharedString::from(meta.join(" · "))))
+                    .children(quality.map(|q| div().mt_of(12.0).child(chip_label(&th, &q))))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_of(10.0)
+                            .mt_of(18.0)
+                            .child(primary_btn(&th, "album-play", Some("play_fill"), "Play album").on_click(cx.listener(move |this, _e, _w, cx| {
+                                this.play_rows(&play_rows, None, false);
+                                cx.notify();
+                            })))
+                            .child(icon_btn(&th, "album-queue", "queue", 17.0, false).on_click(cx.listener(move |this, _e, _w, cx| {
+                                this.enqueue_rows(&queue_rows);
+                                cx.notify();
+                            })))
+                            .child(ghost_btn(&th, "album-edit", Some("sliders"), "Edit tags", false).on_click(cx.listener(move |this, _e, _w, cx| {
+                                if let Some(&first) = rows.first() {
+                                    this.open_editor(first);
+                                }
+                                cx.notify();
+                            }))),
+                    ),
             );
+
+        let tracks_head = div()
+            .flex()
+            .items_center()
+            .gap_of(14.0)
+            .mt_of(6.0)
+            .mb_of(4.0)
+            .child(div().flex_1().text_size(px(th.section())).font_weight(FontWeight::SEMIBOLD).child("All tracks"))
+            .child(self.search_box(cx, (vw * 0.26).clamp(180.0, 320.0), Some("Find in this album")));
+
         div()
             .id("album-page")
             .overflow_y_scroll()
@@ -455,8 +494,9 @@ impl Echo {
             .flex_col()
             .size_full()
             .pb(px(22.0))
-            .child(self.back_button(cx, "Albums"))
             .child(head)
+            .child(tracks_head)
+            .child(table_head(&th, "TITLE", "QUALITY", "TIME"))
             .child(body)
             .into_any_element()
     }
@@ -492,7 +532,7 @@ impl Echo {
             meta.push(format!("{} album{}", albums.len(), if albums.len() > 1 { "s" } else { "" }));
         }
         if total > 0 {
-            meta.push(format!("{} écoute{}", total, if total > 1 { "s" } else { "" }));
+            meta.push(format!("{} play{}", total, if total > 1 { "s" } else { "" }));
         }
         let all: Vec<usize> = main.iter().chain(guest.iter()).copied().collect();
         let photo = ghost_btn(&th, "page-photo", Some("user"), "Changer la photo", false).on_click(cx.listener(move |this, _e, _w, cx| {
@@ -523,7 +563,7 @@ impl Echo {
             for (k, &r) in top.iter().enumerate() {
                 col = col.child(self.pl_row(cx, ("top-row", k), r, format!("{}×", plays(r)), false, true, list.clone(), None));
             }
-            page = page.child(heading("Les plus écoutés")).child(col);
+            page = page.child(heading("Most played")).child(col);
         }
         if !albums.is_empty() {
             let (cols, colw) = self.grid_dims(vw, 128.0, 16.0);

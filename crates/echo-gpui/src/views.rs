@@ -2,6 +2,7 @@
 //! Playlists, Réglages. Les dimensions viennent de styles.css (mode normal).
 
 use crate::app::{AlbumSort, ArtistSort, Echo, Item, Now, Sort, Tab, View};
+use crate::pages::{size_label, thousands as thousand};
 use crate::theme::{alpha, Theme};
 use crate::ui::*;
 use gpui::{
@@ -88,95 +89,170 @@ fn thumb(th: &Theme, path: Option<&PathBuf>) -> Div {
 impl Echo {
     // ---------------------------------------------------------------- menu
 
-    fn nav_item(&self, cx: &mut Context<Self>, name: &'static str, label: &'static str, view: View) -> impl IntoElement {
+    fn nav_item(&self, cx: &mut Context<Self>, name: &'static str, label: &'static str, view: View, count: Option<usize>) -> impl IntoElement {
         let th = self.th;
-        let active = self.view == view;
+        let active = self.view == view && self.lib_open.is_none();
         let (text, line) = (th.text, th.line);
         let b = div()
             .id(label)
             .group("nav")
             .flex()
             .items_center()
-            .gap_of(11.0)
-            .pad_xy(11.0, 10.0)
+            .gap_of(12.0)
+            .pad_xy(12.0, 9.0)
             .rounded(px(th.soft))
             .cursor_pointer()
-            .text_size(px(th.rem(0.92)))
-            .child(if active { icon(name, 17.0, th.accent).into_any_element() } else { icon_hover(name, 17.0, th.muted, th.text, "nav").into_any_element() })
-            .child(label)
+            .text_size(px(th.body()))
+            .child(if active { icon(name, 18.0, th.accent).into_any_element() } else { icon_hover(name, 18.0, th.muted, th.text, "nav").into_any_element() })
+            .child(div().flex_1().min_w_0().truncate().child(label))
+            .children(count.filter(|c| *c > 0).map(|c| div().flex_none().text_size(px(th.meta())).text_color(if active { th.accent } else { th.muted2 }).child(c.to_string())))
             .on_click(cx.listener(move |this, _ev, _window, cx| {
-                this.view = view;
+                this.go(view);
                 this.lyrics_open = false;
                 cx.notify();
             }));
         if active {
-            b.bg(alpha(th.accent, 0.13)).text_color(th.accent)
+            b.bg(th.highlight).text_color(th.accent)
         } else {
             b.text_color(th.muted).hover(move |s| s.bg(line).text_color(text))
         }
     }
 
+    /// Le pictogramme de Groove : un carré lime, trois barres verticales arrondies.
+    fn logo_mark(&self, side: f32) -> Div {
+        let th = self.th;
+        let bar = side * 0.09;
+        let gap = side * 0.07;
+        div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap_of(gap)
+            .size(px(side))
+            .flex_none()
+            .rounded(px(side * 0.26))
+            .bg(th.accent)
+            .children([0.5f32, 1.0, 0.68].into_iter().map(|h| div().w(px(bar)).h(px(side * 0.42 * h)).rounded(px(bar)).bg(th.accent_ink)))
+    }
+
     fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let th = self.th;
-        let count = self.items.len();
-        let label = match count {
-            0 => "Aucun morceau".to_string(),
-            1 => "1 morceau".to_string(),
-            n => format!("{n} morceaux"),
-        };
+        let n = self.items.len();
+        let label = |text: &'static str| div().pad4(14.0, 0.0, 12.0, 6.0).text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child(text);
+
+        // Les playlists de l'utilisateur, avec leur pastille de couleur.
+        let dots = [th.accent, th.accent2, th.danger, th.muted];
+        let mut lists = div().flex().flex_col().gap_of(1.0);
+        for (i, pl) in self.playlists.iter().take(6).enumerate() {
+            let id = pl.id.clone();
+            let name = pl.name.clone();
+            let on = self.view == View::Playlists && self.pl_open == id;
+            let (line, text) = (th.line, th.text);
+            let dot = dots[i % dots.len()];
+            lists = lists.child(
+                div()
+                    .id(("side-pl", i))
+                    .flex()
+                    .items_center()
+                    .gap_of(11.0)
+                    .pad4(12.0, 7.0, 12.0, 7.0)
+                    .rounded(px(th.soft))
+                    .cursor_pointer()
+                    .text_size(px(th.body()))
+                    .when(on, |d| d.bg(th.highlight).text_color(th.accent))
+                    .when(!on, |d| d.text_color(th.muted).hover(move |s| s.bg(line).text_color(text)))
+                    .on_click(cx.listener(move |this, _e, _w, cx| {
+                        this.pl_open = id.clone();
+                        this.go(View::Playlists);
+                        cx.notify();
+                    }))
+                    .child(div().size(px(7.0)).flex_none().rounded_full().bg(dot))
+                    .child(div().flex_1().min_w_0().truncate().child(SharedString::from(name))),
+            );
+        }
+
         div()
             .flex()
             .flex_col()
-            .w(px(232.0))
+            .w(px(216.0))
             .flex_none()
             .h_full()
-            .pad_xy(12.0, 18.0)
-            .bg(th.sidebar)
-            .border_r_1()
-            .border_color(th.line)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_of(10.0)
-                    .pad_xy(8.0, 0.0)
-                    .child(
-                        div()
-                            .size(px(28.0))
-                            .rounded(px(th.soft))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_color(gpui::white())
-                            .bg(linear_gradient(140.0, linear_color_stop(th.accent, 0.0), linear_color_stop(th.accent2, 1.0)))
-                            .child(icon("waveform", 16.0, gpui::white())),
-                    )
-                    .child(div().text_size(px(th.rem(1.06))).font_weight(FontWeight::SEMIBOLD).child("Écho")),
-            )
+            .pad4(20.0, 20.0, 16.0, 14.0)
+            .bg(th.bg)
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap_of(3.0)
-                    .mt_of(18.0)
-                    .child(self.nav_item(cx, "home", "Écouter", View::Listen))
-                    .child(self.nav_item(cx, "library", "Bibliothèque", View::Library))
-                    .child(self.nav_item(cx, "playlist", "Playlists", View::Playlists))
-                    .child(self.nav_item(cx, "settings", "Réglages", View::Settings)),
+                    .gap_of(10.0)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_of(9.0)
+                            .child(self.logo_mark(30.0))
+                            .child(div().text_size(px(th.rem(1.42))).font_weight(FontWeight::BOLD).child("groove")),
+                    )
+                    .child(div().text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child("YOUR MUSIC. YOUR SPACE.")),
             )
-            .child(if self.view == View::Settings { self.settings_nav(cx).into_any_element() } else { div().flex_1().into_any_element() })
+            .child(label("COLLECTION").mt_of(26.0))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_of(1.0)
+                    .child(self.nav_item(cx, "library", "Your library", View::Library, Some(n)))
+                    .child(self.nav_item(cx, "heart", "Favorites", View::Favorites, Some(self.stats.favorites.len())))
+                    .child(self.nav_item(cx, "clock", "Recently played", View::Recent, None))
+                    .child(self.nav_item(cx, "folder", "Local folders", View::Folders, None)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .mt_of(24.0)
+                    .child(div().pad4(0.0, 0.0, 8.0, 6.0).text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child("PLAYLISTS"))
+                    .child(icon_btn(&th, "side-new-pl", "plus", 15.0, false).on_click(cx.listener(|this, _e, _w, cx| {
+                        this.ask_new_playlist(Vec::new());
+                        cx.notify();
+                    }))),
+            )
+            .child(lists)
+            .child(div().flex_1())
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap_of(8.0)
-                    .child(div().pad4(8.0, 0.0, 8.0, 4.0).text_size(px(th.rem(0.78))).text_color(th.muted).child(label))
-                    .child(ghost_btn(&th, "rescan", Some("refresh"), "Actualiser", false).on_click(cx.listener(|this, _e, _w, cx| {
-                        this.rescan(cx);
-                        cx.notify();
-                    })))
-                    .child(ghost_btn(&th, "add-folder", Some("plus"), "Ajouter un dossier", false).on_click(cx.listener(|this, _e, _w, cx| this.add_folders(cx)))),
+                    .p(px(14.0))
+                    .rounded(px(th.md))
+                    .bg(th.surface)
+                    .child(div().text_size(px(th.body())).font_weight(FontWeight::SEMIBOLD).child("Made by you."))
+                    .child(
+                        div()
+                            .id("side-smart")
+                            .text_size(px(th.meta()))
+                            .text_color(th.muted)
+                            .cursor_pointer()
+                            .hover(|s| s.text_color(th.accent))
+                            .child("Create a smart playlist +")
+                            .on_click(cx.listener(|this, _e, _w, cx| {
+                                this.ask_new_playlist(Vec::new());
+                                cx.notify();
+                            })),
+                    ),
             )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_of(8.0)
+                    .mt_of(16.0)
+                    .pad4(0.0, 0.0, 0.0, 10.0)
+                    .child(div().size(px(7.0)).flex_none().rounded_full().bg(th.accent))
+                    .child(div().text_size(px(th.meta())).text_color(th.muted).child("All music on this device")),
+            )
+            .child(self.nav_item(cx, "settings", "Settings", View::Settings, None))
     }
 
     // ---------------------------------------------------- barre de lecture
@@ -186,7 +262,7 @@ impl Echo {
         let current = self.current_row();
         let (title, artist, mini) = match current.map(|i| &self.items[i]) {
             Some(it) => (it.title.clone(), if it.artist.is_empty() { SharedString::from("—") } else { it.artist.clone() }, it.cover.as_ref()),
-            None => ("Aucun morceau".into(), "—".into(), None),
+            None => ("Nothing playing".into(), "—".into(), None),
         };
         let fav = current.map(|i| self.is_favorite(&self.items[i].id)).unwrap_or(false);
         let ratio = if now.duration_ms > 0 { (now.position_ms as f32 / now.duration_ms as f32).clamp(0.0, 1.0) } else { 0.0 };
@@ -198,12 +274,12 @@ impl Echo {
             .min_w_0()
             .items_center()
             .gap_of(12.0)
-            .child(cover_box(&th, mini, 42.0, th.soft))
+            .child(cover_box(&th, mini, 52.0, th.soft))
             .child(
                 div()
                     .min_w_0()
-                    .child(div().truncate().text_size(px(th.rem(0.9))).child(title))
-                    .child(div().truncate().text_size(px(th.rem(0.8))).text_color(th.muted).child(artist)),
+                    .child(div().truncate().text_size(px(th.body())).font_weight(FontWeight::MEDIUM).child(title))
+                    .child(div().truncate().text_size(px(th.meta())).text_color(th.muted).child(artist)),
             )
             .child({
                 let b = ctl(&th, "love", if fav { "heart_fill" } else { "heart" }, 17.0, fav).on_click(cx.listener(|this, _ev, _window, cx| {
@@ -324,8 +400,10 @@ impl Echo {
             .flex()
             .items_center()
             .gap_of(18.0)
-            .pad4(20.0, 12.0, 20.0, 16.0)
-            .bg(th.panel2)
+            .h(px(96.0))
+            .flex_none()
+            .pad4(24.0, 12.0, 24.0, 16.0)
+            .bg(th.surface)
             .border_t_1()
             .border_color(th.line)
             .child(left)
@@ -352,114 +430,55 @@ impl Echo {
         cx.notify();
     }
 
-    // ------------------------------------------------------------- Écouter
+    // ------------------------------------------------------------ barre du haut
 
-    fn listen_view(&self, cx: &mut Context<Self>, now: &Now, vw: f32) -> AnyElement {
+    /// La barre du haut, commune à toutes les pages : historique, recherche, import.
+    fn top_bar(&self, cx: &mut Context<Self>, vw: f32) -> Div {
         let th = self.th;
-        let current = self.current_row();
-        let it = current.map(|i| &self.items[i]);
-        let title = it.map(|i| i.title.clone()).unwrap_or_else(|| "Rien en cours".into());
-        let artist = it.map(|i| i.artist.clone()).unwrap_or_else(|| "Choisis un morceau dans ta bibliothèque".into());
-
-        let play_big = div()
-            .id("play-big")
+        let can_back = !self.history.is_empty();
+        let back = div()
+            .id("nav-back")
             .flex()
             .items_center()
             .justify_center()
-            .size(px(56.0))
+            .size(px(30.0))
             .flex_none()
             .rounded_full()
             .cursor_pointer()
-            .bg(th.accent)
-            .text_color(th.accent_ink)
-            .shadow(vec![BoxShadow { color: alpha(th.accent, 0.35).into(), offset: gpui::point(px(0.0), px(10.0)), blur_radius: px(26.0), spread_radius: px(0.0) }])
-            .child(icon(if now.playing { "pause_fill" } else { "play_fill" }, 20.0, th.accent_ink))
-            .on_click(cx.listener(|this, _ev, _window, cx| {
-                this.toggle_play();
+            .when(can_back, |d| d.hover(|s| s.bg(th.line)).on_click(cx.listener(|this, _e, _w, cx| {
+                this.back();
                 cx.notify();
-            }));
-
-        let card = div()
+            })))
+            .when(!can_back, |d| d.opacity(0.35))
+            .child(icon("arrow_left", 17.0, if can_back { th.muted } else { th.muted2 }));
+        let fwd = div()
+            .id("nav-fwd")
             .flex()
             .items_center()
-            .gap_of(22.0)
-            .p(px(20.0))
-            .mb_of(24.0)
-            .rounded(px(th.lg))
-            .bg(th.panel)
-            .border_1()
-            .border_color(th.line)
-            .child(
-                div()
-                    .id("listen-cover")
-                    .group("lcover")
-                    .relative()
-                    .flex_none()
-                    .cursor_pointer()
-                    .child(cover_box(&th, it.and_then(|i| i.cover.as_ref()), 150.0, th.md))
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .rounded(px(th.md))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(gpui::hsla(0.0, 0.0, 0.0, 0.4))
-                            .opacity(0.0)
-                            .group_hover("lcover", |s| s.opacity(1.0))
-                            .child(icon("sliders", 22.0, gpui::white())),
-                    )
-                    .on_click(cx.listener(|this, _e, _w, cx| {
-                        if let Some(row) = this.current_row() {
-                            this.open_cover(row, None, cx);
-                        }
-                        cx.notify();
-                    })),
-            )
+            .justify_center()
+            .size(px(30.0))
+            .flex_none()
+            .rounded_full()
+            .opacity(0.35)
+            .child(icon("arrow_right", 17.0, th.muted2));
+        let search_w = (vw * 0.38).clamp(240.0, 560.0);
+        div()
+            .flex()
+            .items_center()
+            .gap_of(14.0)
+            .h(px(76.0))
+            .flex_none()
+            .pad4(24.0, 0.0, 24.0, 0.0)
+            .child(div().flex().items_center().gap_of(2.0).child(back).child(fwd))
+            .child(div().flex_1().min_w_0().flex().justify_center().child(self.search_box(cx, search_w, Some("Search songs, artists, albums…"))))
             .child(
                 div()
                     .flex()
-                    .flex_col()
-                    .min_w_0()
-                    .child(div().text_size(px(th.rem(0.72))).text_color(th.muted2).child("EN COURS DE LECTURE"))
-                    .child(div().mt_of(6.0).truncate().text_size(px(th.rem(1.7))).font_weight(FontWeight::SEMIBOLD).child(title))
-                    .child(div().mt_of(4.0).truncate().text_color(th.muted).child(artist))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_of(12.0)
-                            .mt_of(18.0)
-                            .child(play_big)
-                            .child(ghost_btn(&th, "shuffle-listen", Some("shuffle"), "Aléatoire", false).on_click(cx.listener(|this, _ev, _window, cx| {
-                                this.play_shuffled();
-                                cx.notify();
-                            })))
-                            .child(ghost_btn(&th, "edit-listen", Some("sliders"), "Modifier", false).on_click(cx.listener(|this, _ev, _window, cx| {
-                                if let Some(row) = this.current_row() {
-                                    this.open_editor(row);
-                                }
-                                cx.notify();
-                            }))),
-                    ),
-            );
-
-        let bars = if self.settings.visualizer == "off" {
-            None
-        } else {
-            Some(self.spectrum((vw - 232.0 - 48.0).max(100.0), 44.0).mar4(0.0, 14.0, 0.0, 18.0))
-        };
-
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .child(view_title(&th, "Écouter").mb_of(16.0))
-            .child(card)
-            .children(bars)
-            .child(self.queue_box(cx, false))
-            .into_any_element()
+                    .items_center()
+                    .gap_of(16.0)
+                    .child(div().text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child("LOCAL LIBRARY"))
+                    .child(primary_btn(&th, "import-music", Some("plus"), "Import music").on_click(cx.listener(|this, _e, _w, cx| this.add_folders(cx)))),
+            )
     }
 
     /// La file d'attente : en-tête (enregistrer, vider) et liste. Dans une feuille, le titre est
@@ -485,7 +504,7 @@ impl Echo {
             })));
 
         let queue_body: AnyElement = if self.queue.is_empty() {
-            div().text_size(px(th.rem(0.82))).text_color(th.muted).child("La file est vide. Choisis un morceau dans la bibliothèque.").into_any_element()
+            div().text_size(px(th.rem(0.82))).text_color(th.muted).child("The queue is empty. Pick a song in your library.").into_any_element()
         } else {
             uniform_list(
                 "queue",
@@ -585,31 +604,33 @@ impl Echo {
     fn sort_label(&self) -> &'static str {
         match self.tab {
             Tab::Songs => match self.sort {
-                Sort::Title => "Titre",
-                Sort::Artist => "Artiste",
+                Sort::Title => "Title",
+                Sort::Artist => "Artist",
                 Sort::Album => "Album",
-                Sort::Duration => "Durée",
+                Sort::Duration => "Duration",
             },
             Tab::Albums => match self.album_sort {
-                AlbumSort::Name => "Titre",
-                AlbumSort::Artist => "Artiste",
-                AlbumSort::Year => "Année",
-                AlbumSort::Added => "Ajout récent",
+                AlbumSort::Name => "Title",
+                AlbumSort::Artist => "Artist",
+                AlbumSort::Year => "Year",
+                AlbumSort::Added => "Recently added",
             },
             Tab::Artists => match self.artist_sort {
-                ArtistSort::Name => "Nom",
-                ArtistSort::Count => "Morceaux",
-                ArtistSort::Plays => "Écoutes",
+                ArtistSort::Name => "Name",
+                ArtistSort::Count => "Songs",
+                ArtistSort::Plays => "Plays",
             },
+            Tab::Genres => "Songs",
         }
     }
 
     /// Les choix du tri : ils dépendent de l'onglet.
     fn sort_choices(&self) -> Vec<(&'static str, SortPick)> {
         match self.tab {
-            Tab::Songs => vec![("Titre", SortPick::Song(Sort::Title)), ("Artiste", SortPick::Song(Sort::Artist)), ("Album", SortPick::Song(Sort::Album)), ("Durée", SortPick::Song(Sort::Duration))],
-            Tab::Albums => vec![("Titre", SortPick::Album(AlbumSort::Name)), ("Artiste", SortPick::Album(AlbumSort::Artist)), ("Année", SortPick::Album(AlbumSort::Year)), ("Ajout récent", SortPick::Album(AlbumSort::Added))],
-            Tab::Artists => vec![("Nom", SortPick::Artist(ArtistSort::Name)), ("Morceaux", SortPick::Artist(ArtistSort::Count)), ("Écoutes", SortPick::Artist(ArtistSort::Plays))],
+            Tab::Songs => vec![("Title", SortPick::Song(Sort::Title)), ("Artist", SortPick::Song(Sort::Artist)), ("Album", SortPick::Song(Sort::Album)), ("Duration", SortPick::Song(Sort::Duration))],
+            Tab::Albums => vec![("Title", SortPick::Album(AlbumSort::Name)), ("Artist", SortPick::Album(AlbumSort::Artist)), ("Year", SortPick::Album(AlbumSort::Year)), ("Recently added", SortPick::Album(AlbumSort::Added))],
+            Tab::Artists => vec![("Name", SortPick::Artist(ArtistSort::Name)), ("Songs", SortPick::Artist(ArtistSort::Count)), ("Plays", SortPick::Artist(ArtistSort::Plays))],
+            Tab::Genres => vec![("Songs", SortPick::Song(Sort::Title))],
         }
     }
 
@@ -647,9 +668,10 @@ impl Echo {
                         &crate::field::Field { text: self.query.clone(), cur: self.query_cur.min(self.query.chars().count()) },
                         searching,
                         if let Some(p) = placeholder { p } else { match self.tab {
-                            Tab::Albums => "Rechercher un album…",
-                            Tab::Artists => "Rechercher un artiste…",
-                            Tab::Songs => "Rechercher un titre, un artiste…",
+                            Tab::Albums => "Search albums…",
+                            Tab::Artists => "Search artists…",
+                            Tab::Genres => "Search genres…",
+                            Tab::Songs => "Search songs, artists…",
                         } }
                     )),
             )
@@ -678,41 +700,53 @@ impl Echo {
             )
     }
 
-    pub fn library_view(&self, cx: &mut Context<Self>, vw: f32, in_sheet: bool) -> AnyElement {
+    pub fn library_view(&self, cx: &mut Context<Self>, vw: f32, _in_sheet: bool) -> AnyElement {
         let th = self.th;
-        let tabs = seg_frame(&th)
-            .child(seg_item(&th, "tab-songs", "Morceaux", self.tab == Tab::Songs).on_click(cx.listener(|this, _e, _w, cx| {
-                this.tab = Tab::Songs;
-                this.lib_open = None;
-                cx.notify();
-            })))
-            .child(seg_item(&th, "tab-albums", "Albums", self.tab == Tab::Albums).on_click(cx.listener(|this, _e, _w, cx| {
-                this.tab = Tab::Albums;
-                this.lib_open = None;
-                cx.notify();
-            })))
-            .child(seg_item(&th, "tab-artists", "Artistes", self.tab == Tab::Artists).on_click(cx.listener(|this, _e, _w, cx| {
-                this.tab = Tab::Artists;
-                this.lib_open = None;
-                cx.notify();
-            })));
-
-        let search = self.search_box(cx, 300.0, None);
+        // Les onglets éditoriaux de la maquette : un soulignement lime sous l'actif.
+        let tab = |id: &'static str, label: &'static str, which: Tab| {
+            let on = self.tab == which;
+            div()
+                .id(id)
+                .relative()
+                .flex()
+                .flex_col()
+                .gap_of(6.0)
+                .pb(px(7.0))
+                .mr(px(26.0))
+                .cursor_pointer()
+                .text_size(px(th.body()))
+                .font_weight(if on { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                .text_color(if on { th.accent } else { th.muted })
+                .hover(|s| s.text_color(th.text))
+                .on_click(cx.listener(move |this, _e, _w, cx| {
+                    this.tab = which;
+                    this.lib_open = None;
+                    cx.notify();
+                }))
+                .child(SharedString::from(label))
+                .children(on.then(|| div().absolute().left_0().right_0().bottom_0().h(px(2.0)).rounded_full().bg(th.accent)))
+        };
+        let tabs = div()
+            .flex()
+            .items_end()
+            .border_b_1()
+            .border_color(th.line)
+            .child(tab("tab-albums", "Albums", Tab::Albums))
+            .child(tab("tab-songs", "Songs", Tab::Songs))
+            .child(tab("tab-artists", "Artists", Tab::Artists))
+            .child(tab("tab-genres", "Genres", Tab::Genres));
 
         let sort_btn = div()
             .id("sort")
             .flex()
             .items_center()
-            .gap_of(10.0)
-            .pad4(13.0, 9.0, 11.0, 9.0)
-            .rounded(px(th.soft))
-            .bg(th.panel2)
-            .border_1()
-            .border_color(th.line)
+            .gap_of(8.0)
             .cursor_pointer()
-            .text_size(px(th.rem(0.86)))
+            .text_size(px(th.meta()))
+            .text_color(th.muted)
+            .hover(|s| s.text_color(th.text))
             .child(self.sort_label())
-            .child(icon("arrow_down", 14.0, th.muted2))
+            .child(icon("arrow_down", 13.0, th.muted2))
             .on_click(cx.listener(|this, _e, _w, cx| {
                 this.sort_open = !this.sort_open;
                 cx.notify();
@@ -720,17 +754,16 @@ impl Echo {
         let sort_menu = if self.sort_open {
             let mut menu = div()
                 .absolute()
-                .top(px(40.0))
+                .top(px(26.0))
                 .right_0()
-                .w(px(150.0))
-                .p(px(4.0))
-                .rounded(px(th.soft))
-                .bg(th.panel)
+                .w(px(160.0))
+                .p(px(5.0))
+                .rounded(px(th.md))
+                .bg(th.surface)
                 .border_1()
                 .border_color(th.line2)
                 .shadow_lg();
-            for (key, pick) in self.sort_choices().into_iter().map(|(l, p)| (l, p)) {
-                let label = key;
+            for (label, pick) in self.sort_choices() {
                 let on = pick.is_current(self);
                 let hover = th.hover;
                 menu = menu.child(
@@ -739,7 +772,7 @@ impl Echo {
                         .pad_xy(10.0, 7.0)
                         .rounded(px(th.soft))
                         .cursor_pointer()
-                        .text_size(px(th.rem(0.86)))
+                        .text_size(px(th.meta()))
                         .text_color(if on { th.accent } else { th.text })
                         .hover(move |s| s.bg(hover))
                         .on_click(cx.listener(move |this, _e, _w, cx| {
@@ -755,23 +788,98 @@ impl Echo {
             None
         };
 
+        let store = div()
+            .flex()
+            .flex_col()
+            .items_end()
+            .gap_of(2.0)
+            .p(px(12.0))
+            .rounded(px(th.md))
+            .bg(th.surface)
+            .child(div().text_size(px(th.rem(1.05))).font_weight(FontWeight::SEMIBOLD).child(format!("{} songs", thousand(self.items.len() as u64))))
+            .child(
+                div()
+                    .text_size(px(th.meta()))
+                    .text_color(th.muted)
+                    .child(format!("{} albums / {} artists / {}", self.browse.albums.len(), self.browse.artists.len(), size_label(self.core.values().map(|t| t.size).sum()))),
+            );
+
         let head = div()
             .flex()
-            .items_center()
-            .when(in_sheet, |d| d.justify_end())
-            .when(!in_sheet, |d| d.justify_between())
+            .items_start()
+            .justify_between()
+            .gap_of(20.0)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(div().text_size(px(th.display())).font_weight(FontWeight::SEMIBOLD).child("Your library"))
+                    .child(div().mt_of(4.0).text_size(px(th.meta())).text_color(th.muted).child("A good day starts with your music.")),
+            )
+            .child(store);
+
+        let tools = div()
+            .flex()
+            .items_end()
+            .justify_between()
             .gap_of(16.0)
-            .mb_of(10.0)
-            .children((!in_sheet).then(|| view_title(&th, "Bibliothèque")))
+            .mt_of(26.0)
             .child(tabs)
-            .child(div().flex().items_center().gap_of(10.0).child(search).child(div().relative().child(sort_btn).children(sort_menu)));
+            .child(div().relative().pb(px(7.0)).flex().items_center().gap_of(18.0).child(div().child(sort_btn).children(sort_menu)));
 
         let body: AnyElement = match self.tab {
             Tab::Songs => self.songs_list(cx),
+            Tab::Genres => self.genres_body(cx, vw),
             _ => self.browse_body(cx, vw),
         };
 
-        div().flex().flex_col().size_full().child(head).child(body).into_any_element()
+        div().flex().flex_col().size_full().child(head).child(tools).child(body).into_any_element()
+    }
+
+    /// L'onglet Genres : une carte par genre, avec le nombre de morceaux.
+    fn genres_body(&self, cx: &mut Context<Self>, vw: f32) -> AnyElement {
+        let th = self.th;
+        let words: Vec<String> = crate::browse::norm(&self.query).split_whitespace().map(str::to_string).collect();
+        let genres: Vec<&crate::browse::Genre> = self.browse.genres.iter().filter(|g| words.iter().all(|w| crate::browse::norm(&g.name).contains(w))).collect();
+        if genres.is_empty() {
+            return div().mt_of(30.0).text_size(px(th.meta())).text_color(th.muted2).child("No genres in your files yet.").into_any_element();
+        }
+        let cols = (((vw - 216.0 - 48.0 + 12.0) / 192.0).floor() as usize).max(2);
+        div()
+            .id("genre-grid")
+            .overflow_y_scroll()
+            .flex()
+            .flex_wrap()
+            .gap_of(12.0)
+            .pt(px(18.0))
+            .children(genres.iter().enumerate().map(|(i, g)| {
+                let name = g.name.clone();
+                let count = g.rows.len();
+                let label = name.clone();
+                div()
+                    .id(("genre", i))
+                    .flex()
+                    .flex_col()
+                    .gap_of(6.0)
+                    .w(px(180.0))
+                    .flex_none()
+                    .p(px(16.0))
+                    .rounded(px(th.md))
+                    .bg(th.surface)
+                    .cursor_pointer()
+                    .hover(|s| s.bg(th.surface2))
+                    .on_click(cx.listener(move |this, _e, _w, cx| {
+                        this.remember();
+                        this.query = name.clone();
+                        this.tab = Tab::Songs;
+                        this.refilter();
+                        cx.notify();
+                    }))
+                    .child(div().truncate().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(label)))
+                    .child(div().text_size(px(th.meta())).text_color(th.muted).child(format!("{} songs", count)))
+            }))
+            .child(div().w(px(0.0)).flex_none().h(px(cols as f32 * 0.0)))
+            .into_any_element()
     }
 
     fn songs_list(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -780,10 +888,10 @@ impl Echo {
             None
         } else {
             Some(match self.visible.len() {
-                0 => "Aucun résultat".to_string(),
-                1 => "1 résultat".to_string(),
-                n => format!("{n} résultats"),
-            } + if echo_core::search::parse(&self.query).advanced { " · recherche avancée" } else { "" })
+                0 => "No results".to_string(),
+                1 => "1 result".to_string(),
+                n => format!("{n} results"),
+            } + if echo_core::search::parse(&self.query).advanced { " · advanced search" } else { "" })
         };
         let search_bar = results.map(|label| {
             div()
@@ -794,13 +902,13 @@ impl Echo {
                 .text_size(px(th.rem(0.88)))
                 .child(label)
                 .child(div().flex_1())
-                .child(ghost_btn(&th, "search-play", Some("play"), "Tout lire", true).on_click(cx.listener(|this, _e, _w, cx| {
+                .child(ghost_btn(&th, "search-play", Some("play"), "Play all", true).on_click(cx.listener(|this, _e, _w, cx| {
                     if let Some(&first) = this.visible.first() {
                         this.play_from_list(first);
                     }
                     cx.notify();
                 })))
-                .child(ghost_btn(&th, "search-save", Some("sparkles"), "Playlist intelligente", true).on_click(cx.listener(|this, _e, _w, cx| {
+                .child(ghost_btn(&th, "search-save", Some("sparkles"), "Smart playlist", true).on_click(cx.listener(|this, _e, _w, cx| {
                     let q = this.query.clone();
                     this.ask_smart_playlist(q);
                     cx.notify();
@@ -816,9 +924,9 @@ impl Echo {
             .text_size(px(th.rem(0.72)))
             .text_color(th.muted2)
             .child(div().w(px(34.0)).flex_none())
-            .child(div().flex_1().min_w_0().child("TITRE"))
+            .child(div().flex_1().min_w_0().child("TITLE"))
             .child(div().flex_1().min_w_0().child("ALBUM"))
-            .child(div().w(px(62.0)).flex_none().text_right().child("DURÉE"));
+            .child(div().w(px(62.0)).flex_none().text_right().child("DURATION"));
 
         let list = uniform_list(
             "songs",
@@ -988,7 +1096,7 @@ impl Echo {
                         .text_size(px(th.rem(0.82)))
                         .text_color(th.muted)
                         .child(icon("refresh", 14.0, th.accent))
-                        .child("Lecture de la bibliothèque…"),
+                        .child("Scanning your library…"),
                 )
                 .into_any_element(),
         )
@@ -1009,12 +1117,7 @@ impl Render for Echo {
             window.activate_window();
         }
 
-        let mode = self.settings.mode.clone();
-        let want_visual = self.settings.visualizer != "off"
-            && match mode.as_str() {
-                "compact" | "minimal" => self.sheet.is_none(),
-                _ => self.view == View::Listen,
-            };
+        let want_visual = self.settings.visualizer != "off" && self.view == View::Library && self.lib_open.is_none();
         if want_visual != self.visual_on {
             self.visual_on = want_visual;
             if let Some(p) = &self.player {
@@ -1022,32 +1125,11 @@ impl Render for Echo {
             }
         }
 
-        if mode == "compact" || mode == "minimal" {
-            let page = if mode == "compact" { self.compact_view(cx, &now, vw, vh) } else { self.minimal_view(cx, &now, vw, vh) };
-            let sheet = self.sheet_layer(cx, vw, vh);
-            return div()
-                .relative()
-                .size_full()
-                .bg(th.bg)
-                .text_color(th.text)
-                .font_family(self.font())
-                .text_size(px(th.rem))
-                .line_height(gpui::relative(1.28))
-                .track_focus(&self.focus)
-                .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _window, cx| this.key_down(ev, cx)))
-                .child(page)
-                .children(sheet)
-                .children(if self.lyrics_open { Some(self.lyrics_overlay(cx, &now)) } else { None })
-                .children(self.scan_pill())
-                .children(self.sound_layer(cx, vw, vh))
-                .children(self.help_layer(cx, vw, vh))
-                .children(self.overlay_layer(cx, vw, vh))
-                .into_any_element();
-        }
-
         let main: AnyElement = match self.view {
-            View::Listen => self.listen_view(cx, &now, vw),
             View::Library => self.library_view(cx, vw, false),
+            View::Favorites => self.favorites_view(cx, vw),
+            View::Recent => self.recent_view(cx, vw),
+            View::Folders => self.folders_view(cx, vw),
             View::Playlists => self.playlists_view(cx, false),
             View::Settings => self.settings_view(cx, vw, false),
         };
@@ -1071,7 +1153,8 @@ impl Render for Echo {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .child(div().flex_1().min_h_0().overflow_hidden().pad4(24.0, 22.0, 24.0, 0.0).child(main))
+                    .child(self.top_bar(cx, vw))
+                    .child(div().flex_1().min_h_0().overflow_hidden().pad4(24.0, 0.0, 24.0, 0.0).child(main))
                     .child(self.player_bar(cx, &now, vw)),
             )
             .children(if self.lyrics_open { Some(self.lyrics_overlay(cx, &now)) } else { None })
