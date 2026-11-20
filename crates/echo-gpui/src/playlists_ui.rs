@@ -4,10 +4,12 @@
 use crate::app::Echo;
 use crate::browse::count_label;
 use crate::browse_ui::{cover_fill, RowRemove};
+use crate::pages::table_head;
 use crate::theme::{alpha, mix, Theme};
 use crate::ui::*;
 use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, BoxShadow, Context, Div, FontWeight, SharedString, Stateful};
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 /// Une entrée de la colonne de gauche.
@@ -146,6 +148,8 @@ impl Echo {
             .into_any_element()
     }
 
+    /// La page d'une playlist, à la maquette : en-tête en mosaïque, actions, tableau,
+    /// et la colonne « Make it your own ».
     fn pl_detail(&self, cx: &mut Context<Self>) -> AnyElement {
         let th = self.th;
         let id = self.pl_open.clone();
@@ -162,97 +166,228 @@ impl Echo {
         let favorites = id == "auto:favorites";
         let rows = self.list_rows(&id);
         let total: u64 = rows.iter().map(|&r| self.items[r].duration_ms).sum();
-        let kicker = if is_artist { "ARTISTE" } else if auto.is_some() { "PLAYLIST AUTOMATIQUE" } else if smart { "PLAYLIST INTELLIGENTE" } else { "PLAYLIST" };
-        let mut meta = count_label(rows.len());
+        let kicker = if is_artist { "ARTIST" } else if auto.is_some() { "SMART PLAYLIST" } else if smart { "SMART PLAYLIST" } else { "YOUR PLAYLIST" };
+        let mut meta: Vec<String> = Vec::new();
+        if !manual {
+            meta.push(if is_artist { "From your library".into() } else { "Made by you".into() });
+        } else {
+            meta.push("Made by you".into());
+        }
+        meta.push(count_label(rows.len()));
         if total > 0 {
-            meta.push_str(&format!(" · {}", mmss(total)));
+            meta.push(mmss(total));
         }
         if !desc.is_empty() {
-            meta.push_str(&format!(" · {desc}"));
+            meta.push(desc.clone());
         }
-        let cover_row = rows.iter().copied().find(|&r| self.items[r].cover.is_some()).or_else(|| rows.first().copied());
-        let cover = div().size(px(132.0)).flex_none().rounded(px(th.md)).overflow_hidden().bg(th.panel2).shadow(vec![BoxShadow { color: gpui::hsla(0.0, 0.0, 0.0, 0.45), offset: gpui::point(px(0.0), px(12.0)), blur_radius: px(34.0), spread_radius: px(0.0) }]).child(cover_fill(&th, cover_row.and_then(|r| self.items[r].cover.as_ref()), th.md));
 
-        let (r1, r2) = (rows.clone(), rows.clone());
-        let mut actions = div()
+        // La mosaïque de quatre pochettes de la maquette.
+        let covers: Vec<Option<&PathBuf>> = rows.iter().filter_map(|&r| self.items[r].cover.as_ref()).take(4).map(Some).collect();
+        let side = 78.0;
+        let mosaic = div()
             .flex()
             .flex_wrap()
+            .gap_of(3.0)
+            .w(px(side * 2.0 + 3.0))
+            .flex_none()
+            .children((0..4).map(|i| {
+                let c = covers.get(i).copied().flatten();
+                div().size(px(side)).rounded(px(th.soft * 0.6)).overflow_hidden().bg(th.surface2).child(cover_fill(&th, c, th.soft * 0.6))
+            }));
+
+        let (r1, r2) = (rows.clone(), rows.clone());
+        let actions = div()
+            .flex()
             .items_center()
-            .gap_of(12.0)
-            .mt_of(18.0)
-            .child(
-                div()
-                    .id("pl-play")
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(56.0))
-                    .flex_none()
-                    .rounded_full()
-                    .cursor_pointer()
-                    .bg(th.accent)
-                    .shadow(vec![BoxShadow { color: alpha(th.accent, 0.35).into(), offset: gpui::point(px(0.0), px(10.0)), blur_radius: px(26.0), spread_radius: px(0.0) }])
-                    .on_click(cx.listener(move |this, _e, _w, cx| {
-                        this.play_rows(&r1, None, false);
-                        cx.notify();
-                    }))
-                    .child(icon("play_fill", 20.0, th.accent_ink)),
-            )
+            .gap_of(10.0)
+            .mt_of(16.0)
+            .child(primary_btn(&th, "pl-play", Some("play_fill"), "Play all").on_click(cx.listener(move |this, _e, _w, cx| {
+                this.play_rows(&r1, None, false);
+                cx.notify();
+            })))
             .child(ghost_btn(&th, "pl-shuffle", Some("shuffle"), "Shuffle", false).on_click(cx.listener(move |this, _e, _w, cx| {
                 this.play_rows(&r2, None, true);
                 cx.notify();
-            })));
-        if manual {
-            let rid = id.clone();
-            actions = actions.child(ghost_btn(&th, "pl-rename", Some("sliders"), "Renommer", false).on_click(cx.listener(move |this, _e, _w, cx| {
-                this.ask_rename(&rid);
-                cx.notify();
-            })));
-        }
-        if smart {
-            let qid = id.clone();
-            actions = actions.child(ghost_btn(&th, "pl-query", Some("search"), "Modifier la recherche", false).on_click(cx.listener(move |this, _e, _w, cx| {
-                this.ask_query(&qid);
-                cx.notify();
-            })));
-        }
-        let export = ghost_btn(&th, "pl-export", Some("share"), "Exporter", false);
-        let (xname, xrows) = (name.clone(), rows.clone());
-        actions = actions.child(if rows.is_empty() {
-            export.opacity(0.4).into_any_element()
-        } else {
-            export.on_click(cx.listener(move |this, _e, _w, cx| this.export_list(xname.clone(), xrows.clone(), cx))).into_any_element()
-        });
-        if manual {
-            let did = id.clone();
-            actions = actions.child(ghost_btn(&th, "pl-delete", Some("close"), "Supprimer", false).text_color(th.danger).border_color(alpha(th.danger, 0.35)).on_click(cx.listener(move |this, _e, _w, cx| {
-                this.ask_delete(&did);
-                cx.notify();
-            })));
-        }
+            })))
+            .child(icon_btn(&th, "pl-more", "more", 17.0, false));
 
-        let mut info = div().flex_1().min_w_0().child(div().text_size(px(th.rem(0.72))).text_color(th.muted2).child(kicker)).child(div().mar4(0.0, 4.0, 0.0, 2.0).truncate().text_size(px(th.rem(1.6))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(name))).child(div().mt_of(6.0).text_size(px(th.rem(0.88))).text_color(th.muted).child(SharedString::from(meta)));
-        if let Some(q) = pl.and_then(|p| p.query.clone()) {
-            info = info.child(
+        let info = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .child(div().text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted).child(kicker))
+            .child(div().mt_of(4.0).truncate().text_size(px(th.rem(2.6))).font_weight(FontWeight::BOLD).child(SharedString::from(name.clone())))
+            .child(div().mt_of(6.0).text_size(px(th.meta())).text_color(th.muted).child(SharedString::from(meta.join(" · "))))
+            .children(pl.and_then(|p| p.query.clone()).map(|q| {
                 div()
                     .flex()
                     .items_center()
                     .gap_of(6.0)
-                    .mt_of(6.0)
+                    .mt_of(8.0)
                     .pad_xy(9.0, 3.0)
                     .rounded(px(20.0))
-                    .bg(th.panel2)
-                    .border_1()
-                    .border_color(th.line)
-                    .text_color(th.muted)
-                    .child(icon("search", 13.0, th.muted))
-                    .child(div().truncate().text_size(px(th.rem(0.76))).text_color(th.accent).child(SharedString::from(q))),
+                    .bg(th.surface2)
+                    .text_size(px(th.rem(0.76)))
+                    .text_color(th.accent)
+                    .child(icon("search", 13.0, th.accent))
+                    .child(SharedString::from(q))
+            }))
+            .child(actions);
+
+        let head = div()
+            .flex()
+            .items_center()
+            .gap_of(22.0)
+            .p(px(20.0))
+            .mb_of(18.0)
+            .rounded(px(th.md))
+            .bg(th.highlight)
+            .child(mosaic)
+            .child(info);
+
+        // La recherche interne et les actions de la colonne de droite.
+        let search = self.search_box(cx, 320.0, Some("Find a song in this playlist"));
+        let tools = div()
+            .flex()
+            .items_center()
+            .gap_of(14.0)
+            .mb_of(6.0)
+            .child(div().flex_1())
+            .child(search);
+
+        let mut side_col = div()
+            .flex()
+            .flex_col()
+            .gap_of(14.0)
+            .w(px(272.0))
+            .flex_none()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_of(14.0)
+                    .p(px(18.0))
+                    .rounded(px(th.md))
+                    .bg(th.surface)
+                    .child(div().text_size(px(th.rem(1.15))).font_weight(FontWeight::SEMIBOLD).child("Make it your own"))
+                    .child(div().text_size(px(th.meta())).text_color(th.muted).child("A little organization goes a long way."))
+                    .child({
+                        let act = div()
+                            .id("pl-add-songs")
+                            .flex()
+                            .items_center()
+                            .gap_of(10.0)
+                            .cursor_pointer()
+                            .hover(|s| s.text_color(th.accent))
+                            .on_click(cx.listener(|this, _e, _w, cx| {
+                                this.ask_new_playlist(Vec::new());
+                                cx.notify();
+                            }))
+                            .child(icon("plus", 15.0, th.accent))
+                            .child(div().text_size(px(th.body())).child("Add songs"));
+                        act
+                    })
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_of(10.0)
+                            .text_size(px(th.body()))
+                            .text_color(th.muted)
+                            .child(icon("grip", 15.0, th.muted))
+                            .child("Custom order")
+                            .child(div().flex_1())
+                            .child(div().text_size(px(th.rem(0.72))).text_color(th.muted2).child(if editable { "Drag tracks" } else { "—" })),
+                    )
+                    .child({
+                        let (xname, xrows) = (name.clone(), rows.clone());
+                        let export = div()
+                            .id("pl-export-side")
+                            .flex()
+                            .items_center()
+                            .gap_of(10.0)
+                            .text_size(px(th.body()))
+                            .text_color(th.muted)
+                            .hover(|s| s.text_color(th.accent))
+                            .child(icon("share", 15.0, th.muted))
+                            .child("Export playlist")
+                            .child(div().flex_1())
+                            .child(div().text_size(px(th.rem(0.72))).text_color(th.muted2).child("M3U"));
+                        if rows.is_empty() { export.opacity(0.4).into_any_element() } else {
+                            export.on_click(cx.listener(move |this, _e, _w, cx| this.export_list(xname.clone(), xrows.clone(), cx))).into_any_element()
+                        }
+                    }),
             );
+
+        if manual {
+            let rid = id.clone();
+            let did = id.clone();
+            side_col = side_col.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_of(10.0)
+                    .p(px(18.0))
+                    .rounded(px(th.md))
+                    .bg(th.surface)
+                    .child(div().text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child("MANAGE"))
+                    .child(
+                        div()
+                            .id("pl-rename")
+                            .flex()
+                            .items_center()
+                            .gap_of(10.0)
+                            .text_size(px(th.body()))
+                            .text_color(th.muted)
+                            .cursor_pointer()
+                            .hover(|s| s.text_color(th.accent))
+                            .on_click(cx.listener(move |this, _e, _w, cx| {
+                                this.ask_rename(&rid);
+                                cx.notify();
+                            }))
+                            .child(icon("sliders", 15.0, th.muted))
+                            .child("Rename"),
+                    ),
+            );
+            if smart {
+                let qid = id.clone();
+                side_col = side_col.child(
+                    div()
+                        .id("pl-query")
+                        .flex()
+                        .items_center()
+                        .gap_of(10.0)
+                        .text_size(px(th.body()))
+                        .text_color(th.muted)
+                        .cursor_pointer()
+                        .hover(|s| s.text_color(th.accent))
+                        .on_click(cx.listener(move |this, _e, _w, cx| {
+                            this.ask_query(&qid);
+                            cx.notify();
+                        }))
+                        .child(icon("search", 15.0, th.muted))
+                        .child("Edit the search"),
+                );
+            }
+            let _ = did;
         }
-        let head = div().flex().items_center().gap_of(20.0).pad4(0.0, 4.0, 0.0, 18.0).child(cover).child(info.child(actions));
+
+        side_col = side_col.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_of(6.0)
+                .p(px(18.0))
+                .rounded(px(th.md))
+                .bg(th.highlight)
+                .child(icon("folder", 20.0, th.accent))
+                .child(div().mt_of(6.0).text_size(px(th.rem(1.05))).font_weight(FontWeight::SEMIBOLD).child("Always yours."))
+                .child(div().text_size(px(th.meta())).text_color(th.muted).child("No connection needed. Every song is already on this device.")),
+        );
 
         let list = Rc::new(rows.clone());
-        let mut tracks = div().flex().flex_col().gap_of(2.0);
+        let mut tracks = div().flex().flex_col().gap_of(1.0);
         if rows.is_empty() {
             let msg = if favorites {
                 "No favorites yet: tap the heart next to the song playing."
@@ -261,15 +396,32 @@ impl Echo {
             } else if manual {
                 "Empty playlist: right-click a song in your library → « Add to a playlist »."
             } else {
-                "Rien ici pour l'instant."
+                "Nothing here yet."
             };
-            tracks = tracks.child(div().p(px(10.0)).text_size(px(th.rem(0.78))).text_color(th.muted2).child(msg));
+            tracks = tracks.child(div().p(px(10.0)).text_size(px(th.meta())).text_color(th.muted2).child(msg));
         }
         for (k, &r) in rows.iter().enumerate() {
             let remove = if editable { Some(RowRemove::Playlist(id.clone())) } else if favorites { Some(RowRemove::Favorite) } else { None };
-            tracks = tracks.child(self.pl_row(cx, ("pl-row", k), r, (k + 1).to_string(), guests.contains(&r), false, list.clone(), remove));
+            tracks = tracks.child(self.pl_row(cx, ("pl-row", k), r, format!("{:02}", k + 1), guests.contains(&r), false, list.clone(), remove));
         }
-        div().id("pl-detail").overflow_y_scroll().flex().flex_col().size_full().child(head).child(tracks).into_any_element()
+
+        let main = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .child(head)
+            .child(tools)
+            .child(table_head(&th, "TITLE", "ALBUM", "TIME"))
+            .child(div().id("pl-tracks").flex_1().min_h_0().overflow_y_scroll().child(tracks));
+
+        div()
+            .flex()
+            .gap_of(24.0)
+            .size_full()
+            .child(main)
+            .child(div().id("pl-side").overflow_y_scroll().child(side_col))
+            .into_any_element()
     }
 }
 

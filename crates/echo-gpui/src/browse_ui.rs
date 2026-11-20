@@ -512,84 +512,220 @@ impl Echo {
         let mut guest = a.guest.clone();
         guest.sort_by(by_title);
         let plays = |r: usize| self.stats.plays.get(&self.items[r].id).map(|p| p.count).unwrap_or(0);
-        let mut top: Vec<usize> = main.iter().chain(guest.iter()).copied().filter(|&r| plays(r) > 0).collect();
-        top.sort_by(|&x, &y| plays(y).cmp(&plays(x)));
-        top.truncate(5);
         let mut albums: Vec<usize> = (0..self.browse.albums.len()).filter(|&i| self.browse.albums[i].artist_key == a.key).collect();
         albums.sort_by(|&x, &y| {
             let (p, q) = (&self.browse.albums[x], &self.browse.albums[y]);
             q.year.cmp(&p.year).then_with(|| norm(&p.name).cmp(&norm(&q.name)))
         });
         let total = self.browse.plays(a, &self.items, &self.stats);
-        let mut meta: Vec<String> = vec![];
-        if !main.is_empty() {
-            meta.push(count_label(main.len()));
-        }
-        if !guest.is_empty() {
-            meta.push(format!("{} en featuring", guest.len()));
-        }
+        let mut meta: Vec<String> = Vec::new();
         if !albums.is_empty() {
             meta.push(format!("{} album{}", albums.len(), if albums.len() > 1 { "s" } else { "" }));
         }
+        meta.push(count_label(main.len() + guest.len()));
         if total > 0 {
             meta.push(format!("{} play{}", total, if total > 1 { "s" } else { "" }));
         }
+        // Les genres de ses morceaux : ceux qui reviennent le plus.
+        let mut genres: Vec<String> = main.iter().chain(guest.iter()).filter_map(|&r| self.core.get(&self.items[r].id)).flat_map(|t| crate::browse::split_genres(&t.genre)).fold(Vec::new(), |mut acc, g| {
+            if !acc.iter().any(|x: &String| norm(x) == norm(&g)) {
+                acc.push(g);
+            }
+            acc
+        });
+        genres.truncate(3);
+        if !genres.is_empty() {
+            meta.insert(0, genres.join(" / "));
+        }
         let all: Vec<usize> = main.iter().chain(guest.iter()).copied().collect();
-        let photo = ghost_btn(&th, "page-photo", Some("user"), "Changer la photo", false).on_click(cx.listener(move |this, _e, _w, cx| {
-            this.open_photo(ai, cx);
-            cx.notify();
-        })).into_any_element();
+        let (r1, r2) = (all.clone(), all.clone());
+        let photo = self.photos.get(&a.key).or(if self.settings.show_covers { self.cover_of(a.cover_row) } else { None });
+
         let head = div()
             .flex()
             .items_center()
-            .gap_of(20.0)
-            .pad4(0.0, 4.0, 0.0, 18.0)
-            .child(artist_photo(&th, a, self.photos.get(&a.key).or(if self.settings.show_covers { self.cover_of(a.cover_row) } else { None }), 132.0, th.rem(2.4)))
+            .gap_of(24.0)
+            .p(px(22.0))
+            .mb_of(22.0)
+            .rounded(px(th.md))
+            .bg(th.highlight)
+            .child(artist_photo(&th, a, photo, 148.0, th.rem(2.6)))
             .child(
                 div()
+                    .flex()
+                    .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .child(div().text_size(px(th.rem(0.72))).text_color(th.muted2).child("ARTISTE"))
-                    .child(div().mar4(0.0, 4.0, 0.0, 2.0).truncate().text_size(px(th.rem(1.6))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(a.name.clone())))
-                    .child(div().mt_of(6.0).text_size(px(th.rem(0.88))).text_color(th.muted).child(SharedString::from(meta.join(" · "))))
-                    .child(self.page_actions(cx, all, Some(photo))),
+                    .child(div().text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted).child("ARTIST IN YOUR LIBRARY"))
+                    .child(div().mt_of(4.0).truncate().text_size(px(th.rem(2.9))).font_weight(FontWeight::BOLD).child(SharedString::from(a.name.clone())))
+                    .child(div().mt_of(6.0).text_size(px(th.meta())).text_color(th.muted).child(SharedString::from(meta.join(" · "))))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_of(10.0)
+                            .mt_of(16.0)
+                            .child(primary_btn(&th, "art-play", Some("play_fill"), "Play artist").on_click(cx.listener(move |this, _e, _w, cx| {
+                                this.play_rows(&r1, None, false);
+                                cx.notify();
+                            })))
+                            .child(ghost_btn(&th, "art-shuffle", Some("shuffle"), "Shuffle", false).on_click(cx.listener(move |this, _e, _w, cx| {
+                                this.play_rows(&r2, None, true);
+                                cx.notify();
+                            })))
+                            .child(ghost_btn(&th, "page-photo", Some("user"), "Change photo", false).on_click(cx.listener(move |this, _e, _w, cx| {
+                                this.open_photo(ai, cx);
+                                cx.notify();
+                            }))),
+                    ),
             );
-        let heading = |t: &'static str| div().mar4(0.0, 22.0, 0.0, 10.0).text_size(px(th.rem(1.0))).font_weight(FontWeight::SEMIBOLD).child(t);
-        let mut page = div().id("artist-page").overflow_y_scroll().flex().flex_col().size_full().pb(px(22.0)).child(self.back_button(cx, "Artistes")).child(head);
 
-        if !top.is_empty() {
-            let list = Rc::new(top.clone());
-            let mut col = div().flex().flex_col().gap_of(2.0);
-            for (k, &r) in top.iter().enumerate() {
-                col = col.child(self.pl_row(cx, ("top-row", k), r, format!("{}×", plays(r)), false, true, list.clone(), None));
-            }
-            page = page.child(heading("Most played")).child(col);
-        }
+        // Onglet courant : Songs par défaut.
+        let tab = |id: &'static str, label: &'static str, on: bool| {
+            div()
+                .id(id)
+                .relative()
+                .flex()
+                .flex_col()
+                .gap_of(6.0)
+                .pb(px(7.0))
+                .mr(px(24.0))
+                .cursor_pointer()
+                .text_size(px(th.body()))
+                .font_weight(if on { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                .text_color(if on { th.accent } else { th.muted })
+                .child(label)
+                .children(on.then(|| div().absolute().left_0().right_0().bottom_0().h(px(2.0)).rounded_full().bg(th.accent)))
+        };
+        let tabs = div()
+            .flex()
+            .items_end()
+            .border_b_1()
+            .border_color(th.line)
+            .mb_of(10.0)
+            .child(tab("art-tab-songs", "Songs", true))
+            .child(tab("art-tab-albums", "Albums", false))
+            .child(tab("art-tab-info", "Artist info", false));
+
+        let first_row = main.first().or(guest.first()).copied();
+
+        // Colonne de droite : ses albums et ses genres.
+        let mut side = div().flex().flex_col().gap_of(14.0).w(px(268.0)).flex_none();
         if !albums.is_empty() {
-            let (cols, colw) = self.grid_dims(vw, 128.0, 16.0);
-            let mut grid = div().flex().flex_wrap().gap_of(16.0);
-            let _ = cols;
-            for (k, &ai) in albums.iter().enumerate() {
-                grid = grid.child(self.album_card(cx, k, &self.browse.albums[ai], colw, "art-alb"));
+            let mut card = div()
+                .flex()
+                .flex_col()
+                .gap_of(10.0)
+                .p(px(16.0))
+                .rounded(px(th.md))
+                .bg(th.surface)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .child(div().flex_1().text_size(px(th.rem(1.05))).font_weight(FontWeight::SEMIBOLD).child("In your library"))
+                        .child(div().text_size(px(th.meta())).text_color(th.muted2).child(format!("{} album{}", albums.len(), if albums.len() > 1 { "s" } else { "" }))),
+                );
+            for (k, &idx) in albums.iter().take(4).enumerate() {
+                let alb = &self.browse.albums[idx];
+                let key = alb.key.clone();
+                let cover = self.cover_of(alb.cover_row);
+                let sub = [alb.year.to_string(), count_label(alb.rows.len())].into_iter().filter(|s| s != "0" && !s.is_empty()).collect::<Vec<_>>().join(" · ");
+                card = card.child(
+                    div()
+                        .id(("art-album", k))
+                        .flex()
+                        .items_center()
+                        .gap_of(10.0)
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _e, _w, cx| {
+                            this.remember();
+                            this.lib_open = Some(Open::Album(key.clone()));
+                            cx.notify();
+                        }))
+                        .child(div().size(px(44.0)).flex_none().rounded(px(th.soft * 0.7)).overflow_hidden().child(cover_fill(&th, cover, th.soft * 0.7)))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .child(div().truncate().text_size(px(th.body())).font_weight(FontWeight::MEDIUM).child(SharedString::from(alb.name.clone())))
+                                .child(div().truncate().text_size(px(th.meta())).text_color(th.muted).child(SharedString::from(sub))),
+                        ),
+                );
             }
-            page = page.child(heading("Albums")).child(grid);
+            side = side.child(card);
         }
-        if !main.is_empty() {
-            let list = Rc::new(main.clone());
-            let mut col = div().flex().flex_col().gap_of(2.0);
-            for (k, &r) in main.iter().enumerate() {
-                col = col.child(self.pl_row(cx, ("main-row", k), r, (k + 1).to_string(), false, true, list.clone(), None));
-            }
-            page = page.child(heading("Morceaux")).child(col);
+        side = side.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_of(8.0)
+                .p(px(16.0))
+                .rounded(px(th.md))
+                .bg(th.surface)
+                .child(div().text_size(px(th.rem(1.05))).font_weight(FontWeight::SEMIBOLD).child("Artist details"))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .child(div().w(px(90.0)).text_size(px(th.meta())).text_color(th.muted2).child("Genre"))
+                        .child(div().flex_1().truncate().text_size(px(th.meta())).child(if genres.is_empty() { "—".to_string() } else { genres.join(", ") })),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .child(div().w(px(90.0)).text_size(px(th.meta())).text_color(th.muted2).child("Source"))
+                        .child(div().flex_1().truncate().text_size(px(th.meta())).child("Local files")),
+                )
+                .child(
+                    div()
+                        .id("art-edit-tags")
+                        .mt_of(6.0)
+                        .text_size(px(th.meta()))
+                        .text_color(th.accent)
+                        .cursor_pointer()
+                        .child("Edit artist tags →")
+                        .on_click(cx.listener(move |this, _e, _w, cx| {
+                            if let Some(first) = first_row {
+                                this.open_editor(first);
+                            }
+                            cx.notify();
+                        })),
+                ),
+        );
+
+        let list = Rc::new(all.clone());
+        let mut tracks = div().flex().flex_col().gap_of(1.0);
+        for (k, &r) in all.iter().enumerate() {
+            let guest_row = guest.contains(&r);
+            tracks = tracks.child(self.pl_row(cx, ("art-row", k), r, format!("{:02}", k + 1), guest_row, true, list.clone(), None));
         }
-        if !guest.is_empty() {
-            let list = Rc::new(guest.clone());
-            let mut col = div().flex().flex_col().gap_of(2.0);
-            for (k, &r) in guest.iter().enumerate() {
-                col = col.child(self.pl_row(cx, ("guest-row", k), r, (k + 1).to_string(), true, true, list.clone(), None));
-            }
-            page = page.child(heading("En featuring")).child(col);
-        }
-        page.into_any_element()
+
+        let main_col = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .child(tabs)
+            .child(table_head(&th, "TITLE", "ALBUM", "TIME"))
+            .child(div().id("art-tracks").flex_1().min_h_0().overflow_y_scroll().child(tracks));
+
+        let _ = vw;
+        div()
+            .flex()
+            .gap_of(24.0)
+            .size_full()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .id("artist-page")
+                    .overflow_y_scroll()
+                    .child(head)
+                    .child(div().flex().flex_1().min_h_0().gap_of(24.0).child(main_col).child(side)),
+            )
+            .into_any_element()
     }
 }
