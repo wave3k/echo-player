@@ -626,6 +626,42 @@ pub struct Stats {
     pub plays: HashMap<String, Plays>,
     /// Morceaux aimés, le plus récent en premier.
     pub favorites: Vec<String>,
+    /// Date d'ajout aux favoris (secondes depuis 1970), pour la colonne « Date added ».
+    /// Absente des anciens fichiers : 0, et l'ordre de `favorites` fait foi.
+    #[serde(default)]
+    pub favorites_at: HashMap<String, u64>,
+    /// Artistes mis en favori (clé normalisée), sans ordre particulier.
+    #[serde(default)]
+    pub artists: Vec<String>,
+}
+
+impl Stats {
+    /// Marque un morceau comme aimé (ou non), en tenant la date à jour.
+    pub fn set_favorite(&mut self, id: &str, on: bool, now: u64) {
+        if on {
+            if !self.favorites.iter().any(|f| f == id) {
+                self.favorites.insert(0, id.to_string());
+            }
+            self.favorites_at.insert(id.to_string(), now);
+        } else {
+            self.favorites.retain(|f| f != id);
+            self.favorites_at.remove(id);
+        }
+    }
+
+    /// Vrai si l'artiste (clé normalisée) est en favori.
+    pub fn artist_loved(&self, key: &str) -> bool {
+        self.artists.iter().any(|a| a == key)
+    }
+
+    /// Ajoute ou retire un artiste des favoris.
+    pub fn toggle_artist(&mut self, key: &str) {
+        if let Some(i) = self.artists.iter().position(|a| a == key) {
+            self.artists.remove(i);
+        } else {
+            self.artists.push(key.to_string());
+        }
+    }
 }
 
 pub fn load_stats(dir: &Path) -> Stats {

@@ -60,16 +60,24 @@ fn track_of(host: &dyn Host, id: &str) -> Option<Track> {
 }
 
 /// Fréquences de l'égaliseur, et préréglages en dB (les mêmes que l'interface).
-const BANDS: [f64; 5] = [60.0, 250.0, 1000.0, 4000.0, 12000.0];
+/// Les dix bandes de l'égaliseur, de 32 Hz à 16 kHz (la maquette en montre dix).
+const BANDS: [f64; 10] = [32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0];
+const EQ_BANDS: usize = BANDS.len();
 
-fn eq_preset(name: &str) -> [f64; 5] {
+/// Les préréglages, sur l'échelle des dix bandes (32 Hz → 16 kHz).
+fn eq_preset(name: &str) -> [f64; EQ_BANDS] {
     match name {
-        "bass" => [6.0, 3.5, 0.0, 0.0, 1.0],
-        "vocal" => [-2.0, -1.0, 2.5, 3.5, 1.0],
-        "treble" => [-1.0, 0.0, 0.0, 2.5, 5.0],
-        "rap" => [6.5, 3.0, -1.5, 1.5, 3.0],
-        "acoustic" => [2.5, 1.0, 1.0, 2.0, 3.0],
-        _ => [0.0; 5],
+        // Des graves pleins, des aigus légèrement relevés.
+        "bass" => [6.0, 6.0, 5.0, 3.5, 1.5, 0.0, 0.0, 0.5, 1.5, 2.0],
+        // La voix au premier plan, le bas du spectre en retrait.
+        "vocal" => [-2.0, -2.0, -1.5, -1.0, 0.5, 2.5, 3.5, 3.0, 1.5, 0.5],
+        // Clair et aéré.
+        "treble" => [-1.0, -1.0, -0.5, 0.0, 0.0, 0.5, 2.0, 3.5, 5.0, 5.5],
+        // Le rap : kick et voix, sans boue dans le bas-médium.
+        "rap" => [6.5, 6.0, 4.5, 2.0, -1.0, -1.5, 0.5, 2.0, 3.0, 2.0],
+        // Acoustique : un léger sourire, naturel.
+        "acoustic" => [2.5, 2.0, 1.5, 1.0, 0.5, 1.0, 1.5, 2.0, 2.5, 2.0],
+        _ => [0.0; EQ_BANDS],
     }
 }
 
@@ -269,7 +277,7 @@ impl Deck {
         Ok(deck)
     }
 
-    fn set_eq(&self, gains: &[f64; 5], limit: bool) {
+    fn set_eq(&self, gains: &[f64; EQ_BANDS], limit: bool) {
         if let Some(proxy) = self.eq.dynamic_cast_ref::<gst::ChildProxy>() {
             for (i, g) in gains.iter().enumerate() {
                 if let Some(band) = proxy.child_by_index(i as u32) {
@@ -392,7 +400,7 @@ fn chain_description(caps: Caps, vinyl: bool, sink: &str) -> String {
     // et `freeverb` refusent.
     format!(
         "audioconvert ! audioresample quality=10 ! audio/x-raw,format=F32LE,layout=interleaved{speed}\
-         ! equalizer-nbands name=eq num-bands=5 \
+         ! equalizer-nbands name=eq num-bands=10 \
          ! level name=meter interval=250000000 post-messages=false \
          ! spectrum name=spec bands=512 threshold=-75 interval=50000000 post-messages=false \
          ! volume name=norm ! volume name=trim ! volume name=fade ! volume name=master {verb}\
@@ -602,7 +610,7 @@ pub struct Engine {
 
     volume: f64,
     muted: bool,
-    eq: [f64; 5],
+    eq: [f64; EQ_BANDS],
     loudness: bool,
     crossfade_s: u32,
     next_on_error: bool,
@@ -687,7 +695,7 @@ impl Player {
                 playing: false,
                 volume: 0.9,
                 muted: false,
-                eq: [0.0; 5],
+                eq: [0.0; EQ_BANDS],
                 loudness: false,
                 crossfade_s: 0,
                 next_on_error: true,

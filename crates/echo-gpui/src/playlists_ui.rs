@@ -112,27 +112,27 @@ impl Echo {
                     .flex()
                     .items_center()
                     .gap_of(10.0)
-                    .child(ghost_btn(&th, "import-pl", Some("download"), "Importer", false).on_click(cx.listener(|this, _e, _w, cx| this.import_lists(cx))))
-                    .child(primary_btn(&th, "new-pl", Some("plus"), "Nouvelle playlist").on_click(cx.listener(|this, _e, _w, cx| {
+                    .child(ghost_btn(&th, "import-pl", Some("download"), "Import", false).on_click(cx.listener(|this, _e, _w, cx| this.import_lists(cx))))
+                    .child(primary_btn(&th, "new-pl", Some("plus"), "New playlist").on_click(cx.listener(|this, _e, _w, cx| {
                         this.ask_new_playlist(Vec::new());
                         cx.notify();
                     }))),
             );
 
         let mut list = div().id("pl-list").overflow_y_scroll().flex().flex_col().gap_of(3.0).w(px(230.0)).flex_none().h_full();
-        list = list.child(group_title(&th, "MES PLAYLISTS", true));
+        list = list.child(group_title(&th, "MY PLAYLISTS", true));
         if mine.is_empty() {
-            list = list.child(div().p(px(10.0)).text_size(px(th.rem(0.78))).text_color(th.muted2).child("Aucune playlist pour l'instant."));
+            list = list.child(div().p(px(10.0)).text_size(px(th.rem(0.78))).text_color(th.muted2).child("No playlist yet."));
         }
         for (i, e) in mine.iter().enumerate() {
             list = list.child(self.pl_item(cx, i, e));
         }
-        list = list.child(group_title(&th, "AUTOMATIQUES", false));
+        list = list.child(group_title(&th, "SMART LISTS", false));
         for (i, e) in generated.iter().enumerate() {
             list = list.child(self.pl_item(cx, 1000 + i, e));
         }
         if !artists.is_empty() {
-            list = list.child(group_title(&th, "ARTISTES", false));
+            list = list.child(group_title(&th, "ARTISTS", false));
             for (i, e) in artists.iter().enumerate() {
                 list = list.child(self.pl_item(cx, 2000 + i, e));
             }
@@ -469,7 +469,7 @@ impl Echo {
 
     /// Importe des fichiers M3U / M3U8 comme nouvelles playlists.
     pub fn import_lists(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: true, prompt: Some("Importer des playlists".into()) });
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: true, prompt: Some("Import playlists".into()) });
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
                 let _ = this.update(cx, |this: &mut Echo, cx| {

@@ -152,7 +152,7 @@ impl Browse {
                 if !top.is_empty() && n as f32 / rows.len() as f32 >= 0.6 {
                     top
                 } else {
-                    "Artistes variés".to_string()
+                    "Various artists".to_string()
                 }
             };
             // Le même album rangé en plusieurs dossiers (CD1, CD2) : un seul album.
@@ -185,7 +185,7 @@ impl Browse {
                 a.duration += items[r].duration_ms;
             }
             a.cover_row = a.rows.iter().copied().find(|&r| items[r].cover.is_some()).or_else(|| a.rows.first().copied());
-            a.artist_key = if a.artist == "Artistes variés" { String::new() } else { artist_key(&a.artist) };
+            a.artist_key = if a.artist == "Various artists" { String::new() } else { artist_key(&a.artist) };
         }
 
         // --- artistes
@@ -314,11 +314,11 @@ fn auto_lists(items: &[Item], core: &HashMap<String, CoreTrack>, stats: &Stats, 
         artist: false,
     };
     let mut lists = vec![
-        mk("auto:favorites", "heart", "Favoris", "Les morceaux que tu aimes : le cœur dans la barre de lecture ou le clic droit.", stats.favorites.iter().filter_map(|id| index.get(id.as_str()).copied()).collect()),
-        mk("auto:recent", "sparkles", "Ajoutés récemment", "Les 50 derniers fichiers arrivés dans tes dossiers.", recent),
-        mk("auto:top", "chart", "Les plus écoutés", "Ton top 50. Une écoute compte après 30 secondes.", top),
-        mk("auto:history", "history", "Écoutés récemment", "Les 50 derniers morceaux écoutés.", history),
-        mk("auto:never", "magic", "Jamais écoutés", "Jusqu'à 300 morceaux de ta bibliothèque qui attendent leur tour.", never),
+        mk("auto:favorites", "heart", "Favorites", "The songs you love: the heart in the player bar, or right-click.", stats.favorites.iter().filter_map(|id| index.get(id.as_str()).copied()).collect()),
+        mk("auto:recent", "sparkles", "Recently added", "The last 50 files that arrived in your folders.", recent),
+        mk("auto:top", "chart", "Most played", "Your top 50. A play counts after 30 seconds.", top),
+        mk("auto:history", "history", "Recently played", "The last 50 songs you listened to.", history),
+        mk("auto:never", "magic", "Never played", "Up to 300 songs waiting their turn.", never),
     ];
     let mut busy: Vec<(&Artist, usize)> = artists.iter().map(|a| (a, a.main.len() + a.guest.len())).filter(|(_, n)| *n >= 3).collect();
     busy.sort_by(|x, y| y.1.cmp(&x.1).then_with(|| norm(&x.0.name).cmp(&norm(&y.0.name))));
@@ -328,9 +328,9 @@ fn auto_lists(items: &[Item], core: &HashMap<String, CoreTrack>, stats: &Stats, 
         let mut guest = a.guest.clone();
         guest.sort_by(by_title);
         let desc = if guest.is_empty() {
-            "Tous ses morceaux de ta bibliothèque.".to_string()
+            "Every song of theirs in your library.".to_string()
         } else {
-            format!("{} à son nom, et {} en featuring.", count_label(main.len()), guest.len())
+            format!("{} of their own, and {} featured.", count_label(main.len()), guest.len())
         };
         lists.push(AutoList {
             id: format!("artist:{}", a.key),
@@ -348,8 +348,8 @@ fn auto_lists(items: &[Item], core: &HashMap<String, CoreTrack>, stats: &Stats, 
 /// « Aucun morceau », « 1 morceau », « 12 morceaux ».
 pub fn count_label(n: usize) -> String {
     match n {
-        0 => "Aucun morceau".to_string(),
-        1 => "1 morceau".to_string(),
-        n => format!("{n} morceaux"),
+        0 => "No songs".to_string(),
+        1 => "1 song".to_string(),
+        n => format!("{n} songs"),
     }
 }

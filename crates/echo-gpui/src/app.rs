@@ -901,11 +901,9 @@ impl Echo {
     }
 
     pub fn toggle_favorite(&mut self, id: &str) {
-        if self.is_favorite(id) {
-            self.stats.favorites.retain(|f| f != id);
-        } else {
-            self.stats.favorites.insert(0, id.to_string());
-        }
+        let on = !self.is_favorite(id);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        self.stats.set_favorite(id, on, now);
         let _ = store::save_stats(&self.dirs.config, &self.stats);
         self.rebuild_browse();
         if echo_core::search::parse(&self.query).advanced {
