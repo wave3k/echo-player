@@ -390,8 +390,8 @@ impl Echo {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(linear_gradient(140.0, linear_color_stop(th.accent, 0.0), linear_color_stop(th.accent2, 1.0)))
-                        .child(icon("waveform", 24.0, gpui::white())),
+                        .bg(th.accent)
+                        .child(icon("waveform", 24.0, th.accent_ink)),
                 )
                 .child(
                     div()
@@ -404,11 +404,11 @@ impl Echo {
                                 .gap_of(9.0)
                                 .text_size(px(th.rem(1.1)))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child("Écho")
+                                .child("Groove")
                                 .child(div().pad_xy(8.0, 2.0).rounded_full().border_1().border_color(th.line2).text_size(px(th.rem(0.68))).font_weight(FontWeight::NORMAL).text_color(th.muted2).child(env!("CARGO_PKG_VERSION"))),
                         )
-                        .child(div().mt_of(6.0).text_size(px(th.rem(0.84))).text_color(th.muted).child("Lecteur de musique, pour tes fichiers, sur ton ordinateur."))
-                        .child(div().flex().flex_wrap().gap_of(12.0).mt_of(14.0).child(fact("dashboard", "Light on memory")).child(fact("check", "Gratuit et libre")).child(fact("sparkles", "Hugeicons")).child(fact("magic", "Police Space Grotesk")))
+                        .child(div().mt_of(6.0).text_size(px(th.rem(0.84))).text_color(th.muted).child("A music player for your own files, on your own computer."))
+                        .child(div().flex().flex_wrap().gap_of(12.0).mt_of(14.0).child(fact("dashboard", "Light on memory")).child(fact("check", "Free and open source")).child(fact("sparkles", "Hugeicons")).child(fact("magic", "Geist typeface")))
                         .child(div().mt_of(15.0).pad_xy(13.0, 11.0).rounded(px(th.soft)).bg(alpha(th.accent, 0.09)).text_size(px(th.rem(0.82))).child("No account, no ads, no tracking: everything stays with you.")),
                 )
                 .into_any_element()],

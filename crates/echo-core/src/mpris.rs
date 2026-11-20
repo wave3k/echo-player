@@ -18,7 +18,7 @@ fn platform_config() -> PlatformConfig<'static> {
     // l'interface qui en a une peut encore le préciser ; ici, pas de fenêtre connue.
     PlatformConfig {
         dbus_name: "echo",
-        display_name: "Écho",
+        display_name: "Groove",
         hwnd: None,
     }
 }

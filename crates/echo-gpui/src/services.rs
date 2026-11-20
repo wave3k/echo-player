@@ -67,7 +67,7 @@ impl Services {
             .unwrap_or_else(|| "audio-x-generic".to_string());
         let body = if t.artist.is_empty() { t.album.clone() } else { t.artist.clone() };
         let _ = std::process::Command::new("notify-send")
-            .args(["-a", "Écho", "-i", &icon, "-h", "string:x-canonical-private-synchronous:echo-track", &t.title, &body])
+            .args(["-a", "Groove", "-i", &icon, "-h", "string:x-canonical-private-synchronous:echo-track", &t.title, &body])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())

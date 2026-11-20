@@ -191,10 +191,10 @@ impl Echo {
     /// « Quand je ferme la fenêtre : Demander ».
     pub fn ask_quit(&mut self) {
         self.ask(Prompt {
-            title: "Quitter Écho ?".into(),
+            title: "Quit Groove?".into(),
             text: "Playback will stop.".into(),
             input: None,
-            actions: vec![("Cancel", false, PromptAct::Cancel), ("Quitter", true, PromptAct::Quit)],
+            actions: vec![("Cancel", false, PromptAct::Cancel), ("Quit", true, PromptAct::Quit)],
         });
     }
 

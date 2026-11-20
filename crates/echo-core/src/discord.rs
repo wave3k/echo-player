@@ -132,7 +132,7 @@ fn activity(now: &NowPlaying) -> Activity<'_> {
     let artist = if now.artist.is_empty() { "Artiste inconnu" } else { now.artist.as_str() };
     // La pochette en grand et le logo d'Écho en petit ; sans pochette, le logo seul.
     let mut assets = match now.cover_url.as_deref() {
-        Some(url) => Assets::new().large_image(url).small_image(ICON_URL).small_text("Écho"),
+        Some(url) => Assets::new().large_image(url).small_image(ICON_URL).small_text("Groove"),
         None => Assets::new().large_image(ICON_URL),
     };
     if !now.album.is_empty() {

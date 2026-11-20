@@ -21,7 +21,7 @@ impl Tray for EchoTray {
     }
 
     fn title(&self) -> String {
-        "Écho".into()
+        "Groove".into()
     }
 
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {

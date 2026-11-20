@@ -89,7 +89,7 @@ impl Echo {
         let desktop = PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config/autostart/echo-gpui.desktop");
         if self.settings.autostart {
             if let Ok(exe) = std::env::current_exe() {
-                let entry = format!("[Desktop Entry]\nType=Application\nName=Écho\nComment=Lecteur de musique\nExec={}\nX-GNOME-Autostart-enabled=true\n", exe.display());
+                let entry = format!("[Desktop Entry]\nType=Application\nName=Groove\nComment=Local music player\nExec={}\nX-GNOME-Autostart-enabled=true\n", exe.display());
                 if let Some(dir) = desktop.parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
@@ -118,8 +118,8 @@ impl Echo {
                 let current = env!("CARGO_PKG_VERSION");
                 this.update_note = Some(match result {
                     Ok(v) if v.is_empty() => "Version introuvable.".to_string(),
-                    Ok(v) if v != current => format!("Écho {v} est disponible (installée : {current})."),
-                    Ok(_) => format!("Écho est à jour ({current})."),
+                    Ok(v) if v != current => format!("Groove {v} is available ({current} installed)."),
+                    Ok(_) => format!("Groove is up to date ({current})."),
                     Err(e) => format!("Pas de réponse : {e}"),
                 });
                 cx.notify();

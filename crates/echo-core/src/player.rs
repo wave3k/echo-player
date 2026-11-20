@@ -221,13 +221,13 @@ impl Deck {
         let chain = gst::parse::bin_from_description(&chain_description(caps, vinyl && caps.vinyl, &sink), true).map_err(|e| e.to_string())?;
         if let Some(out) = chain.by_name("out").filter(|o| o.find_property("stream-properties").is_some()) {
             let props = gst::Structure::builder("props")
-                .field("application.name", "Écho")
+                .field("application.name", "Groove")
                 .field("application.id", "com.echo.player")
                 .field("application.icon_name", "echo-player")
                 .field("module-stream-restore.id", "echo-player-musique")
                 .build();
             out.set_property("stream-properties", props);
-            out.set_property("client-name", "Écho");
+            out.set_property("client-name", "Groove");
             out.set_property("mute", false);
         }
         let pipe = gst::Pipeline::new();
@@ -1829,11 +1829,11 @@ fn essai_sortie() {
     let pipe = gst::parse::launch("audiotestsrc volume=0 ! pulsesink name=out").unwrap().downcast::<gst::Pipeline>().unwrap();
     let out = pipe.by_name("out").unwrap();
     let props = gst::Structure::builder("props")
-        .field("application.name", "Écho")
+        .field("application.name", "Groove")
         .field("module-stream-restore.id", "echo-player-musique")
         .build();
     out.set_property("stream-properties", props);
-    out.set_property("client-name", "Écho");
+    out.set_property("client-name", "Groove");
     out.set_property("mute", false);
     pipe.set_state(gst::State::Playing).unwrap();
     std::thread::sleep(std::time::Duration::from_secs(2));
