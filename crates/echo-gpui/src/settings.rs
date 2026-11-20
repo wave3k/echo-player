@@ -175,8 +175,8 @@ impl Echo {
         let s = &self.settings;
         let repeat = self.seg_row(cx, "repeat", &[("off", "None"), ("all", "Queue"), ("one", "One song")], s.repeat_default.clone(), |s, v| s.repeat_default = v.into());
         let skip = self.chips(cx, "skip", &[("5", "5 s"), ("10", "10 s"), ("30", "30 s")], s.skip_seconds.to_string(), |s, v| s.skip_seconds = v.parse().unwrap_or(10));
-        let xfade = self.seg_row(cx, "xfade", &[("0", "Aucun"), ("3", "3 s"), ("6", "6 s"), ("10", "10 s")], s.crossfade.to_string(), |s, v| s.crossfade = v.parse().unwrap_or(0));
-        let visual = self.seg_row(cx, "visual", &[("bars", "Bars"), ("wave", "Wave"), ("off", "Aucun")], s.visualizer.clone(), |s, v| s.visualizer = v.into());
+        let xfade = self.seg_row(cx, "xfade", &[("0", "None"), ("3", "3 s"), ("6", "6 s"), ("10", "10 s")], s.crossfade.to_string(), |s, v| s.crossfade = v.parse().unwrap_or(0));
+        let visual = self.seg_row(cx, "visual", &[("bars", "Bars"), ("wave", "Wave"), ("off", "None")], s.visualizer.clone(), |s, v| s.visualizer = v.into());
         let eq = self.chips(cx, "eq", &[("flat", "Flat"), ("bass", "Bass"), ("rap", "Rap"), ("vocal", "Vocal"), ("treble", "Treble"), ("acoustic", "Acoustic")], s.eq.clone(), |s, v| s.eq = v.into());
         let prefer = self.seg_row(cx, "prefer", &[("auto", "Auto"), ("album", "Album"), ("single", "Single")], s.covers_prefer.clone(), |s, v| s.covers_prefer = v.into());
         div()
@@ -189,7 +189,7 @@ impl Echo {
                     set_row(&th, "Resume the last song", "On open, playback resumes where you left it", self.sw(cx, "resume", s.resume_last, |s, v| s.resume_last = v)).into_any_element(),
                     set_row(&th, "Remember the position", "Even in the middle of a song", self.sw(cx, "rempos", s.remember_position, |s, v| s.remember_position = v)).into_any_element(),
                     set_row(&th, "Shuffle on startup", "Start in shuffle mode", self.sw(cx, "shufdef", s.shuffle_default, |s, v| s.shuffle_default = v)).into_any_element(),
-                    set_row(&th, "Skip to the next one on error", "Si un fichier est illisible, on continue", self.sw(cx, "onerror", s.next_on_error, |s, v| s.next_on_error = v)).into_any_element(),
+                    set_row(&th, "Skip to the next one on error", "If a file cannot be read, carry on", self.sw(cx, "onerror", s.next_on_error, |s, v| s.next_on_error = v)).into_any_element(),
                     set_row(&th, "Default repeat", "What Groove does at the end of a song", repeat).into_any_element(),
                     set_row(&th, "Seek step", "Length of the buttons and arrow keys", skip).into_any_element(),
                     set_row(&th, "Crossfade", "The next song starts softly as the other fades out", xfade).into_any_element(),
@@ -204,7 +204,7 @@ impl Echo {
                         this.sound_open = true;
                         cx.notify();
                     }))).into_any_element(),
-                    set_row(&th, "Visualizer", "Le son mis en image sous le morceau en cours (dans chaque disposition) et sous les paroles", visual).into_any_element(),
+                    set_row(&th, "Visualizer", "The sound made visible under the current song and behind the lyrics", visual).into_any_element(),
                     set_row(&th, "Equalizer", "Sound colour, applied to every song", eq).into_any_element(),
                 ],
             ))
@@ -353,7 +353,7 @@ impl Echo {
             .child(card(
                 &th,
                 vec![
-                    path_row(&th, vec![path_box(&th, &dir).into_any_element(), ghost_btn(&th, "open-config", Some("folder"), "Ouvrir le dossier", false).on_click(cx.listener(|this, _e, _w, _cx| this.open_path(this.dirs.config.clone()))).into_any_element()]).into_any_element(),
+                    path_row(&th, vec![path_box(&th, &dir).into_any_element(), ghost_btn(&th, "open-config", Some("folder"), "Open folder", false).on_click(cx.listener(|this, _e, _w, _cx| this.open_path(this.dirs.config.clone()))).into_any_element()]).into_any_element(),
                     set_row(
                         &th,
                         "Settings backup",
@@ -361,8 +361,8 @@ impl Echo {
                         div()
                             .flex()
                             .gap_of(8.0)
-                            .child(ghost_btn(&th, "export-settings", Some("share"), "Exporter…", false).on_click(cx.listener(|this, _e, _w, cx| this.export_settings(cx))))
-                            .child(ghost_btn(&th, "import-settings", Some("download"), "Importer…", false).on_click(cx.listener(|this, _e, _w, cx| this.import_settings(cx)))),
+                            .child(ghost_btn(&th, "export-settings", Some("share"), "Export…", false).on_click(cx.listener(|this, _e, _w, cx| this.export_settings(cx))))
+                            .child(ghost_btn(&th, "import-settings", Some("download"), "Import…", false).on_click(cx.listener(|this, _e, _w, cx| this.import_settings(cx)))),
                     )
                     .into_any_element(),
                     set_row(&th, "Reset settings", "Puts everything back to default", ghost_btn(&th, "reset-settings", None, "Reset", false).text_color(th.danger).border_color(alpha(th.danger, 0.35)).on_click(cx.listener(|this, _e, _w, cx| {
