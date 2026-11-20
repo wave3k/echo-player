@@ -61,6 +61,8 @@ pub struct Settings {
     pub updates: String,
     /// Paroles cherchées en ligne (LRCLIB) quand le fichier n'en a pas.
     pub lyrics_online: bool,
+    /// « Keep the music going » : prolonger la file d'un morceau proche quand elle est finie.
+    pub keep_going: bool,
     /// Pochettes cherchées en ligne (MusicBrainz, Deezer) pour les morceaux sans pochette.
     pub covers_online: bool,
     /// Pochette voulue : "auto" (album s'il est dans les tags, sinon single), "album" ou "single".
@@ -120,6 +122,7 @@ impl Default for Settings {
             eq: "flat".into(),
             updates: "auto".into(),
             lyrics_online: false,
+            keep_going: false,
             covers_online: false,
             covers_prefer: "auto".into(),
             visualizer: "bars".into(),
@@ -199,6 +202,7 @@ impl Settings {
     /// les dossiers (changés seulement par add_folder / remove_folder) et la reprise.
     /// L'interface peut envoyer une copie périmée, qui ne doit rien effacer.
     pub fn keep_core_from(&mut self, current: &Settings) {
+        self.keep_going = current.keep_going;
         self.folders = current.folders.clone();
         self.last_track = current.last_track.clone();
         self.last_position_ms = current.last_position_ms;

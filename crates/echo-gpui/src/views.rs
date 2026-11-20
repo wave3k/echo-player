@@ -375,6 +375,10 @@ impl Echo {
                         cx.notify();
                     })),
             )
+            .child(ctl(&th, "queue-btn", "queue", 17.0, self.queue_open).on_click(cx.listener(|this, _ev, _window, cx| {
+                this.queue_open = !this.queue_open;
+                cx.notify();
+            })))
             .child(ctl(&th, "lyrics-btn", "mic", 17.0, self.lyrics_open).on_click(cx.listener(|this, _ev, _window, cx| {
                 this.lyrics_open = !this.lyrics_open;
                 cx.notify();
@@ -491,14 +495,14 @@ impl Echo {
             .items_center()
             .gap_of(10.0)
             .mb_of(10.0)
-            .children((!in_sheet).then(|| div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(1.0))).child("File d'attente")))
-            .child(div().text_size(px(th.rem(0.82))).text_color(th.muted).child(if count == 0 { String::new() } else if count == 1 { "1 morceau".to_string() } else { format!("{count} morceaux") }))
+            .children((!in_sheet).then(|| div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(1.1))).child("Play queue")))
+            .child(div().text_size(px(th.rem(0.82))).text_color(th.muted).child(if count == 0 { String::new() } else if count == 1 { "1 song".to_string() } else { format!("{count} songs") }))
             .child(div().flex_1())
-            .child(ghost_btn(&th, "queue-save", Some("save"), "Enregistrer", true).on_click(cx.listener(|this, _ev, _window, cx| {
+            .child(ghost_btn(&th, "queue-save", Some("save"), "Save", true).on_click(cx.listener(|this, _ev, _window, cx| {
                 this.ask_save_queue();
                 cx.notify();
             })))
-            .child(ghost_btn(&th, "queue-clear", Some("trash"), "Vider", true).on_click(cx.listener(|this, _ev, _window, cx| {
+            .child(ghost_btn(&th, "queue-clear", Some("trash"), "Clear", true).on_click(cx.listener(|this, _ev, _window, cx| {
                 this.clear_queue();
                 cx.notify();
             })));
@@ -582,7 +586,31 @@ impl Echo {
             .into_any_element()
         };
 
-        div().flex().flex_col().flex_1().min_h_0().child(queue_head).child(div().flex_1().min_h_0().child(queue_body))
+        // La carte « Keep the music going » de la maquette, sous la file.
+        let th2 = self.th;
+        let keep = self.settings.keep_going;
+        let card = div()
+            .flex()
+            .items_center()
+            .gap_of(12.0)
+            .mt_of(12.0)
+            .p(px(14.0))
+            .rounded(px(th2.md))
+            .bg(th2.surface)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .child(div().text_size(px(th2.body())).font_weight(FontWeight::SEMIBOLD).child("Keep the music going"))
+                    .child(div().text_size(px(th2.meta())).text_color(th2.muted).child("Autoplay similar local tracks")),
+            )
+            .child(switch(&th2, "keep-going", keep).on_click(cx.listener(|this, _e, _w, cx| {
+                this.settings.keep_going = !this.settings.keep_going;
+                this.settings_changed(cx);
+            })));
+
+        div().flex().flex_col().flex_1().min_h_0().child(queue_head).child(div().flex_1().min_h_0().child(queue_body)).child(card)
     }
 
     /// Le visualiseur : une barre par bande, dégradé de la palette, haut arrondi.
@@ -1126,6 +1154,7 @@ impl Render for Echo {
         }
 
         let main: AnyElement = match self.view {
+            View::Search => self.search_view(cx, vw),
             View::Library => self.library_view(cx, vw, false),
             View::Favorites => self.favorites_view(cx, vw),
             View::Recent => self.recent_view(cx, vw),

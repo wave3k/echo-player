@@ -37,6 +37,19 @@ impl Echo {
         pl.tracks.iter().filter_map(|t| self.index_of.get(t).copied()).collect()
     }
 
+    /// Déplace un morceau dans une playlist enregistrée (glisser-déposer).
+    /// Les morceaux sont retrouvés par leur identifiant : l'ordre affiché peut en cacher.
+    pub fn playlist_move(&mut self, pl_id: &str, from_id: &str, to_id: &str) {
+        if let Some(pl) = self.playlists.iter_mut().find(|p| p.id == pl_id) {
+            let (Some(from), Some(to)) = (pl.tracks.iter().position(|t| t == from_id), pl.tracks.iter().position(|t| t == to_id)) else { return };
+            if from != to {
+                let track = pl.tracks.remove(from);
+                pl.tracks.insert(to, track);
+            }
+        }
+        self.save_playlists();
+    }
+
     pub fn playlist_remove(&mut self, pl_id: &str, track_id: &str) {
         if let Some(pl) = self.playlists.iter_mut().find(|p| p.id == pl_id) {
             pl.tracks.retain(|t| t != track_id);
@@ -415,13 +428,11 @@ impl Echo {
             .child(table_head(&th, "TITLE", "ALBUM", "TIME"))
             .child(div().id("pl-tracks").flex_1().min_h_0().overflow_y_scroll().child(tracks));
 
-        div()
-            .flex()
-            .gap_of(24.0)
-            .size_full()
-            .child(main)
-            .child(div().id("pl-side").overflow_y_scroll().child(side_col))
-            .into_any_element()
+        let mut page = div().flex().gap_of(24.0).size_full().child(main);
+        if self.queue_open {
+            page = page.child(div().id("pl-queue").w(px(290.0)).flex_none().overflow_y_scroll().child(self.queue_box(cx, false)));
+        }
+        page.child(div().id("pl-side").overflow_y_scroll().child(side_col)).into_any_element()
     }
 }
 

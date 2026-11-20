@@ -20,6 +20,14 @@ pub enum RowRemove {
     Favorite,
 }
 
+/// Ce qu'on tient en glissant un morceau d'une playlist : sa playlist et sa position.
+#[derive(Clone)]
+pub struct DraggedPlaylistItem {
+    pub playlist: String,
+    pub track: String,
+    pub label: SharedString,
+}
+
 fn shadow(a: f32, dy: f32, blur: f32) -> Vec<BoxShadow> {
     vec![BoxShadow { color: hsla(0.0, 0.0, 0.0, a), offset: gpui::point(px(0.0), px(dy)), blur_radius: px(blur), spread_radius: px(0.0) }]
 }
@@ -50,7 +58,7 @@ pub fn artist_photo(th: &Theme, a: &Artist, cover: Option<&PathBuf>, side: f32, 
 }
 
 impl Echo {
-    fn cover_of(&self, row: Option<usize>) -> Option<&PathBuf> {
+    pub fn cover_of(&self, row: Option<usize>) -> Option<&PathBuf> {
         row.and_then(|r| self.items.get(r)).and_then(|it| it.cover.as_ref())
     }
 
@@ -340,6 +348,31 @@ impl Echo {
                     cx.notify();
                 }
             }));
+        // Glisser-déposer dans une playlist modifiable (le « Custom order » de la maquette).
+        let drag_pl = match &remove {
+            Some(RowRemove::Playlist(pl)) => Some(pl.clone()),
+            _ => None,
+        };
+        let drop_track = track_id.clone();
+        let r = if let Some(pl) = drag_pl {
+            let drop_pl = pl.clone();
+            r.on_drag(
+                DraggedPlaylistItem { playlist: pl, track: track_id.clone(), label: SharedString::from(it.title.to_string()) },
+                {
+                    let label = SharedString::from(it.title.to_string());
+                    move |_, _, _, cx| cx.new(|_| crate::views::DragGhost { label: label.clone(), th })
+                },
+            )
+            .on_drop(cx.listener(move |this, d: &DraggedPlaylistItem, _w, cx| {
+                if d.playlist == drop_pl {
+                    this.playlist_move(&drop_pl, &d.track, &drop_track);
+                    cx.notify();
+                }
+            }))
+        } else {
+            r
+        };
+
         let remove_btn: AnyElement = match remove {
             Some(rem) => div()
                 .id((id.0, id.1 + 1_000_000))
@@ -487,18 +520,30 @@ impl Echo {
             .child(div().flex_1().text_size(px(th.section())).font_weight(FontWeight::SEMIBOLD).child("All tracks"))
             .child(self.search_box(cx, (vw * 0.26).clamp(180.0, 320.0), Some("Find in this album")));
 
-        div()
-            .id("album-page")
-            .overflow_y_scroll()
+        // La page : les morceaux à gauche, la file à droite (comme la maquette).
+        let queue_open = self.queue_open && vw > 1280.0;
+        let tracks_col = div()
             .flex()
             .flex_col()
-            .size_full()
-            .pb(px(22.0))
+            .flex_1()
+            .min_w_0()
             .child(head)
             .child(tracks_head)
             .child(table_head(&th, "TITLE", "QUALITY", "TIME"))
-            .child(body)
-            .into_any_element()
+            .child(body);
+
+        let mut page = div().flex().size_full().gap_of(22.0).child(tracks_col);
+        if queue_open {
+            page = page.child(
+                div()
+                    .w(px(300.0))
+                    .flex_none()
+                    .id("album-queue")
+                    .overflow_y_scroll()
+                    .child(self.queue_box(cx, false)),
+            );
+        }
+        page.into_any_element()
     }
 
     // ----------------------------------------------------------- page d'artiste

@@ -49,6 +49,11 @@ pub trait Host: Send + Sync + 'static {
     fn playback_changed(&self, playing: bool, position_ms: u64);
     /// Progression à garder ; `force` : écrite tout de suite (pause, sortie).
     fn save_progress(&self, id: String, position_ms: u64, playing: bool, force: bool);
+    /// « Keep the music going » : le morceau qui prolonge la file quand elle est finie.
+    /// `None` : on s'arrête là.
+    fn autoplay_after(&self, _id: &str) -> Option<String> {
+        None
+    }
 }
 
 fn gains_file(host: &dyn Host) -> std::path::PathBuf {
@@ -1173,8 +1178,24 @@ impl Engine {
     fn ended(&mut self, host: &dyn Host, fx: &mut Vec<Effect>) {
         let current = self.plan.index;
         match self.pick_next(true) {
-            // Fin de la file : en pause, au début du dernier morceau.
-            None => self.rewind(fx),
+            None => {
+                // Fin de la file : « Keep the music going » peut la prolonger d'un morceau.
+                if let Some(id) = self.plan.ids.get(current).cloned() {
+                    if let Some(next) = host.autoplay_after(&id) {
+                        if !self.plan.ids.iter().any(|x| *x == next) {
+                            self.plan.ids.push(next);
+                            let i = self.plan.ids.len() - 1;
+                            if self.plan.shuffle {
+                                self.plan.history.push(current);
+                            }
+                            self.load(host, i, true, None, Way::Auto, fx);
+                            return;
+                        }
+                    }
+                }
+                // Sinon, en pause au début du dernier morceau.
+                self.rewind(fx)
+            }
             Some(i) if i == current => self.restart(host, fx),
             Some(i) => {
                 if self.plan.shuffle {

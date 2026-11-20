@@ -73,6 +73,7 @@ impl Dirs {
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum View {
+    Search,
     Library,
     Favorites,
     Recent,
@@ -85,6 +86,8 @@ pub enum View {
 #[derive(Clone)]
 pub struct Crumb {
     pub view: View,
+    /// Le panneau de file à droite (sur les pages Album et Playlist).
+    pub queue_open: bool,
     pub open: Option<Open>,
     pub pl: String,
 }
@@ -97,6 +100,7 @@ impl View {
 
     pub fn title(self) -> &'static str {
         match self {
+            View::Search => "Search",
             View::Library => "Your library",
             View::Favorites => "Favorites",
             View::Recent => "Recently played",
@@ -201,6 +205,21 @@ impl Host for AppHost {
         self.services.playback_changed(playing, position_ms);
     }
     fn save_progress(&self, _id: String, _position_ms: u64, _playing: bool, _force: bool) {}
+    fn autoplay_after(&self, id: &str) -> Option<String> {
+        if !echo_core::store::load_settings(&self.dir).keep_going {
+            return None;
+        }
+        let tracks = self.tracks.read().unwrap().clone();
+        let me = tracks.get(id)?;
+        // Le même artiste d'abord, puis le même genre, sans reprendre un morceau déjà en file.
+        let same_artist = tracks
+            .values()
+            .find(|t| t.has_audio && t.id != id && !t.artist.is_empty() && echo_core::lyrics::fold(&t.artist) == echo_core::lyrics::fold(&me.artist));
+        let same_genre = tracks.values().find(|t| {
+            t.has_audio && t.id != id && !t.genre.is_empty() && echo_core::lyrics::fold(&t.genre) == echo_core::lyrics::fold(&me.genre)
+        });
+        same_artist.or(same_genre).map(|t| t.id.clone())
+    }
 }
 
 /// Un morceau tel qu'on l'affiche : titre, artiste et album après les corrections.
@@ -239,6 +258,8 @@ pub struct Echo {
     pub now: Arc<Mutex<Now>>,
 
     pub view: View,
+    /// Le panneau de file à droite (sur les pages Album et Playlist).
+    pub queue_open: bool,
     /// Les pages poussées : les flèches de la barre du haut reculent d'une entrée.
     pub history: Vec<Crumb>,
     pub tab: Tab,
@@ -385,6 +406,7 @@ impl Echo {
             player,
             now,
             view: View::Library,
+            queue_open: true,
             history: Vec::new(),
             tab: Tab::Songs,
             sort: Sort::Title,
@@ -445,6 +467,7 @@ impl Echo {
         match std::env::var("ECHO_VIEW").as_deref() {
             Ok("library") => me.view = View::Library,
             Ok("albums") | Ok("artists") | Ok("genres") => me.view = View::Library,
+            Ok("search") => me.view = View::Search,
             Ok("favorites") => me.view = View::Favorites,
             Ok("recent") => me.view = View::Recent,
             Ok("folders") => me.view = View::Folders,
@@ -481,6 +504,9 @@ impl Echo {
         if let Ok(q) = std::env::var("ECHO_QUERY") {
             me.query = q;
             me.refilter();
+            if !me.query.trim().is_empty() {
+                me.view = View::Search;
+            }
         }
         match std::env::var("ECHO_TAB").as_deref() {
             Ok("albums") => me.tab = Tab::Albums,
@@ -598,10 +624,18 @@ impl Echo {
                 _ => {}
             }
             let changed = f.text != self.query;
+            let was_empty = self.query.trim().is_empty();
             self.query = f.text;
             self.query_cur = f.cur;
             if changed {
                 self.refilter();
+                // Une recherche non vide ouvre la page de résultats ; la vider la referme.
+                if was_empty && !self.query.trim().is_empty() {
+                    self.remember();
+                    self.view = View::Search;
+                } else if self.query.trim().is_empty() && self.view == View::Search {
+                    self.back();
+                }
             }
             cx.notify();
             return;
@@ -818,7 +852,7 @@ impl Echo {
 
     /// Mémorise la page qu'on quitte, pour la flèche « précédent ».
     pub fn remember(&mut self) {
-        self.history.push(Crumb { view: self.view, open: self.lib_open.clone(), pl: self.pl_open.clone() });
+        self.history.push(Crumb { view: self.view, open: self.lib_open.clone(), pl: self.pl_open.clone(), queue_open: self.queue_open });
     }
 
     /// Revient à la page précédente.
@@ -828,6 +862,7 @@ impl Echo {
                 self.view = c.view;
                 self.lib_open = c.open;
                 self.pl_open = c.pl;
+                self.queue_open = c.queue_open;
                 true
             }
             None => false,

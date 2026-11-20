@@ -17,6 +17,7 @@ mod dups;
 mod covers_ui;
 mod overlay;
 mod pages;
+mod search_ui;
 mod photos;
 mod playlists_ui;
 mod services;
