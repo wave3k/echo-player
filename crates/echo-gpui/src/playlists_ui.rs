@@ -1,7 +1,7 @@
 //! La page Playlists : mes playlists, les listes automatiques et celles des artistes.
 //! Styles : § 13 et § 20 de styles.css.
 
-use crate::app::Echo;
+use crate::app::{Echo, View};
 use crate::browse::count_label;
 use crate::browse_ui::{cover_fill, RowRemove};
 use crate::pages::table_head;
@@ -18,6 +18,10 @@ struct Entry {
     icon: &'static str,
     name: String,
     count: usize,
+}
+
+fn section(th: &Theme, text: &'static str) -> Div {
+    div().mt_of(18.0).mb_of(10.0).text_size(px(th.section())).font_weight(gpui::FontWeight::SEMIBOLD).child(SharedString::from(text.to_string()))
 }
 
 fn group_title(th: &Theme, text: &'static str, first: bool) -> Div {
@@ -104,61 +108,153 @@ impl Echo {
         }
     }
 
-    pub fn playlists_view(&mut self, cx: &mut Context<Self>, in_sheet: bool) -> AnyElement {
+    pub fn playlists_view(&mut self, cx: &mut Context<Self>, _in_sheet: bool) -> AnyElement {
         let th = self.th;
         let (mine, generated, artists) = self.entries();
         let all_ids: Vec<&str> = mine.iter().chain(generated.iter()).chain(artists.iter()).map(|e| e.id.as_str()).collect();
-        if !all_ids.contains(&self.pl_open.as_str()) {
-            self.pl_open = mine.first().or(generated.first()).map(|e| e.id.clone()).unwrap_or_default();
-        }
+
+        // Aucune playlist ouverte (ou elle n'existe plus) : on montre la grille de choix.
+        let current = all_ids.contains(&self.pl_open.as_str()).then(|| self.pl_open.clone());
+        let grid = current.is_none();
 
         let head = div()
             .flex()
-            .items_center()
-            .when(in_sheet, |d| d.justify_end())
-            .when(!in_sheet, |d| d.justify_between())
-            .gap_of(16.0)
-            .mb_of(10.0)
-            .children((!in_sheet).then(|| view_title(&th, "Playlists")))
+            .items_start()
+            .justify_between()
+            .gap_of(20.0)
+            .mb_of(22.0)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(div().text_size(px(th.display())).font_weight(FontWeight::SEMIBOLD).child("Playlists"))
+                    .child(div().mt_of(4.0).text_size(px(th.meta())).text_color(th.muted).child("Yours, and the ones that fill themselves.")),
+            )
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_of(10.0)
                     .child(ghost_btn(&th, "import-pl", Some("download"), "Import", false).on_click(cx.listener(|this, _e, _w, cx| this.import_lists(cx))))
+                    .child(ghost_btn(&th, "new-smart", Some("sparkles"), "Smart playlist", false).on_click(cx.listener(|this, _e, _w, cx| {
+                        this.ask_smart_playlist(String::new());
+                        cx.notify();
+                    })))
                     .child(primary_btn(&th, "new-pl", Some("plus"), "New playlist").on_click(cx.listener(|this, _e, _w, cx| {
                         this.ask_new_playlist(Vec::new());
                         cx.notify();
                     }))),
             );
 
-        let mut list = div().id("pl-list").overflow_y_scroll().flex().flex_col().gap_of(3.0).w(px(230.0)).flex_none().h_full();
-        list = list.child(group_title(&th, "MY PLAYLISTS", true));
-        if mine.is_empty() {
-            list = list.child(div().p(px(10.0)).text_size(px(th.rem(0.78))).text_color(th.muted2).child("No playlist yet."));
-        }
-        for (i, e) in mine.iter().enumerate() {
-            list = list.child(self.pl_item(cx, i, e));
-        }
-        list = list.child(group_title(&th, "SMART LISTS", false));
-        for (i, e) in generated.iter().enumerate() {
-            list = list.child(self.pl_item(cx, 1000 + i, e));
-        }
-        if !artists.is_empty() {
-            list = list.child(group_title(&th, "ARTISTS", false));
-            for (i, e) in artists.iter().enumerate() {
-                list = list.child(self.pl_item(cx, 2000 + i, e));
+        if grid {
+            // La bibliothèque de playlists : les siennes puis les listes intelligentes,
+            // en cartes avec une mosaïque de pochettes.
+            let mut page = div().id("pl-grid-page").overflow_y_scroll().flex().flex_col().size_full().child(head);
+            page = page.child(section(&th, "Your playlists"));
+            if mine.is_empty() {
+                page = page.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_of(12.0)
+                        .p(px(18.0))
+                        .rounded(px(th.md))
+                        .bg(th.surface)
+                        .child(icon("playlist", 20.0, th.muted2))
+                        .child(div().text_size(px(th.meta())).text_color(th.muted).child("No playlist yet. Create one, or save a search as a smart playlist.")),
+                );
             }
+            let mut cards = div().flex().flex_wrap().gap_of(12.0);
+            for (i, e) in mine.iter().enumerate() {
+                cards = cards.child(self.playlist_card(cx, i, e, false));
+            }
+            page = page.child(cards);
+            page = page.child(section(&th, "Smart lists"));
+            let mut cards = div().flex().flex_wrap().gap_of(12.0);
+            for (i, e) in generated.iter().enumerate() {
+                cards = cards.child(self.playlist_card(cx, 1000 + i, e, true));
+            }
+            if !artists.is_empty() {
+                page = page.child(section(&th, "Artists"));
+                let mut cards = div().flex().flex_wrap().gap_of(12.0);
+                for (i, e) in artists.iter().enumerate() {
+                    cards = cards.child(self.playlist_card(cx, 2000 + i, e, true));
+                }
+                page = page.child(cards);
+            }
+            return page.into_any_element();
         }
 
-        let detail = self.pl_detail(cx);
+        // Une playlist ouverte : le détail pleine largeur, avec un retour vers la grille.
+        let back = div()
+            .id("pl-back")
+            .flex()
+            .items_center()
+            .gap_of(7.0)
+            .mb_of(12.0)
+            .text_size(px(th.meta()))
+            .text_color(th.muted)
+            .cursor_pointer()
+            .hover(|s| s.text_color(th.text))
+            .child(icon("arrow_left", 15.0, th.muted))
+            .child("All playlists")
+            .on_click(cx.listener(|this, _e, _w, cx| {
+                this.pl_open.clear();
+                cx.notify();
+            }));
         div()
             .flex()
             .flex_col()
             .size_full()
             .child(head)
-            .child(div().flex().gap_of(18.0).flex_1().min_h_0().pb(px(18.0)).child(list).child(div().flex_1().min_w_0().h_full().child(detail)))
+            .child(back)
+            .child(div().flex_1().min_h_0().child(self.pl_detail(cx)))
             .into_any_element()
+    }
+
+    /// Une carte de la grille des playlists : mosaïque de pochettes, nom, nombre de morceaux.
+    fn playlist_card(&self, cx: &mut Context<Self>, i: usize, e: &Entry, smart: bool) -> gpui::Stateful<gpui::Div> {
+        let th = self.th;
+        let id = e.id.clone();
+        let name = e.name.clone();
+        let rows = self.list_rows(&id);
+        let covers: Vec<Option<&PathBuf>> = rows.iter().filter_map(|&r| self.items[r].cover.as_ref()).take(4).map(Some).collect();
+        let side = 34.0;
+        let mut mosaic = div().flex().flex_wrap().gap_of(2.0).w(px(side * 2.0 + 2.0)).h(px(side * 2.0 + 2.0)).rounded(px(th.soft)).overflow_hidden().bg(th.surface2);
+        for k in 0..4 {
+            let c = covers.get(k).copied().flatten();
+            mosaic = mosaic.child(div().size(px(side)).bg(th.surface2).children(c.map(|p| gpui::img(p.clone()).size_full().object_fit(gpui::ObjectFit::Cover))));
+        }
+        div()
+            .id(("pl-card", i))
+            .flex()
+            .items_center()
+            .gap_of(12.0)
+            .w(px(300.0))
+            .flex_none()
+            .p(px(12.0))
+            .rounded(px(th.md))
+            .bg(th.surface)
+            .cursor_pointer()
+            .hover(|s| s.bg(th.surface2))
+            .on_click(cx.listener(move |this, _e, _w, cx| {
+                this.pl_open = id.clone();
+                cx.notify();
+            }))
+            .child(mosaic)
+            .child(
+                div()
+                    .min_w_0()
+                    .child(div().truncate().text_size(px(th.body())).font_weight(FontWeight::MEDIUM).child(SharedString::from(name)))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_of(6.0)
+                            .child(div().text_size(px(th.meta())).text_color(th.muted).child(format!("{} songs", rows.len())))
+                            .children(smart.then(|| icon("sparkles", 12.0, th.accent))),
+                    ),
+            )
     }
 
     /// La page d'une playlist, à la maquette : en-tête en mosaïque, actions, tableau,
@@ -294,7 +390,10 @@ impl Echo {
                             .cursor_pointer()
                             .hover(|s| s.text_color(th.accent))
                             .on_click(cx.listener(|this, _e, _w, cx| {
-                                this.ask_new_playlist(Vec::new());
+                                // La bibliothèque s'ouvre : le clic droit sur un morceau permet
+                                // de l'ajouter à cette playlist, sans en créer une autre.
+                                this.go(View::Library);
+                                this.toast("Right-click a song → Add to a playlist.");
                                 cx.notify();
                             }))
                             .child(icon("plus", 15.0, th.accent))
