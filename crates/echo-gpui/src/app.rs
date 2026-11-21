@@ -884,6 +884,11 @@ impl Echo {
         self.th.family()
     }
 
+    /// La file est-elle affichée dans le tiroir (et non dans une page) ?
+    pub fn queue_in_drawer(&self) -> bool {
+        self.queue_open
+    }
+
     /// Les animations sont-elles actives ? (réglage « Animations »)
     pub fn anim(&self) -> bool {
         self.settings.animations

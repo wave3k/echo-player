@@ -533,7 +533,7 @@ impl Echo {
             .items_center()
             .gap_of(10.0)
             .mb_of(10.0)
-            .children((!in_sheet && !self.queue_open).then(|| div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(1.1))).child("Play queue")))
+            .children((!in_sheet && !self.queue_in_drawer()).then(|| div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(1.1))).child("Play queue")))
             .child(div().text_size(px(th.rem(0.82))).text_color(th.muted).child(if count == 0 { String::new() } else if count == 1 { "1 song".to_string() } else { format!("{count} songs") }))
             .child(div().flex_1())
             .child(ghost_btn(&th, "queue-save", Some("save"), "Save", true).on_click(cx.listener(|this, _ev, _window, cx| {
