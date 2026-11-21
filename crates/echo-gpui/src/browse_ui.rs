@@ -487,7 +487,7 @@ impl Echo {
                     .child(div().mt_of(6.0).truncate().text_size(px(th.rem(2.9))).font_weight(FontWeight::BOLD).child(SharedString::from(a.name.clone())))
                     .child(div().mt_of(2.0).truncate().text_size(px(th.rem(1.1))).text_color(th.muted).child(SharedString::from(a.artist.clone())))
                     .child(div().mt_of(8.0).text_size(px(th.meta())).text_color(th.muted2).child(SharedString::from(meta.join(" · "))))
-                    .children(quality.map(|q| div().mt_of(12.0).child(chip_label(&th, &q))))
+                    .children(quality.map(|q| div().mt_of(12.0).flex().child(chip_label(&th, &q))))
                     .child(
                         div()
                             .flex()
@@ -521,7 +521,7 @@ impl Echo {
             .child(self.search_box(cx, (vw * 0.26).clamp(180.0, 320.0), Some("Find in this album")));
 
         // La page : les morceaux à gauche, la file à droite (comme la maquette).
-        let queue_open = self.queue_open && vw > 1280.0;
+        let queue_open = self.queue_open && vw > 1180.0;
         let tracks_col = div()
             .flex()
             .flex_col()
