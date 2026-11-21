@@ -75,7 +75,8 @@ impl Echo {
         self.ask(Prompt {
             title: "Reset the settings?".into(),
             text: "Everything goes back to default (appearance, sound, playback). Your folders, playlists and favorites stay.".into(),
-            input: None,
+            inputs: Vec::new(),
+            second_label: None,
             actions: vec![("Cancel", false, PromptAct::Cancel), ("Reset", true, PromptAct::ResetSettings)],
         });
     }

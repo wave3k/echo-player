@@ -88,8 +88,6 @@ pub enum View {
 #[derive(Clone)]
 pub struct Crumb {
     pub view: View,
-    /// Le panneau de file à droite (sur les pages Album et Playlist).
-    pub queue_open: bool,
     pub open: Option<Open>,
     pub pl: String,
 }
@@ -260,8 +258,12 @@ pub struct Echo {
     pub now: Arc<Mutex<Now>>,
 
     pub view: View,
-    /// Le panneau de file à droite (sur les pages Album et Playlist).
+    /// Le tiroir de droite est ouvert (file, paroles, infos).
     pub queue_open: bool,
+    /// Onglet du tiroir : 0 file, 1 paroles, 2 infos.
+    pub right_tab: usize,
+    /// La barre latérale est réduite aux icônes.
+    pub sidebar_compact: bool,
     /// Les pages poussées : les flèches de la barre du haut reculent d'une entrée.
     pub history: Vec<Crumb>,
     pub tab: Tab,
@@ -385,6 +387,9 @@ pub fn find_lyrics(dirs: &Dirs, t: &CoreTrack) -> Option<Lyrics> {
 impl Echo {
     pub fn load(cx: &mut Context<Self>, dirs: Dirs, services: Arc<crate::services::Services>, quit: Arc<AtomicBool>, raise: Arc<AtomicBool>, player_factory: impl FnOnce(Shared, Arc<Mutex<Now>>, &Dirs, &Settings) -> Option<Arc<Player>>) -> Self {
         let settings = store::load_settings(&dirs.config);
+        // Lus avant que `settings` ne passe dans la structure.
+        let open_at_start = settings.queue_open;
+        let compact_at_start = settings.sidebar_compact;
         let overrides = store::load_overrides(&dirs.config);
         let stats = store::load_stats(&dirs.config);
         let playlists = store::load_playlists(&dirs.config);
@@ -421,7 +426,9 @@ impl Echo {
             player,
             now,
             view: View::Library,
-            queue_open: true,
+            queue_open: open_at_start,
+            right_tab: 0,
+            sidebar_compact: compact_at_start,
             history: Vec::new(),
             tab: Tab::Songs,
             sort: Sort::Title,
@@ -662,6 +669,13 @@ impl Echo {
             cx.notify();
             return;
         }
+        if k.modifiers.control && k.key == "b" {
+            self.sidebar_compact = !self.sidebar_compact;
+            self.settings.sidebar_compact = self.sidebar_compact;
+            store::save_settings(&self.dirs.config, &self.settings);
+            cx.notify();
+            return;
+        }
         if k.modifiers.control || k.modifiers.platform || k.modifiers.alt {
             return;
         }
@@ -673,6 +687,13 @@ impl Echo {
             "escape" => {
                 if self.lyrics_open {
                     self.lyrics_open = false;
+                    cx.notify();
+                    return;
+                }
+                if self.queue_open {
+                    self.queue_open = false;
+                    self.settings.queue_open = false;
+                    store::save_settings(&self.dirs.config, &self.settings);
                     cx.notify();
                     return;
                 }
@@ -879,7 +900,7 @@ impl Echo {
 
     /// Mémorise la page qu'on quitte, pour la flèche « précédent ».
     pub fn remember(&mut self) {
-        self.history.push(Crumb { view: self.view, open: self.lib_open.clone(), pl: self.pl_open.clone(), queue_open: self.queue_open });
+        self.history.push(Crumb { view: self.view, open: self.lib_open.clone(), pl: self.pl_open.clone() });
     }
 
     /// Revient à la page précédente.
@@ -889,7 +910,6 @@ impl Echo {
                 self.view = c.view;
                 self.lib_open = c.open;
                 self.pl_open = c.pl;
-                self.queue_open = c.queue_open;
                 true
             }
             None => false,

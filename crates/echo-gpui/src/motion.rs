@@ -4,7 +4,7 @@
 //!
 //! Le réglage « Animations » les coupe toutes : `durée(…)` renvoie alors zéro.
 
-use gpui::{ease_out_quint, Animation, AnimationExt, AnyElement, ElementId, IntoElement, Styled};
+use gpui::{px, ease_out_quint, Animation, AnimationExt, AnyElement, ElementId, IntoElement, Styled};
 
 /// Durées, en millisecondes. Assez courtes pour ne jamais retarder un geste.
 pub const PAGE_MS: u64 = 190;
@@ -41,3 +41,8 @@ pub fn fade(el: impl Styled + IntoElement + 'static, id: impl Into<ElementId>, o
     el.with_animation(id, animation(POP_MS, on), |el, delta| el.opacity(delta)).into_any_element()
 }
 
+
+/// Un panneau qui glisse depuis la droite et s'installe : le tiroir de droite.
+pub fn slide_in(el: impl Styled + IntoElement + 'static, id: impl Into<ElementId>, _vh: f32) -> gpui::AnimationElement<impl Styled + IntoElement + 'static> {
+    el.with_animation(id, animation(220, true), |el, delta| el.mr(px(-28.0 * (1.0 - delta))).opacity(0.4 + 0.6 * delta))
+}

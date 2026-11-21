@@ -93,19 +93,21 @@ impl Echo {
         let th = self.th;
         let active = self.view == view && self.lib_open.is_none();
         let (text, line) = (th.text, th.line);
+        let compact = self.sidebar_compact;
         let b = div()
             .id(label)
             .group("nav")
             .flex()
             .items_center()
-            .gap_of(12.0)
-            .pad_xy(12.0, 9.0)
+            .gap_of(if compact { 0.0 } else { 12.0 })
+            .when(compact, |d| d.justify_center().p(px(9.0)))
+            .when(!compact, |d| d.pad_xy(12.0, 9.0))
             .rounded(px(th.soft))
             .cursor_pointer()
             .text_size(px(th.body()))
             .child(if active { icon(name, 18.0, th.accent).into_any_element() } else { icon_hover(name, 18.0, th.muted, th.text, "nav").into_any_element() })
-            .child(div().flex_1().min_w_0().truncate().child(label))
-            .children(count.filter(|c| *c > 0).map(|c| div().flex_none().text_size(px(th.meta())).text_color(if active { th.accent } else { th.muted2 }).child(c.to_string())))
+            .children((!compact).then(|| div().flex_1().min_w_0().truncate().child(label)))
+            .children((!compact).then_some(count.filter(|c| *c > 0).map(|c| div().flex_none().text_size(px(th.meta())).text_color(if active { th.accent } else { th.muted2 }).child(c.to_string()))).flatten())
             .on_click(cx.listener(move |this, _ev, _window, cx| {
                 this.go(view);
                 this.lyrics_open = false;
@@ -171,30 +173,47 @@ impl Echo {
             );
         }
 
+        let compact = self.sidebar_compact;
         div()
             .flex()
             .flex_col()
-            .w(px(216.0))
+            .w(px(if compact { 74.0 } else { 216.0 }))
             .flex_none()
             .h_full()
-            .pad4(20.0, 20.0, 16.0, 14.0)
+            .when(compact, |d| d.pad4(16.0, 20.0, 12.0, 14.0))
+            .when(!compact, |d| d.pad4(20.0, 20.0, 16.0, 14.0))
             .bg(th.bg)
             .child(
                 div()
                     .flex()
-                    .flex_col()
-                    .gap_of(10.0)
+                    .items_center()
+                    .gap_of(9.0)
+                    .when(compact, |d| d.justify_center())
+                    .child(self.logo_mark(30.0))
+                    .children((!compact).then(|| div().flex_1().text_size(px(th.rem(1.42))).font_weight(FontWeight::BOLD).child("groove")))
                     .child(
                         div()
+                            .id("side-toggle")
                             .flex()
                             .items_center()
-                            .gap_of(9.0)
-                            .child(self.logo_mark(30.0))
-                            .child(div().text_size(px(th.rem(1.42))).font_weight(FontWeight::BOLD).child("groove")),
-                    )
-                    .child(div().text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child("YOUR MUSIC. YOUR SPACE.")),
+                            .justify_center()
+                            .size(px(28.0))
+                            .flex_none()
+                            .rounded(px(th.soft))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(th.line))
+                            .child(icon("arrow_left", 15.0, th.muted2))
+                            .on_click(cx.listener(|this, _e, _w, cx| {
+                                this.sidebar_compact = !this.sidebar_compact;
+                                this.settings.sidebar_compact = this.sidebar_compact;
+                                echo_core::store::save_settings(&this.dirs.config, &this.settings);
+                                cx.notify();
+                            })),
+                    ),
             )
-            .child(label("COLLECTION").mt_of(26.0))
+            .children((!compact).then(|| div().mt_of(10.0).text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child("YOUR MUSIC. YOUR SPACE.")))
+            .children((!compact).then(|| label("COLLECTION").mt_of(26.0)))
+            .children(compact.then(|| div().h(px(22.0))))
             .child(
                 div()
                     .flex()
@@ -205,7 +224,7 @@ impl Echo {
                     .child(self.nav_item(cx, "clock", "Recently played", View::Recent, None))
                     .child(self.nav_item(cx, "folder", "Local folders", View::Folders, None)),
             )
-            .child(
+            .children((!compact).then(|| {
                 div()
                     .flex()
                     .items_center()
@@ -215,34 +234,36 @@ impl Echo {
                     .child(icon_btn(&th, "side-new-pl", "plus", 15.0, false).on_click(cx.listener(|this, _e, _w, cx| {
                         this.ask_new_playlist(Vec::new());
                         cx.notify();
-                    }))),
-            )
-            .child(lists)
+                    })))
+            }))
+            .children((!compact).then(|| lists))
             .child(div().flex_1())
-            .child(
+            .children((!compact).then(|| {
                 div()
                     .flex()
                     .flex_col()
-                    .gap_of(8.0)
+                    .gap_of(6.0)
                     .p(px(14.0))
                     .rounded(px(th.md))
                     .bg(th.surface)
-                    .child(div().text_size(px(th.body())).font_weight(FontWeight::SEMIBOLD).child("Made by you."))
+                    .child(div().text_size(px(th.body())).font_weight(FontWeight::SEMIBOLD).child("Smart playlists"))
+                    .child(div().text_size(px(th.meta())).text_color(th.muted).child("Saved searches that fill themselves."))
                     .child(
                         div()
                             .id("side-smart")
+                            .mt_of(2.0)
                             .text_size(px(th.meta()))
-                            .text_color(th.muted)
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(th.accent)
                             .cursor_pointer()
-                            .hover(|s| s.text_color(th.accent))
-                            .child("Create a smart playlist +")
+                            .child("New smart playlist +")
                             .on_click(cx.listener(|this, _e, _w, cx| {
-                                this.ask_new_playlist(Vec::new());
+                                this.ask_smart_playlist(String::new());
                                 cx.notify();
                             })),
-                    ),
-            )
-            .child(
+                    )
+            }))
+            .children((!compact).then(|| {
                 div()
                     .flex()
                     .items_center()
@@ -250,8 +271,8 @@ impl Echo {
                     .mt_of(16.0)
                     .pad4(0.0, 0.0, 0.0, 10.0)
                     .child(div().size(px(7.0)).flex_none().rounded_full().bg(th.accent))
-                    .child(div().text_size(px(th.meta())).text_color(th.muted).child("All music on this device")),
-            )
+                    .child(div().text_size(px(th.meta())).text_color(th.muted).child("All music on this device"))
+            }))
             .child(self.nav_item(cx, "settings", "Settings", View::Settings, None))
     }
 
@@ -392,6 +413,8 @@ impl Echo {
             )
             .child(ctl(&th, "queue-btn", "queue", 17.0, self.queue_open).on_click(cx.listener(|this, _ev, _window, cx| {
                 this.queue_open = !this.queue_open;
+                this.settings.queue_open = this.queue_open;
+                echo_core::store::save_settings(&this.dirs.config, &this.settings);
                 cx.notify();
             })))
             .child(ctl(&th, "lyrics-btn", "mic", 17.0, self.lyrics_open).on_click(cx.listener(|this, _ev, _window, cx| {
@@ -753,11 +776,14 @@ impl Echo {
                 .relative()
                 .flex()
                 .flex_col()
+                .justify_end()
                 .gap_of(6.0)
-                .pb(px(7.0))
-                .mr(px(26.0))
+                .pb(px(9.0))
+                .mr(px(40.0))
+                .h(px(40.0))
+                .px(px(2.0))
                 .cursor_pointer()
-                .text_size(px(th.body()))
+                .text_size(px(th.rem(1.0)))
                 .font_weight(if on { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
                 .text_color(if on { th.accent } else { th.muted })
                 .hover(|s| s.text_color(th.text))
@@ -1166,7 +1192,15 @@ impl Render for Echo {
                     .min_w_0()
                     .h_full()
                     .child(self.top_bar(cx, vw))
-                    .child(div().flex_1().min_h_0().overflow_hidden().pad4(24.0, 0.0, 24.0, 0.0).child(main))
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_h_0()
+                            .flex()
+                            .child(div().flex_1().min_w_0().overflow_hidden().pad4(24.0, 0.0, 24.0, 0.0).child(main))
+                            .children(if self.queue_open { Some(self.drawer(cx, &now, vh)) } else { None }),
+                    )
                     .child(self.player_bar(cx, &now, vw)),
             )
             .children(if self.lyrics_open { Some(self.lyrics_view(cx, &now, vh)) } else { None })

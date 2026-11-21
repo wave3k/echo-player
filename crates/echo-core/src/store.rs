@@ -65,6 +65,10 @@ pub struct Settings {
     pub keep_going: bool,
     /// Zoom de l'interface, en pour cent (90, 100, 110 ou 125).
     pub zoom: u32,
+    /// Le tiroir de droite est ouvert.
+    pub queue_open: bool,
+    /// La barre latérale est réduite aux icônes.
+    pub sidebar_compact: bool,
     /// Pochettes cherchées en ligne (MusicBrainz, Deezer) pour les morceaux sans pochette.
     pub covers_online: bool,
     /// Pochette voulue : "auto" (album s'il est dans les tags, sinon single), "album" ou "single".
@@ -126,6 +130,8 @@ impl Default for Settings {
             lyrics_online: false,
             keep_going: false,
             zoom: 100,
+            queue_open: false,
+            sidebar_compact: false,
             covers_online: false,
             covers_prefer: "auto".into(),
             visualizer: "bars".into(),
@@ -209,6 +215,8 @@ impl Settings {
     /// L'interface peut envoyer une copie périmée, qui ne doit rien effacer.
     pub fn keep_core_from(&mut self, current: &Settings) {
         self.keep_going = current.keep_going;
+        self.queue_open = current.queue_open;
+        self.sidebar_compact = current.sidebar_compact;
         self.folders = current.folders.clone();
         self.last_track = current.last_track.clone();
         self.last_position_ms = current.last_position_ms;

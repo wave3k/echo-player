@@ -520,8 +520,8 @@ impl Echo {
             .child(div().flex_1().text_size(px(th.section())).font_weight(FontWeight::SEMIBOLD).child("All tracks"))
             .child(self.search_box(cx, (vw * 0.26).clamp(180.0, 320.0), Some("Find in this album")));
 
-        // La page : les morceaux à gauche, la file à droite (comme la maquette).
-        let queue_open = self.queue_open && vw > 1180.0;
+        // La file vit dans le tiroir de droite (global) : la page garde toute la largeur.
+        let queue_open = false;
         let tracks_col = div()
             .flex()
             .flex_col()

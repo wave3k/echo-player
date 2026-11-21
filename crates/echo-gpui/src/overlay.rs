@@ -28,7 +28,10 @@ pub enum PromptAct {
 pub struct Prompt {
     pub title: String,
     pub text: String,
-    pub input: Option<Field>,
+    /// Un ou deux champs : le nom, puis (playlist intelligente) la règle de recherche.
+    pub inputs: Vec<Field>,
+    /// Libellé du second champ, s'il y en a un.
+    pub second_label: Option<&'static str>,
     /// Boutons de gauche à droite : libellé, principal ou non, effet.
     pub actions: Vec<(&'static str, bool, PromptAct)>,
 }
@@ -146,7 +149,8 @@ impl Echo {
         self.ask(Prompt {
             title: "Nouvelle playlist".into(),
             text: "Donne-lui un nom.".into(),
-            input: Some(Field::new(&format!("Playlist {}", self.playlists.len() + 1))),
+            inputs: vec![Field::new(&format!("Playlist {}", self.playlists.len() + 1))],
+            second_label: None,
             actions: vec![("Cancel", false, PromptAct::Cancel), ("Create", true, PromptAct::CreatePlaylist(tracks))],
         });
     }
@@ -159,21 +163,35 @@ impl Echo {
         self.ask(Prompt {
             title: "Enregistrer la file".into(),
             text: "La file d'attente devient une playlist. Donne-lui un nom.".into(),
-            input: Some(Field::new(&format!("Playlist {}", self.playlists.len() + 1))),
+            inputs: vec![Field::new(&format!("Playlist {}", self.playlists.len() + 1))],
+            second_label: None,
             actions: vec![("Cancel", false, PromptAct::Cancel), ("Enregistrer", true, PromptAct::SaveQueue)],
         });
     }
 
     pub fn ask_smart_playlist(&mut self, query: String) {
         let q = query.trim().to_string();
-        if q.is_empty() {
-            return;
-        }
-        let name = if q.chars().count() <= 40 { q.clone() } else { "My selection".to_string() };
+        let count = if q.is_empty() { 0 } else { self.search_rows(&q).len() };
+        let (name, text) = if q.is_empty() {
+            (
+                "My selection".to_string(),
+                "A saved search: name it, and write the rule that fills it (example: artist:ninho year>2018). It updates itself as your library grows.".to_string(),
+            )
+        } else {
+            (
+                if q.chars().count() <= 40 { q.clone() } else { "My selection".to_string() },
+                format!(
+                    "{} song{} match this search today. Every song that matches later joins it too.",
+                    count,
+                    if count > 1 { "s" } else { "" }
+                ),
+            )
+        };
         self.ask(Prompt {
-            title: "Playlist intelligente".into(),
-            text: "It fills itself with the songs that match this search, even ones added later. Give it a name.".into(),
-            input: Some(Field::new(&name)),
+            title: "New smart playlist".into(),
+            text,
+            inputs: vec![Field::new(&name), Field::new(&q)],
+            second_label: Some("Songs that match (artist:ninho  year>2018  is:favorite…)"),
             actions: vec![("Cancel", false, PromptAct::Cancel), ("Create", true, PromptAct::SmartPlaylist(q))],
         });
     }
@@ -183,7 +201,8 @@ impl Echo {
         self.ask(Prompt {
             title: "Edit the search".into(),
             text: "Matching songs fill the playlist (example: artist:ninho year>2018).".into(),
-            input: Some(Field::new(&q)),
+            inputs: vec![Field::new(&q)],
+            second_label: None,
             actions: vec![("Cancel", false, PromptAct::Cancel), ("Save", true, PromptAct::EditQuery(pl_id.to_string()))],
         });
     }
@@ -193,7 +212,8 @@ impl Echo {
         self.ask(Prompt {
             title: "Quit Groove?".into(),
             text: "Playback will stop.".into(),
-            input: None,
+            inputs: Vec::new(),
+            second_label: None,
             actions: vec![("Cancel", false, PromptAct::Cancel), ("Quit", true, PromptAct::Quit)],
         });
     }
@@ -214,7 +234,8 @@ impl Echo {
         self.ask(Prompt {
             title: "Rename the playlist".into(),
             text: "New name:".into(),
-            input: Some(Field::new(&pl.name)),
+            inputs: vec![Field::new(&pl.name)],
+            second_label: None,
             actions: vec![("Cancel", false, PromptAct::Cancel), ("Rename", true, PromptAct::Rename(pl_id.to_string()))],
         });
     }
@@ -224,13 +245,14 @@ impl Echo {
         self.ask(Prompt {
             title: "Delete the playlist?".into(),
             text: format!("« {} » will be deleted. The files stay on your disk.", pl.name),
-            input: None,
+            inputs: Vec::new(),
+            second_label: None,
             actions: vec![("Cancel", false, PromptAct::Cancel), ("Delete", true, PromptAct::Delete(pl_id.to_string()))],
         });
     }
 
     /// Une boîte de dialogue validée : `value` est le texte saisi (champ non vide).
-    pub fn run_prompt(&mut self, act: PromptAct, value: Option<String>) {
+    pub fn run_prompt(&mut self, act: PromptAct, value: Option<String>, second: Option<String>) {
         let name = value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         match act {
             PromptAct::Cancel => {}
@@ -248,9 +270,11 @@ impl Echo {
                     self.toast(format!("Queue saved to « {name} »."));
                 }
             }
-            PromptAct::SmartPlaylist(q) => {
+            PromptAct::SmartPlaylist(_) => {
                 if let Some(name) = name {
-                    self.create_playlist(&name, Vec::new(), Some(q));
+                    // La règle vient du second champ ; à défaut, le nom en tient lieu.
+                    let rule = second.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).unwrap_or_else(|| name.clone());
+                    self.create_playlist(&name, Vec::new(), Some(rule));
                     self.view = View::Playlists;
                     self.toast(format!("Smart playlist « {name} » created."));
                 }
@@ -327,7 +351,7 @@ impl Echo {
             }
             Some(Overlay::Prompt(p)) => {
                 let mut result = Edit::Ignored;
-                if let Some(f) = &mut p.input {
+                if let Some(f) = p.inputs.last_mut() {
                     if let Some(t) = clip {
                         f.insert(t.lines().next().unwrap_or(""));
                     }
@@ -351,9 +375,10 @@ impl Echo {
     /// Entrée : le bouton principal de la boîte de dialogue.
     fn confirm_prompt(&mut self) {
         let Some(Overlay::Prompt(p)) = self.overlay.take() else { return };
-        let value = p.input.as_ref().map(|f| f.text.clone());
+        let value = p.inputs.first().map(|f| f.text.clone());
+        let second = p.inputs.get(1).map(|f| f.text.clone());
         if let Some((_, _, act)) = p.actions.into_iter().find(|(_, primary, _)| *primary) {
-            self.run_prompt(act, value);
+            self.run_prompt(act, value, second);
         }
     }
 
@@ -552,6 +577,7 @@ impl Echo {
             .id("menu-scrim")
             .absolute()
             .inset_0()
+            .occlude()
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _e: &MouseDownEvent, _w, cx| {
                 this.overlay = None;
                 cx.notify();
@@ -588,8 +614,9 @@ impl Echo {
             let b = if *primary { primary_btn(&th, ("prompt-btn", i), None, label).pad_xy(18.0, 11.0) } else { ghost_btn(&th, ("prompt-btn", i), None, label, false) };
             buttons = buttons.child(b.on_click(cx.listener(move |this, _e, _w, cx| {
                 if let Some(Overlay::Prompt(p)) = this.overlay.take() {
-                    let value = p.input.map(|f| f.text);
-                    this.run_prompt(act.clone(), value);
+                    let value = p.inputs.first().map(|f| f.text.clone());
+                    let second = p.inputs.get(1).map(|f| f.text.clone());
+                    this.run_prompt(act.clone(), value, second);
                 }
                 cx.notify();
             })));
@@ -607,10 +634,15 @@ impl Echo {
             .shadow(vec![BoxShadow { color: gpui::hsla(0.0, 0.0, 0.0, 0.4), offset: point(px(0.0), px(14.0)), blur_radius: px(34.0), spread_radius: px(0.0) }])
             .child(div().text_size(px(th.rem(1.2))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(p.title.clone())))
             .child(div().mt_of(8.0).text_size(px(th.rem(0.88))).text_color(th.muted).line_height(gpui::relative(1.5)).child(SharedString::from(p.text.clone())));
-        if let Some(f) = &p.input {
+        for (i, f) in p.inputs.iter().enumerate() {
+            if i == 1 {
+                if let Some(label) = p.second_label {
+                    body = body.child(div().mt_of(14.0).text_size(px(th.rem(0.76))).text_color(th.muted2).child(label));
+                }
+            }
             body = body.child(
                 div()
-                    .mt_of(14.0)
+                    .mt_of(if i == 0 { 14.0 } else { 6.0 })
                     .w_full()
                     .pad_xy(12.0, 10.0)
                     .rounded(px(th.soft))
@@ -618,13 +650,14 @@ impl Echo {
                     .border_color(alpha(th.accent, 0.6))
                     .bg(th.surface2)
                     .text_size(px(th.rem(0.92)))
-                    .child(field::render(&th, f, true, "")),
+                    .child(field::render(&th, f, i == p.inputs.len() - 1, if i == 0 { "" } else { "artist:ninho year>2018" })),
             );
         }
         div()
             .id("prompt-scrim")
             .absolute()
             .inset_0()
+            .occlude()
             .flex()
             .items_center()
             .justify_center()

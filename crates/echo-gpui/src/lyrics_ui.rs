@@ -35,7 +35,6 @@ impl Echo {
             None => (SharedString::from("Nothing playing"), SharedString::from("—"), None),
         };
 
-        // ---------------------------------------------------------------- en-tête
         let source = match &self.lyrics {
             Some(l) => match l.source.as_str() {
                 "lrc" => "From the .lrc file",
@@ -46,33 +45,40 @@ impl Echo {
             None => "",
         };
         let synced = matches!(&self.lyrics, Some(l) if l.synced.as_ref().is_some_and(|s| !s.is_empty()));
-        let head = div()
-            .relative()
-            .flex()
-            .items_center()
-            .gap_of(14.0)
-            .pad_xy(26.0, 18.0)
+
+        // ---------------------------------------------------------------- en-tête
+        // La croix flotte seule : le titre, l'artiste et la pochette défilent avec les
+        // paroles (comme dans la première version), ils ne mangent plus le haut de l'écran.
+        let close = div()
+            .absolute()
+            .top_0()
+            .right_0()
+            .p(px(18.0))
             .child(
                 div()
-                    .size(px(58.0))
-                    .flex_none()
+                    .id("lyr-close")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(36.0))
                     .rounded(px(th.soft))
-                    .overflow_hidden()
-                    .shadow_lg()
-                    .child(cover_fill(&th, cover.as_ref(), th.soft)),
+                    .text_color(rgba(0xffffffff))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(white(0.12)))
+                    .child(icon("close", 19.0, rgba(0xffffffff)))
+                    .on_click(cx.listener(|this, _e, _w, cx| {
+                        this.lyrics_open = false;
+                        cx.notify();
+                    })),
             )
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().truncate().text_size(px(th.rem(1.18))).font_weight(FontWeight::SEMIBOLD).text_color(rgba(0xffffffff)).child(title.clone()))
-                    .child(div().truncate().text_size(px(th.rem(0.94))).text_color(white(0.7)).child(if artist.is_empty() { SharedString::from("—") } else { artist.clone() })),
-            )
-            .child({
-                let mut tools = div().flex().items_center().gap_of(10.0);
-                if synced {
-                    let on = self.lyrics_calibrating;
-                    tools = tools.child(
+                    .flex()
+                    .items_center()
+                    .gap_of(10.0)
+                    .mt(px(8.0))
+                    .children(synced.then(|| {
+                        let on = self.lyrics_calibrating;
                         div()
                             .id("lyr-calibrate")
                             .flex()
@@ -91,30 +97,10 @@ impl Echo {
                             .on_click(cx.listener(|this, _e, _w, cx| {
                                 this.lyrics_calibrating = !this.lyrics_calibrating;
                                 cx.notify();
-                            })),
-                    );
-                }
-                if !source.is_empty() {
-                    tools = tools.child(div().text_size(px(th.rem(0.82))).text_color(white(0.55)).child(source));
-                }
-                tools.child(
-                    div()
-                        .id("lyr-close")
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(36.0))
-                        .rounded(px(th.soft))
-                        .text_color(rgba(0xffffffff))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(white(0.12)))
-                        .child(icon("close", 19.0, rgba(0xffffffff)))
-                        .on_click(cx.listener(|this, _e, _w, cx| {
-                            this.lyrics_open = false;
-                            cx.notify();
-                        })),
-                )
-            });
+                            }))
+                    }))
+                    .children((!source.is_empty()).then(|| div().text_size(px(th.rem(0.8))).text_color(white(0.55)).child(source))),
+            );
 
         // ------------------------------------------------------- barre de calage
         let bar: Option<AnyElement> = if synced && self.lyrics_calibrating {
@@ -201,6 +187,31 @@ impl Echo {
                 let mut list = div().id("lyrics-body").flex_1().min_h_0().overflow_hidden().flex().flex_col().items_center();
                 // Un bloc intérieur décalé : c'est lui qui « défile », en douceur.
                 let mut inner = div().flex().flex_col().w_full().items_center();
+                inner = inner.child(
+                    div()
+                        .w_full()
+                        .max_w(px(980.0))
+                        .flex()
+                        .items_center()
+                        .gap_of(16.0)
+                        .px(px(28.0))
+                        .mb(px(38.0))
+                        .child(
+                            div()
+                                .size(px(64.0))
+                                .flex_none()
+                                .rounded(px(th.soft))
+                                .overflow_hidden()
+                                .shadow_lg()
+                                .child(cover_fill(&th, cover.as_ref(), th.soft)),
+                        )
+                        .child(
+                            div()
+                                .min_w_0()
+                                .child(div().truncate().text_size(px(th.rem(1.15))).font_weight(FontWeight::SEMIBOLD).child(title.clone()))
+                                .child(div().truncate().text_size(px(th.rem(0.95))).text_color(white(0.65)).child(if artist.is_empty() { SharedString::from("—") } else { artist.clone() })),
+                        ),
+                );
                 for (i, Line { ms, text }) in lines.iter().enumerate() {
                     let dist = cur.map(|c| i.abs_diff(c));
                     let is_now = dist == Some(0);
@@ -308,6 +319,9 @@ impl Echo {
             .id("lyrics-page")
             .absolute()
             .inset_0()
+            .occlude()
+            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|_this, _e, _w, cx| cx.stop_propagation()))
+            .on_mouse_down(gpui::MouseButton::Right, cx.listener(|_this, _e, _w, cx| cx.stop_propagation()))
             .flex()
             .flex_col()
             .text_color(rgba(0xffffffff))
@@ -360,7 +374,7 @@ impl Echo {
                     .flex()
                     .flex_col()
                     .size_full()
-                    .child(head)
+                    .child(close)
                     .children(bar)
                     .child(
                         // Le corps, avec un fondu en haut et en bas : les lignes qui sortent
