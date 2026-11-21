@@ -307,12 +307,16 @@ pub struct Echo {
     pub lyrics: Option<Lyrics>,
     /// Recherche de paroles en ligne en cours pour ce morceau (évite les doublons).
     pub lyrics_busy: Option<String>,
+    /// Le fond de l'écran des paroles : la pochette floutée, calculée pour ce morceau.
+    pub lyrics_bg: Option<std::path::PathBuf>,
     /// Calages faits à la main pour le morceau affiché (clips plus longs que le son).
     pub lyrics_anchors: Vec<echo_core::lyrics::Anchor>,
     /// Mode « Caler » : un clic sur une ligne dit qu'elle est chantée maintenant.
     pub lyrics_calibrating: bool,
     /// Défilement de la page de paroles, et dernière ligne suivie.
     pub lyrics_scroll: gpui::ScrollHandle,
+    /// Position verticale du bloc de paroles, interpolée à chaque image (défilement fluide).
+    pub lyrics_scroll_y: f32,
     pub lyrics_active: Option<usize>,
     /// Spectre lissé, de 0 à 1 par bande (montée vive, descente lente).
     pub shown: Vec<f32>,
@@ -456,9 +460,11 @@ impl Echo {
             lyrics_for: None,
             lyrics: None,
             lyrics_busy: None,
+            lyrics_bg: None,
             lyrics_anchors: Vec::new(),
             lyrics_calibrating: false,
             lyrics_scroll: gpui::ScrollHandle::new(),
+            lyrics_scroll_y: 0.0,
             lyrics_active: None,
             shown: vec![0.0; 32],
             focus: cx.focus_handle(),
@@ -1086,6 +1092,13 @@ impl Echo {
         };
         self.lyrics_anchors = store::load_lyrics_sync(&self.dirs.config).get(&track.id).cloned().unwrap_or_default();
         self.lyrics_active = None;
+        self.lyrics_bg = None;
+        if let Some(cover) = track.cover.as_deref() {
+            let path = self.dirs.cover_file(cover);
+            if path.is_file() {
+                self.prepare_lyrics_bg(&path);
+            }
+        }
         // Disque (fichier .lrc voisin, tag du fichier) ou cache des recherches passées.
         if let Some(l) = find_lyrics(&self.dirs, &track) {
             self.lyrics = Some(l);
@@ -1124,6 +1137,33 @@ impl Echo {
         .detach();
     }
 
+    /// Prépare le fond de l'écran des paroles : la pochette réduite à quelques pixels et
+    /// floutée, puis enregistrée. Agrandie par le moteur d'affichage, elle donne un vrai
+    /// flou lisse, sans les traînées d'un empilement de copies.
+    pub fn prepare_lyrics_bg(&mut self, cover: &std::path::Path) {
+        let dir = self.dirs.my_covers().join("lyrics-bg");
+        let _ = std::fs::create_dir_all(&dir);
+        let name = cover.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let out = dir.join(format!("{name}.jpg"));
+        if out.is_file() {
+            self.lyrics_bg = Some(out);
+            return;
+        }
+        let Ok(bytes) = std::fs::read(cover) else { return };
+        let Some(img) = image::load_from_memory(&bytes).ok() else { return };
+        // 48 px de côté : assez pour garder les couleurs, trop peu pour garder un détail.
+        let small = img.resize_to_fill(48, 48, image::imageops::FilterType::Triangle);
+        let small = image::imageops::blur(&small, 2.0);
+        let mut file = match std::fs::File::create(&out) {
+            Ok(f) => f,
+            Err(_) => return,
+        };
+        let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 80);
+        if enc.encode_image(&small).is_ok() {
+            self.lyrics_bg = Some(out);
+        }
+    }
+
     /// Garde les calages du morceau affiché (lyrics_sync.json).
     pub fn save_lyrics_anchors(&self) {
         let Some(id) = self.lyrics_for.clone() else { return };
@@ -1137,6 +1177,34 @@ impl Echo {
     }
 
     /// « Caler » : la ligne cliquée est chantée à la position actuelle du fichier.
+    /// Le défilement des paroles : on vise la ligne chantée au centre et on y va en douceur.
+    /// Appelé à chaque image par la boucle de rendu ; renvoie vrai quand ça bouge encore.
+    pub fn tick_lyrics(&mut self) -> bool {
+        if !self.lyrics_open {
+            return false;
+        }
+        let Some(lines) = self.lyrics.as_ref().and_then(|l| l.synced.as_ref()) else { return false };
+        if lines.is_empty() {
+            return false;
+        }
+        let pos = self.now.lock().unwrap().position_ms;
+        let t = echo_core::lyrics::lyric_time(&self.lyrics_anchors, pos).max(0) as u64;
+        let cur = lines.iter().rposition(|line| line.ms <= t);
+        let target = match cur {
+            Some(c) => 200.0 + c as f32 * 108.0,
+            None => 200.0,
+        };
+        self.lyrics_active = cur;
+        let diff = target - self.lyrics_scroll_y;
+        if diff.abs() < 0.6 {
+            self.lyrics_scroll_y = target;
+            return false;
+        }
+        // 0,22 par image : environ 12 images pour rejoindre la ligne, sans à-coup.
+        self.lyrics_scroll_y += diff * 0.22;
+        true
+    }
+
     /// La ligne chantée a changé : on garde laquelle (le défilement la suit).
     pub fn follow_lyric(&mut self, line: Option<usize>) {
         self.lyrics_active = line;

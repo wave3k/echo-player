@@ -1,13 +1,13 @@
 //! L'écran des paroles, comme dans la version Tauri : la pochette du morceau en fond,
-//! floutée et assombrie, les lignes en grand au centre, la ligne chantée en surbrillance,
-//! et le calage à la main pour les clips plus longs que le son.
+//! floutée et assombrie, les lignes en grand, la ligne chantée au centre, et le calage
+//! à la main pour les clips plus longs que le son.
 
 use crate::app::{Echo, Now};
 use crate::browse_ui::cover_fill;
 use crate::theme::alpha;
 use crate::ui::*;
-use echo_core::lyrics::{self, Anchor, Line};
-use gpui::{div, prelude::*, px, rgba, AnyElement, Context, FontWeight, Rgba, SharedString};
+use echo_core::lyrics::{self, Line};
+use gpui::{div, prelude::*, px, rgba, AnyElement, Context, FontWeight, Rgba, SharedString, Styled};
 
 /// Un blanc translucide (l'écran des paroles est toujours sur fond sombre).
 fn white(a: f32) -> Rgba {
@@ -19,56 +19,11 @@ fn black(a: f32) -> Rgba {
     Rgba { a, ..rgba(0x000000ff) }
 }
 
-/// Le fond : la pochette du morceau, très agrandie, floutée et assombrie.
-/// GPUI 0.2.2 n'a pas de flou d'image : on l'obtient avec des copies décalées et très
-/// transparentes, ce qui donne le même « halo de couleurs » que la version Tauri.
-fn blurred_backdrop(th: &crate::theme::Theme, cover: Option<&std::path::PathBuf>) -> AnyElement {
-    let layer = div()
-        .absolute()
-        .inset_0()
-        .overflow_hidden()
-        .bg(th.bg)
-        // Assombrissement général, puis dégradé vertical comme la maquette Tauri.
-        .child(div().absolute().inset_0().bg(black( 0.42)));
-    match cover {
-        Some(path) => {
-            let mut stack = div().absolute().inset_0().overflow_hidden();
-            // Neuf copies de la pochette, décalées et tronquées : un flou bon marché.
-            for (i, (dx, dy)) in [(-3.0, -3.0), (0.0, -4.0), (3.0, -3.0), (-4.0, 0.0), (0.0, 0.0), (4.0, 0.0), (-3.0, 3.0), (0.0, 4.0), (3.0, 3.0)]
-                .into_iter()
-                .enumerate()
-            {
-                stack = stack.child(
-                    div()
-                        .absolute()
-                        .top(px(dy * 9.0))
-                        .left(px(dx * 9.0))
-                        .right(px(-dx * 9.0))
-                        .bottom(px(-dy * 9.0))
-                        .opacity(if i == 4 { 0.30 } else { 0.10 })
-                        .child(cover_fill(th, Some(path), 0.0)),
-                );
-            }
-            layer.child(stack)
-        }
-        None => layer
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .bg(gpui::linear_gradient(
-                        160.0,
-                        gpui::linear_color_stop(th.accent, 0.0),
-                        gpui::linear_color_stop(th.accent2, 1.0),
-                    ))
-                    .opacity(0.30),
-            )
-            // Deux taches larges et très transparentes : le « halo » du flou, même sans photo.
-            .child(div().absolute().left(px(-160.0)).top(px(-120.0)).size(px(620.0)).rounded_full().bg(th.accent).opacity(0.10))
-            .child(div().absolute().right(px(-200.0)).bottom(px(-140.0)).size(px(700.0)).rounded_full().bg(th.accent2).opacity(0.09)),
-    }
-    .into_any_element()
-}
+/// Hauteur fixe d'une ligne (deux rangées au plus) : c'est ce qui empêche les lignes
+/// de se chevaucher quand le texte passe sur deux lignes.
+const LINE_H: f32 = 108.0;
+/// Hauteur du bloc au-dessus du texte, pour que la ligne chantée arrive au centre.
+const TOP_PAD: f32 = 200.0;
 
 impl Echo {
     pub fn lyrics_view(&mut self, cx: &mut Context<Self>, now: &Now) -> AnyElement {
@@ -96,17 +51,25 @@ impl Echo {
             .flex()
             .items_center()
             .gap_of(14.0)
-            .pad_xy(24.0, 16.0)
-            .child(div().size(px(54.0)).flex_none().rounded(px(th.soft)).overflow_hidden().shadow_lg().child(cover_fill(&th, cover.as_ref(), th.soft)))
+            .pad_xy(26.0, 18.0)
+            .child(
+                div()
+                    .size(px(58.0))
+                    .flex_none()
+                    .rounded(px(th.soft))
+                    .overflow_hidden()
+                    .shadow_lg()
+                    .child(cover_fill(&th, cover.as_ref(), th.soft)),
+            )
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(div().truncate().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).text_color(rgba(0xffffffff)).child(title.clone()))
-                    .child(div().truncate().text_size(px(th.rem(0.9))).text_color(white( 0.7)).child(if artist.is_empty() { SharedString::from("—") } else { artist.clone() })),
+                    .child(div().truncate().text_size(px(th.rem(1.18))).font_weight(FontWeight::SEMIBOLD).text_color(rgba(0xffffffff)).child(title.clone()))
+                    .child(div().truncate().text_size(px(th.rem(0.94))).text_color(white(0.7)).child(if artist.is_empty() { SharedString::from("—") } else { artist.clone() })),
             )
             .child({
-                let mut tools = div().flex().items_center().gap_of(8.0);
+                let mut tools = div().flex().items_center().gap_of(10.0);
                 if synced {
                     let on = self.lyrics_calibrating;
                     tools = tools.child(
@@ -115,13 +78,13 @@ impl Echo {
                             .flex()
                             .items_center()
                             .gap_of(6.0)
-                            .pad_xy(12.0, 6.0)
+                            .pad_xy(13.0, 7.0)
                             .rounded_full()
                             .border_1()
-                            .border_color(white( 0.25))
-                            .bg(if on { rgba(0xffffffff) } else { white( 0.09) })
+                            .border_color(white(0.25))
+                            .bg(if on { rgba(0xffffffff) } else { white(0.09) })
                             .text_color(if on { rgba(0x000000ff) } else { rgba(0xffffffff) })
-                            .text_size(px(th.meta()))
+                            .text_size(px(th.rem(0.86)))
                             .cursor_pointer()
                             .child(icon("clock", 14.0, if on { rgba(0x000000ff) } else { rgba(0xffffffff) }))
                             .child(if on { "Done" } else { "Sync" })
@@ -132,26 +95,25 @@ impl Echo {
                     );
                 }
                 if !source.is_empty() {
-                    tools = tools.child(div().text_size(px(th.meta())).text_color(white( 0.55)).child(source));
+                    tools = tools.child(div().text_size(px(th.rem(0.82))).text_color(white(0.55)).child(source));
                 }
-                tools
-                    .child(
-                        div()
-                            .id("lyr-close")
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(34.0))
-                            .rounded(px(th.soft))
-                            .text_color(rgba(0xffffffff))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(white( 0.12)))
-                            .child(icon("close", 18.0, rgba(0xffffffff)))
-                            .on_click(cx.listener(|this, _e, _w, cx| {
-                                this.lyrics_open = false;
-                                cx.notify();
-                            })),
-                    )
+                tools.child(
+                    div()
+                        .id("lyr-close")
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(36.0))
+                        .rounded(px(th.soft))
+                        .text_color(rgba(0xffffffff))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(white(0.12)))
+                        .child(icon("close", 19.0, rgba(0xffffffff)))
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            this.lyrics_open = false;
+                            cx.notify();
+                        })),
+                )
             });
 
         // ------------------------------------------------------- barre de calage
@@ -160,22 +122,22 @@ impl Echo {
             Some(
                 div()
                     .relative()
-                    .mx(px(24.0))
-                    .mb(px(6.0))
-                    .p(px(10.0))
+                    .mx(px(26.0))
+                    .mb(px(4.0))
+                    .p(px(11.0))
                     .rounded(px(th.md))
-                    .bg(black( 0.30))
+                    .bg(black(0.34))
                     .border_1()
-                    .border_color(white( 0.12))
+                    .border_color(white(0.13))
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap_of(12.0)
+                    .gap_of(14.0)
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(th.rem(0.86)))
-                            .text_color(white( 0.85))
+                            .text_size(px(th.rem(0.9)))
+                            .text_color(white(0.88))
                             .child("Click the line at the moment it is sung: everything is aligned from there."),
                     )
                     .child(
@@ -210,48 +172,45 @@ impl Echo {
         };
 
         // ------------------------------------------------------------------ corps
-        let lyrics_anchor = &self.lyrics_anchors;
         let body: AnyElement = match &self.lyrics {
             Some(l) if l.synced.as_ref().is_some_and(|s| !s.is_empty()) => {
                 let lines: &Vec<Line> = l.synced.as_ref().unwrap();
                 // Le temps des paroles, calages compris.
-                let t = lyrics::lyric_time(lyrics_anchor, now.position_ms).max(0) as u64;
+                let t = lyrics::lyric_time(&self.lyrics_anchors, now.position_ms).max(0) as u64;
                 let cur = lines.iter().rposition(|line| line.ms <= t);
-                if self.lyrics_active != cur {
-                    // La ligne chantée vient au tiers haut de l'écran (+1 : l'espace du haut).
-                    self.lyrics_active = cur;
-                    if let Some(c) = cur {
-                        self.lyrics_scroll.scroll_to_item(c + 1);
-                    }
-                }
-                let mut list = div().id("lyrics-body").track_scroll(&self.lyrics_scroll).flex_1().min_h_0().overflow_y_scroll().flex().flex_col();
-                // De l'air en haut et en bas : la ligne chantée peut venir au centre.
-                list = list.child(div().h(px(260.0)).flex_none());
+                // La ligne chantée vient au centre : on décale le bloc de TOP_PAD + n × LINE_H,
+                // la moitié de la hauteur d'écran étant compensée par le centrage vertical.
+                let shift = match cur {
+                    Some(c) => TOP_PAD + (c as f32) * LINE_H,
+                    None => TOP_PAD,
+                };
+                let mut list = div().id("lyrics-body").flex_1().min_h_0().overflow_hidden().flex().flex_col();
+                // Un bloc intérieur décalé : c'est lui qui « défile », en douceur.
+                let mut inner = div().flex().flex_col().w_full();
                 for (i, Line { ms, text }) in lines.iter().enumerate() {
                     let dist = cur.map(|c| i.abs_diff(c));
                     let is_now = dist == Some(0);
                     let color = if is_now {
                         rgba(0xffffffff)
                     } else if dist == Some(1) {
-                        white( 0.78)
+                        white(0.62)
                     } else {
-                        white( if dist.is_some_and(|d| d < 4) { 0.45 } else { 0.32 })
+                        white(if dist.is_some_and(|d| d < 4) { 0.34 } else { 0.22 })
                     };
                     let line_ms = *ms;
-                    let calib = self.lyrics_calibrating;
                     let row = div()
                         .id(("lyr", i))
                         .w_full()
-                        .max_w(px(980.0))
-                        .mx_auto()
-                        .px(px(28.0))
-                        .mb(px(14.0))
+                        .h(px(LINE_H))
+                        .flex()
+                        .items_center()
+                        .px(px(48.0))
                         .cursor_pointer()
                         .text_color(color)
-                        .text_size(px(if is_now { th.rem(2.05) } else { th.rem(1.55) }))
+                        .text_size(px(if is_now { th.rem(2.6) } else { th.rem(1.95) }))
                         .font_weight(if is_now { FontWeight::BOLD } else { FontWeight::SEMIBOLD })
-                        .line_height(gpui::relative(1.28))
-                        .hover(|s| s.text_color(white( 0.85)))
+                        .line_height(gpui::relative(1.22))
+                        .hover(|s| s.text_color(white(0.8)))
                         .on_click(cx.listener(move |this, _e, _w, cx| {
                             if this.lyrics_calibrating {
                                 this.anchor_lyric(line_ms);
@@ -266,16 +225,22 @@ impl Echo {
                             }
                             cx.notify();
                         }))
-                        .child(if text.trim().is_empty() { SharedString::from("♪") } else { SharedString::from(text.clone()) });
-                    list = list.child(if anim && is_now {
-                        crate::motion::rise(row, SharedString::from(format!("lyr-now-{i}")), true)
-                    } else if anim {
-                        crate::motion::fade(row, SharedString::from(format!("lyr-{i}")), true)
-                    } else {
-                        row.into_any_element()
-                    });
+                        .child(
+                            div()
+                                .max_w(px(1100.0))
+                                .child(if text.trim().is_empty() { SharedString::from("♪") } else { SharedString::from(text.clone()) }),
+                        );
+                    inner = inner.child(row);
                 }
-                list.child(div().h(px(320.0)).flex_none()).into_any_element()
+
+                // Le défilement est interpolé par `tick_lyrics` à chaque image : le bloc glisse
+                // sans à-coup vers la ligne chantée. Sans animations, il saute d'un coup.
+                let y = if anim { self.lyrics_scroll_y } else { shift };
+                let block = inner.mt(px(-y)).into_any_element();
+                let _ = shift;
+                // `overflow_hidden` sur le parent + translation du bloc : la ligne chantée
+                // arrive au milieu, et le texte au-dessus sort par le haut.
+                list.child(block).into_any_element()
             }
             Some(l) if l.plain.as_ref().is_some_and(|p| !p.trim().is_empty()) => {
                 let text = l.plain.clone().unwrap_or_default();
@@ -288,13 +253,13 @@ impl Echo {
                     .justify_center()
                     .child(
                         div()
-                            .max_w(px(820.0))
+                            .max_w(px(860.0))
                             .py(px(40.0))
-                            .px(px(28.0))
-                            .text_size(px(th.rem(1.25)))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .line_height(gpui::relative(1.45))
-                            .text_color(white( 0.88))
+                            .px(px(30.0))
+                            .text_size(px(th.rem(1.45)))
+                            .font_weight(FontWeight::MEDIUM)
+                            .line_height(gpui::relative(1.5))
+                            .text_color(white(0.85))
                             .child(text),
                     )
                     .into_any_element()
@@ -309,29 +274,55 @@ impl Echo {
                     "The file does not contain any. Turn on the online lookup to search LRCLIB."
                 };
                 let action = (!online).then(|| {
-                    primary_btn(&th, "lyr-online", Some("search"), "Search online").on_click(cx.listener(|this, _e, _w, cx| {
-                        this.settings.lyrics_online = true;
-                        this.settings_changed(cx);
-                        this.lyrics_for = None;
-                        this.refresh_lyrics(cx);
-                        cx.notify();
-                    })).into_any_element()
+                    primary_btn(&th, "lyr-online", Some("search"), "Search online")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            this.settings.lyrics_online = true;
+                            this.settings_changed(cx);
+                            this.lyrics_for = None;
+                            this.refresh_lyrics(cx);
+                            cx.notify();
+                        }))
+                        .into_any_element()
                 });
                 empty_state(&th, "mic", "Lyrics not found", detail, action)
             }
         };
 
-        let page = div()
+        // Le fond flouté : une image réduite à 48 px puis agrandie par le moteur, lissée.
+        // Sous elle, un voile sombre et un dégradé vertical, comme la version Tauri.
+        let mut page = div()
             .id("lyrics-page")
             .absolute()
             .inset_0()
             .flex()
             .flex_col()
             .text_color(rgba(0xffffffff))
-            .child(blurred_backdrop(&th, cover.as_ref()))
-            .child(head)
-            .children(bar)
-            .child(body);
+            .overflow_hidden();
+        match &self.lyrics_bg {
+            Some(bg) => {
+                page = page
+                    .child(div().absolute().inset_0().bg(th.bg))
+                    .child(div().absolute().inset_0().child(gpui::img(bg.clone()).size_full().object_fit(gpui::ObjectFit::Cover)).opacity(0.85));
+            }
+            None => {
+                page = page.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .bg(gpui::linear_gradient(160.0, gpui::linear_color_stop(th.accent, 0.0), gpui::linear_color_stop(th.accent2, 1.0)))
+                        .opacity(0.16),
+                );
+            }
+        }
+        page = page
+            .child(div().absolute().inset_0().bg(black(0.55)))
+            .child(div().absolute().inset_0().bg(gpui::linear_gradient(
+                180.0,
+                gpui::linear_color_stop(black(0.34), 0.0),
+                gpui::linear_color_stop(black(0.30), 1.0),
+            )))
+            .child(div().relative().flex().flex_col().size_full().child(head).children(bar).child(body));
+
         if anim {
             crate::motion::fade(page, "lyrics-screen", true)
         } else {
@@ -344,15 +335,15 @@ impl Echo {
 fn chip_white(th: &crate::theme::Theme, id: &'static str, label: &str) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
-        .pad_xy(12.0, 6.0)
+        .pad_xy(13.0, 7.0)
         .rounded_full()
         .border_1()
-        .border_color(white( 0.25))
-        .bg(white( 0.10))
-        .text_size(px(th.rem(0.82)))
+        .border_color(white(0.25))
+        .bg(white(0.10))
+        .text_size(px(th.rem(0.86)))
         .text_color(rgba(0xffffffff))
         .cursor_pointer()
-        .hover(|s| s.bg(white( 0.20)))
+        .hover(|s| s.bg(white(0.20)))
         .child(SharedString::from(label.to_string()))
 }
 
@@ -373,11 +364,11 @@ fn empty_state(th: &crate::theme::Theme, icon_name: &str, title: &str, detail: &
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(white( 0.10))
+                .bg(white(0.10))
                 .child(icon(icon_name, 26.0, rgba(0xffffffff))),
         )
-        .child(div().text_size(px(th.rem(1.4))).font_weight(FontWeight::BOLD).child(SharedString::from(title.to_string())))
-        .child(div().max_w(px(460.0)).text_center().text_size(px(th.rem(0.92))).text_color(white( 0.7)).child(SharedString::from(detail.to_string())))
+        .child(div().text_size(px(th.rem(1.5))).font_weight(FontWeight::BOLD).child(SharedString::from(title.to_string())))
+        .child(div().max_w(px(460.0)).text_center().text_size(px(th.rem(0.95))).text_color(white(0.7)).child(SharedString::from(detail.to_string())))
         .children(action)
         .into_any_element()
 }
