@@ -1143,8 +1143,8 @@ impl Echo {
     pub fn prepare_lyrics_bg(&mut self, cover: &std::path::Path) {
         let dir = self.dirs.my_covers().join("lyrics-bg");
         let _ = std::fs::create_dir_all(&dir);
-        let name = cover.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let out = dir.join(format!("{name}.jpg"));
+        let stem = cover.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let out = dir.join(format!("{stem}-blur.jpg"));
         if out.is_file() {
             self.lyrics_bg = Some(out);
             return;

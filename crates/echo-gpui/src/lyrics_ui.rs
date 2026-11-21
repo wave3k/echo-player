@@ -322,8 +322,7 @@ impl Echo {
                         .top_0()
                         .left_0()
                         .size_full()
-                        .child(gpui::img(bg.clone()).size_full().object_fit(gpui::ObjectFit::Cover))
-                        .opacity(0.85),
+                        .child(gpui::img(bg.clone()).size_full().object_fit(gpui::ObjectFit::Cover)),
                 );
             }
             None => {
@@ -338,15 +337,27 @@ impl Echo {
                 );
             }
         }
+        // L'assombrissement de la version Tauri : un dégradé léger, plus dense en haut et en bas,
+        // pour que le texte reste lisible sans éteindre les couleurs de la pochette.
         back = back
-            .child(div().absolute().top_0().left_0().size_full().bg(black(0.55)))
+            .child(div().absolute().top_0().left_0().size_full().bg(black(0.22)))
             .child(
                 div()
                     .absolute()
                     .top_0()
                     .left_0()
-                    .size_full()
-                    .bg(gpui::linear_gradient(180.0, gpui::linear_color_stop(black(0.30), 0.0), gpui::linear_color_stop(black(0.34), 1.0))),
+                    .right_0()
+                    .h(gpui::relative(0.42))
+                    .bg(gpui::linear_gradient(180.0, gpui::linear_color_stop(black(0.42), 0.0), gpui::linear_color_stop(black(0.0), 1.0))),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .bottom_0()
+                    .left_0()
+                    .right_0()
+                    .h(gpui::relative(0.34))
+                    .bg(gpui::linear_gradient(0.0, gpui::linear_color_stop(black(0.0), 0.0), gpui::linear_color_stop(black(0.45), 1.0))),
             );
         page = page
             .child(back)
