@@ -51,17 +51,21 @@ fn blurred_backdrop(th: &crate::theme::Theme, cover: Option<&std::path::PathBuf>
             }
             layer.child(stack)
         }
-        None => layer.child(
-            div()
-                .absolute()
-                .inset_0()
-                .bg(gpui::linear_gradient(
-                    160.0,
-                    gpui::linear_color_stop(th.accent, 0.0),
-                    gpui::linear_color_stop(th.accent2, 1.0),
-                ))
-                .opacity(0.22),
-        ),
+        None => layer
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .bg(gpui::linear_gradient(
+                        160.0,
+                        gpui::linear_color_stop(th.accent, 0.0),
+                        gpui::linear_color_stop(th.accent2, 1.0),
+                    ))
+                    .opacity(0.30),
+            )
+            // Deux taches larges et très transparentes : le « halo » du flou, même sans photo.
+            .child(div().absolute().left(px(-160.0)).top(px(-120.0)).size(px(620.0)).rounded_full().bg(th.accent).opacity(0.10))
+            .child(div().absolute().right(px(-200.0)).bottom(px(-140.0)).size(px(700.0)).rounded_full().bg(th.accent2).opacity(0.09)),
     }
     .into_any_element()
 }
@@ -245,6 +249,7 @@ impl Echo {
                         .text_size(px(if is_now { th.rem(2.05) } else { th.rem(1.55) }))
                         .font_weight(if is_now { FontWeight::BOLD } else { FontWeight::SEMIBOLD })
                         .line_height(gpui::relative(1.28))
+                        .text_center()
                         .hover(|s| s.text_color(white( 0.85)))
                         .on_click(cx.listener(move |this, _e, _w, cx| {
                             if this.lyrics_calibrating {
