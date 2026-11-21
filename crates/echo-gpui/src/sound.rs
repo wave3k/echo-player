@@ -14,10 +14,10 @@ fn fr(n: f64, digits: usize) -> String {
 fn semitones(v: f64) -> String {
     let r = (v * 10.0).round() / 10.0;
     if r == 0.0 {
-        return "d'origine".into();
+        return "original".into();
     }
     let n = r.abs();
-    format!("{}{} demi-ton{}", if r > 0.0 { "+" } else { "−" }, fr(n, if n.fract() == 0.0 { 0 } else { 1 }), if n >= 2.0 { "s" } else { "" })
+    format!("{}{} semitone{}", if r > 0.0 { "+" } else { "−" }, fr(n, if n.fract() == 0.0 { 0 } else { 1 }), if n >= 2.0 { "s" } else { "" })
 }
 
 fn db_label(v: f32) -> String {
@@ -277,7 +277,7 @@ impl Echo {
                 .justify_between()
                 .gap_of(10.0)
                 .mt_of(14.0)
-                .child(div().flex().flex_1().min_w_0().overflow_hidden().items_center().gap_of(4.0).text_size(px(th.rem(0.7))).text_color(th.muted2).child("Touches").child(kbd("^")).child("et").child(kbd("$")).child(": vitesse"))
+                .child(div().flex().flex_1().min_w_0().overflow_hidden().items_center().gap_of(4.0).text_size(px(th.rem(0.7))).text_color(th.muted2).child("Keys").child(kbd("^")).child("and").child(kbd("$")).child(": speed"))
                 .child({
                     let b = ghost_btn(&th, "snd-reset", None, "Back to normal", true).flex_none();
                     if preset == Some(0) {

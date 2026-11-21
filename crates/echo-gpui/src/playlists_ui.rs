@@ -428,11 +428,14 @@ impl Echo {
             .child(table_head(&th, "TITLE", "ALBUM", "TIME"))
             .child(div().id("pl-tracks").flex_1().min_h_0().overflow_y_scroll().child(tracks));
 
-        let mut page = div().flex().gap_of(24.0).size_full().child(main);
-        if self.queue_open {
-            page = page.child(div().id("pl-queue").w(px(290.0)).flex_none().overflow_y_scroll().child(self.queue_box(cx, false)));
-        }
-        page.child(div().id("pl-side").overflow_y_scroll().child(side_col)).into_any_element()
+        // La file reste sur la page Album : ici, la colonne de droite est « Make it your own ».
+        div()
+            .flex()
+            .gap_of(24.0)
+            .size_full()
+            .child(main)
+            .child(div().id("pl-side").overflow_y_scroll().child(side_col))
+            .into_any_element()
     }
 }
 
