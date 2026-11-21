@@ -307,7 +307,6 @@ impl Echo {
             .id("lyrics-page")
             .absolute()
             .inset_0()
-            .relative()
             .flex()
             .flex_col()
             .text_color(rgba(0xffffffff))
