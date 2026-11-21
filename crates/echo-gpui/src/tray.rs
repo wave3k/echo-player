@@ -25,7 +25,8 @@ impl Tray for EchoTray {
     }
 
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        let bytes = include_bytes!("../../../src-tauri/icons/32x32.png");
+        // L'icône de l'app, générée depuis le SVG (packaging/make-icons.sh).
+        let bytes = include_bytes!("../../../packaging/icons/groove-32.png");
         let Ok(img) = image::load_from_memory(bytes) else { return Vec::new() };
         let rgba = img.to_rgba8();
         // Le protocole veut de l'ARGB, octets dans l'ordre réseau.

@@ -20,7 +20,7 @@ pub fn app_id() -> Option<String> {
 }
 
 /// Image affichée à côté du statut (Discord accepte une adresse https).
-const ICON_URL: &str = "https://raw.githubusercontent.com/wave3k/echo-player/main/src-tauri/icons/icon.png";
+const ICON_URL: &str = "https://raw.githubusercontent.com/wave3k/echo-player/main/packaging/icons/groove.png";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct NowPlaying {

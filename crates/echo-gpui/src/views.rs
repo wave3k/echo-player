@@ -121,10 +121,12 @@ impl Echo {
     }
 
     /// Le pictogramme de Groove : un carré lime, trois barres verticales arrondies.
+    /// Les proportions sont celles de l'icône (design/groove/logo/groove-icon.svg),
+    /// pour que le signe à l'écran et l'icône du bureau soient le même.
     fn logo_mark(&self, side: f32) -> Div {
         let th = self.th;
-        let bar = side * 0.09;
-        let gap = side * 0.07;
+        let bar = side * (54.0 / 512.0);
+        let gap = side * (38.0 / 512.0);
         div()
             .flex()
             .items_center()
@@ -132,9 +134,9 @@ impl Echo {
             .gap_of(gap)
             .size(px(side))
             .flex_none()
-            .rounded(px(side * 0.26))
+            .rounded(px(side * (116.0 / 512.0)))
             .bg(th.accent)
-            .children([0.5f32, 1.0, 0.68].into_iter().map(|h| div().w(px(bar)).h(px(side * 0.42 * h)).rounded(px(bar)).bg(th.accent_ink)))
+            .children([118.0f32, 236.0, 160.0].into_iter().map(|h| div().w(px(bar)).h(px(side * (h / 512.0))).rounded(px(bar)).bg(th.accent_ink)))
     }
 
     fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Groove</title>
+  <!--
+    L'icône de Groove, source unique : tout le reste (PNG de 16 à 512, .ico, tray)
+    est rendu depuis ce fichier par packaging/make-icons.sh.
+
+    Le signe est celui de l'app : la tuile lime, trois barres arrondies en carbon.
+    Proportions mesurées sur la maquette (design/groove/sidebar.png) :
+    barre 54, écart 38, hauteurs 118 / 236 / 160 sur 512, rayons de coin 116.
+  -->
+  <rect x="0" y="0" width="512" height="512" rx="116" ry="116" fill="#D4F77D"/>
+  <rect x="137" y="197" width="54" height="118" rx="27" fill="#101214"/>
+  <rect x="229" y="138" width="54" height="236" rx="27" fill="#101214"/>
+  <rect x="321" y="176" width="54" height="160" rx="27" fill="#101214"/>
+</svg>

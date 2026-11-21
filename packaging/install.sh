@@ -15,12 +15,20 @@ fi
 
 BIN_DIR="$HOME/.local/bin"
 APP_DIR="$HOME/.local/share/applications"
-ICON_DIR="$HOME/.local/share/icons/hicolor/512x512/apps"
+ICON_DIR="$HOME/.local/share/icons/hicolor"
 
 mkdir -p "$BIN_DIR" "$APP_DIR" "$ICON_DIR"
 
 install -m 755 "$BIN_SRC" "$BIN_DIR/groove"
-install -m 644 "$ROOT/src-tauri/icons/icon.png" "$ICON_DIR/groove.png"
+
+# L'icône existe en vectoriel et pour chaque taille que le bureau demande : les
+# barres des tâches, les menus et les sélecteurs de fichiers la prennent de là.
+for size in 16 24 32 48 64 128 256 512; do
+  mkdir -p "$ICON_DIR/${size}x${size}/apps"
+  install -m 644 "$ROOT/packaging/icons/groove-$size.png" "$ICON_DIR/${size}x${size}/apps/groove.png"
+done
+mkdir -p "$ICON_DIR/scalable/apps"
+install -m 644 "$ROOT/packaging/icons/groove.svg" "$ICON_DIR/scalable/apps/groove.svg"
 
 sed "s|@BIN@|$BIN_DIR/groove|" "$ROOT/packaging/groove.desktop.in" > "$APP_DIR/groove.desktop"
 
@@ -29,7 +37,7 @@ removed=0
 for old in \
   "$BIN_DIR/echo-player" "$BIN_DIR/echo-gpui" \
   "$APP_DIR/echo.desktop" \
-  "$ICON_DIR/echo.png"; do
+  "$ICON_DIR/512x512/apps/echo.png"; do
   if [ -e "$old" ]; then
     rm -f "$old"
     removed=1
@@ -40,7 +48,7 @@ if [ "$removed" = "1" ]; then
 fi
 
 removed=0
-for old in "$BIN_DIR/musicapp" "$APP_DIR/musicapp.desktop" "$ICON_DIR/musicapp.png"; do
+for old in "$BIN_DIR/musicapp" "$APP_DIR/musicapp.desktop" "$ICON_DIR/512x512/apps/musicapp.png"; do
   if [ -e "$old" ]; then
     rm -f "$old"
     removed=1
