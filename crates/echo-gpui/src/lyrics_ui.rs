@@ -353,7 +353,43 @@ impl Echo {
         back = back.child(band(0.0, 0.30, 0.45, 0.15)).child(band(0.30, 0.40, 0.15, 0.25)).child(band(0.70, 0.30, 0.25, 0.60));
         page = page
             .child(back)
-            .child(div().relative().flex().flex_col().size_full().child(head).children(bar).child(body));
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .size_full()
+                    .child(head)
+                    .children(bar)
+                    .child(
+                        // Le corps, avec un fondu en haut et en bas : les lignes qui sortent
+                        // de l'écran s'effacent au lieu d'être coupées net.
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_h_0()
+                            .flex()
+                            .child(body)
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .left_0()
+                                    .right_0()
+                                    .h(px(90.0))
+                                    .bg(gpui::linear_gradient(180.0, gpui::linear_color_stop(black(0.55), 0.0), gpui::linear_color_stop(black(0.0), 1.0))),
+                            )
+                            .child(
+                                div()
+                                    .absolute()
+                                    .bottom_0()
+                                    .left_0()
+                                    .right_0()
+                                    .h(px(110.0))
+                                    .bg(gpui::linear_gradient(0.0, gpui::linear_color_stop(black(0.0), 0.0), gpui::linear_color_stop(black(0.55), 1.0))),
+                            ),
+                    ),
+            );
 
         if anim {
             crate::motion::fade(page, "lyrics-screen", true)
