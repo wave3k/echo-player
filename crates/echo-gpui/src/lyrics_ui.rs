@@ -339,26 +339,18 @@ impl Echo {
         }
         // L'assombrissement de la version Tauri : un dégradé léger, plus dense en haut et en bas,
         // pour que le texte reste lisible sans éteindre les couleurs de la pochette.
-        back = back
-            .child(div().absolute().top_0().left_0().size_full().bg(black(0.22)))
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(gpui::relative(0.42))
-                    .bg(gpui::linear_gradient(180.0, gpui::linear_color_stop(black(0.42), 0.0), gpui::linear_color_stop(black(0.0), 1.0))),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .bottom_0()
-                    .left_0()
-                    .right_0()
-                    .h(gpui::relative(0.34))
-                    .bg(gpui::linear_gradient(0.0, gpui::linear_color_stop(black(0.0), 0.0), gpui::linear_color_stop(black(0.45), 1.0))),
-            );
+        // Le dégradé de la version Tauri, en trois bandes contiguës (GPUI ne prend que deux
+        // arrêts par dégradé) : .45 → .15 → .25 → .6, sans couture visible.
+        let band = |top: f32, h: f32, a: f32, b: f32| {
+            div()
+                .absolute()
+                .top(gpui::relative(top))
+                .left_0()
+                .right_0()
+                .h(gpui::relative(h))
+                .bg(gpui::linear_gradient(180.0, gpui::linear_color_stop(black(a), 0.0), gpui::linear_color_stop(black(b), 1.0)))
+        };
+        back = back.child(band(0.0, 0.30, 0.45, 0.15)).child(band(0.30, 0.40, 0.15, 0.25)).child(band(0.70, 0.30, 0.25, 0.60));
         page = page
             .child(back)
             .child(div().relative().flex().flex_col().size_full().child(head).children(bar).child(body));
