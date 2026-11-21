@@ -224,7 +224,7 @@ impl Echo {
                         self.lyrics_scroll.scroll_to_item(c + 1);
                     }
                 }
-                let mut list = div().id("lyrics-body").track_scroll(&self.lyrics_scroll).flex_1().min_h_0().overflow_y_scroll().flex().flex_col().items_center().px(px(24.0));
+                let mut list = div().id("lyrics-body").track_scroll(&self.lyrics_scroll).flex_1().min_h_0().overflow_y_scroll().flex().flex_col();
                 // De l'air en haut et en bas : la ligne chantée peut venir au centre.
                 list = list.child(div().h(px(260.0)).flex_none());
                 for (i, Line { ms, text }) in lines.iter().enumerate() {
@@ -243,13 +243,14 @@ impl Echo {
                         .id(("lyr", i))
                         .w_full()
                         .max_w(px(980.0))
+                        .mx_auto()
+                        .px(px(28.0))
                         .mb(px(14.0))
                         .cursor_pointer()
                         .text_color(color)
                         .text_size(px(if is_now { th.rem(2.05) } else { th.rem(1.55) }))
                         .font_weight(if is_now { FontWeight::BOLD } else { FontWeight::SEMIBOLD })
                         .line_height(gpui::relative(1.28))
-                        .text_center()
                         .hover(|s| s.text_color(white( 0.85)))
                         .on_click(cx.listener(move |this, _e, _w, cx| {
                             if this.lyrics_calibrating {
@@ -285,11 +286,11 @@ impl Echo {
                     .overflow_y_scroll()
                     .flex()
                     .justify_center()
-                    .px(px(32.0))
                     .child(
                         div()
-                            .max_w(px(760.0))
+                            .max_w(px(820.0))
                             .py(px(40.0))
+                            .px(px(28.0))
                             .text_size(px(th.rem(1.25)))
                             .font_weight(FontWeight::SEMIBOLD)
                             .line_height(gpui::relative(1.45))
