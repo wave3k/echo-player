@@ -198,9 +198,9 @@ impl Echo {
                 } else {
                     self.lyrics_scroll_y = shift;
                 }
-                let mut list = div().id("lyrics-body").flex_1().min_h_0().overflow_hidden().flex().flex_col();
+                let mut list = div().id("lyrics-body").flex_1().min_h_0().overflow_hidden().flex().flex_col().items_center();
                 // Un bloc intérieur décalé : c'est lui qui « défile », en douceur.
-                let mut inner = div().flex().flex_col().w_full();
+                let mut inner = div().flex().flex_col().w_full().items_center();
                 for (i, Line { ms, text }) in lines.iter().enumerate() {
                     let dist = cur.map(|c| i.abs_diff(c));
                     let is_now = dist == Some(0);
@@ -215,10 +215,11 @@ impl Echo {
                     let row = div()
                         .id(("lyr", i))
                         .w_full()
+                        .max_w(px(980.0))
                         .h(px(LINE_H))
                         .flex()
                         .items_center()
-                        .px(px(48.0))
+                        .px(px(24.0))
                         .cursor_pointer()
                         .text_color(color)
                         .text_size(px(if is_now { th.rem(2.6) } else { th.rem(1.95) }))
@@ -241,7 +242,7 @@ impl Echo {
                         }))
                         .child(
                             div()
-                                .max_w(px(1100.0))
+                                .w_full()
                                 .child(if text.trim().is_empty() { SharedString::from("♪") } else { SharedString::from(text.clone()) }),
                         );
                     inner = inner.child(row);
