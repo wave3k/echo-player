@@ -1082,9 +1082,10 @@ impl Echo {
         let loading = self.lyrics_busy.is_some();
         let body: AnyElement = match &self.lyrics {
             Some(Lyrics { synced: Some(lines), .. }) if !lines.is_empty() => {
-                let cur = lines.iter().rposition(|l| l.ms <= now.position_ms).unwrap_or(0);
-                let from = cur.saturating_sub(4);
-                let to = (cur + 7).min(lines.len());
+                // Avant la première ligne (intro), aucune n'est active : rien n'est surligné.
+                let cur = lines.iter().rposition(|l| l.ms <= now.position_ms);
+                let from = cur.unwrap_or(0).saturating_sub(4);
+                let to = (cur.unwrap_or(0) + 7).min(lines.len());
                 div()
                     .id("lyrics-lines")
                     .flex()
@@ -1094,10 +1095,10 @@ impl Echo {
                     .pad_xy(24.0, 40.0)
                     .children((from..to).map(|i| {
                         let Line { ms, text } = lines[i].clone();
-                        let dist = i.abs_diff(cur);
+                        let dist = cur.map(|c| i.abs_diff(c));
                         let color = match dist {
-                            0 => th.accent,
-                            1 => th.text,
+                            Some(0) => th.accent,
+                            Some(1) => th.text,
                             _ => th.muted,
                         };
                         let line = div()
@@ -1106,9 +1107,13 @@ impl Echo {
                             .text_center()
                             .cursor_pointer()
                             .text_color(color)
-                            .opacity(if dist <= 1 { 1.0 } else if dist == 2 { 0.7 } else { 0.45 })
-                            .text_size(px(if dist == 0 { th.rem(1.75) } else { th.rem(1.28) }))
-                            .font_weight(if dist == 0 { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                            .opacity(match dist {
+                                Some(0) | Some(1) => 1.0,
+                                Some(2) => 0.7,
+                                _ => 0.45,
+                            })
+                            .text_size(px(if dist == Some(0) { th.rem(1.75) } else { th.rem(1.28) }))
+                            .font_weight(if dist == Some(0) { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
                             .on_click(cx.listener(move |this, _e, _w, _cx| {
                                 if let Some(p) = &this.player {
                                     p.seek(ms);
@@ -1116,7 +1121,7 @@ impl Echo {
                             }))
                             .child(if text.trim().is_empty() { "♪".to_string() } else { text });
                         // La ligne active respire : elle monte et s'éclaire à chaque changement.
-                        if anim && dist == 0 {
+                        if anim && dist == Some(0) {
                             crate::motion::rise(line, SharedString::from(format!("ly-current-{}", i)), true)
                         } else if anim {
                             crate::motion::fade(line, SharedString::from(format!("ly-{}", i)), true)
