@@ -856,7 +856,7 @@ impl Echo {
             .child(div().relative().pb(px(7.0)).flex().items_center().gap_of(18.0).child(div().child(sort_btn).children(sort_menu)));
 
         let body: AnyElement = match self.tab {
-            Tab::Songs => self.songs_list(cx),
+            Tab::Songs => self.songs_list(cx, vw),
             Tab::Genres => self.genres_body(cx, vw),
             _ => self.browse_body(cx, vw),
         };
@@ -910,7 +910,7 @@ impl Echo {
             .into_any_element()
     }
 
-    fn songs_list(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn songs_list(&self, cx: &mut Context<Self>, vw: f32) -> AnyElement {
         let th = self.th;
         let results = if self.query.is_empty() {
             None
@@ -942,6 +942,9 @@ impl Echo {
                     cx.notify();
                 })))
         });
+        // La colonne Album n'a pas sa place dans une fenêtre étroite : le titre passe devant.
+        // Colonne Album : seulement si la fenêtre le permet et si les fichiers en ont un.
+        let show_album = vw > 980.0 && self.items.iter().any(|i| !i.album.is_empty());
         let list_head = div()
             .flex()
             .items_center()
@@ -953,7 +956,7 @@ impl Echo {
             .text_color(th.muted2)
             .child(div().w(px(34.0)).flex_none())
             .child(div().flex_1().min_w_0().child("TITLE"))
-            .child(div().flex_1().min_w_0().child("ALBUM"))
+            .children(show_album.then(|| div().flex_1().min_w_0().child("ALBUM")))
             .child(div().w(px(62.0)).flex_none().text_right().child("DURATION"));
 
         let list = uniform_list(
@@ -1008,13 +1011,14 @@ impl Echo {
                                 .child(thumb(&th, it.thumb.as_ref()))
                                 .child(
                                     div()
+                                        .flex_1()
                                         .min_w_0()
-                                        .child(div().truncate().text_size(px(th.rem(0.92))).text_color(if is_cur { th.accent } else { th.text }).child(it.title.clone()))
-                                        .child(div().truncate().text_size(px(th.rem(0.82))).text_color(th.muted).child(it.artist.clone())),
+                                        .child(div().truncate().text_size(px(th.body())).text_color(if is_cur { th.accent } else { th.text }).child(it.title.clone()))
+                                        .child(div().truncate().text_size(px(th.meta())).text_color(th.muted).child(it.artist.clone())),
                                 ),
                         )
-                        .child(div().flex_1().min_w_0().truncate().text_size(px(th.rem(0.82))).text_color(th.muted2).child(it.album.clone()))
-                        .child(div().w(px(62.0)).flex_none().text_right().text_size(px(th.rem(0.82))).text_color(th.muted2).child(it.duration.clone()))
+                        .children(show_album.then(|| div().flex_1().min_w_0().truncate().text_size(px(th.meta())).text_color(th.muted2).child(it.album.clone())))
+                        .child(div().w(px(62.0)).flex_none().text_right().text_size(px(th.mono())).text_color(th.muted2).child(it.duration.clone()))
                     })
                     .collect()
             }),
