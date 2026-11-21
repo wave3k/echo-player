@@ -350,8 +350,10 @@ pub fn save_cache(dir: &Path, cache: &Cache) {
 }
 
 /// Reprend les dossiers de l'ancienne version (MusicApp) au premier lancement d'Echo.
-/// Reprend d'Écho (`com.echo.player`) au premier lancement de Groove : réglages, favoris,
-/// playlists, corrections et cache des pochettes. L'ancien dossier reste intact.
+/// Reprend les données d'Écho au premier lancement de Groove : réglages, favoris, playlists,
+/// corrections, cache et pochettes. Les deux dossiers d'Écho sont regardés : celui de la
+/// version GPUI (`com.echo.player-gpui`, le plus récent) puis celui de la version Tauri
+/// (`com.echo.player`). Le premier fichier trouvé gagne ; l'ancien dossier reste intact.
 pub fn migrate_from_echo(config_dir: &Path, cache_dir: &Path) {
     if settings_file(config_dir).exists() {
         return;
@@ -359,18 +361,24 @@ pub fn migrate_from_echo(config_dir: &Path, cache_dir: &Path) {
     let (Some(parent), Some(cache_parent)) = (config_dir.parent(), cache_dir.parent()) else {
         return;
     };
-    let old_config = parent.join("com.echo.player");
+    let sources: [PathBuf; 2] = [parent.join("com.echo.player-gpui"), parent.join("com.echo.player")];
     for name in ["settings.json", "stats.json", "playlists.json", "overrides.json", "lyrics_sync.json", "gains.json", "library.json"] {
-        let from = old_config.join(name);
         let to = config_dir.join(name);
-        if from.is_file() && !to.exists() {
-            let _ = std::fs::copy(&from, &to);
+        if to.exists() {
+            continue;
+        }
+        for src in &sources {
+            let from = src.join(name);
+            if from.is_file() {
+                let _ = std::fs::copy(&from, &to);
+                break;
+            }
         }
     }
-    let old_covers = cache_parent.join("com.echo.player").join("covers");
     let new_covers = cache_dir.join("covers");
-    if old_covers.is_dir() && !new_covers.exists() {
-        let _ = std::fs::create_dir_all(&new_covers);
+    let _ = std::fs::create_dir_all(&new_covers);
+    for src in [cache_parent.join("com.echo.player-gpui"), cache_parent.join("com.echo.player")] {
+        let old_covers = src.join("covers");
         if let Ok(entries) = std::fs::read_dir(&old_covers) {
             for e in entries.flatten() {
                 let to = new_covers.join(e.file_name());
