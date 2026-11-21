@@ -16,6 +16,7 @@ mod help;
 mod dups;
 mod covers_ui;
 mod overlay;
+mod lyrics_ui;
 mod motion;
 mod pages;
 mod search_ui;

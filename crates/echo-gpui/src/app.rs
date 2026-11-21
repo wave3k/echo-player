@@ -307,6 +307,13 @@ pub struct Echo {
     pub lyrics: Option<Lyrics>,
     /// Recherche de paroles en ligne en cours pour ce morceau (évite les doublons).
     pub lyrics_busy: Option<String>,
+    /// Calages faits à la main pour le morceau affiché (clips plus longs que le son).
+    pub lyrics_anchors: Vec<echo_core::lyrics::Anchor>,
+    /// Mode « Caler » : un clic sur une ligne dit qu'elle est chantée maintenant.
+    pub lyrics_calibrating: bool,
+    /// Défilement de la page de paroles, et dernière ligne suivie.
+    pub lyrics_scroll: gpui::ScrollHandle,
+    pub lyrics_active: Option<usize>,
     /// Spectre lissé, de 0 à 1 par bande (montée vive, descente lente).
     pub shown: Vec<f32>,
     pub focus: FocusHandle,
@@ -449,6 +456,10 @@ impl Echo {
             lyrics_for: None,
             lyrics: None,
             lyrics_busy: None,
+            lyrics_anchors: Vec::new(),
+            lyrics_calibrating: false,
+            lyrics_scroll: gpui::ScrollHandle::new(),
+            lyrics_active: None,
             shown: vec![0.0; 32],
             focus: cx.focus_handle(),
             raise,
@@ -1073,6 +1084,8 @@ impl Echo {
             self.lyrics = None;
             return;
         };
+        self.lyrics_anchors = store::load_lyrics_sync(&self.dirs.config).get(&track.id).cloned().unwrap_or_default();
+        self.lyrics_active = None;
         // Disque (fichier .lrc voisin, tag du fichier) ou cache des recherches passées.
         if let Some(l) = find_lyrics(&self.dirs, &track) {
             self.lyrics = Some(l);
@@ -1103,11 +1116,53 @@ impl Echo {
                 if this.lyrics_busy.as_deref() == Some(want.as_str()) {
                     this.lyrics = if found.found() { Some(found) } else { None };
                     this.lyrics_busy = None;
+                    this.lyrics_active = None;
                     cx.notify();
                 }
             });
         })
         .detach();
+    }
+
+    /// Garde les calages du morceau affiché (lyrics_sync.json).
+    pub fn save_lyrics_anchors(&self) {
+        let Some(id) = self.lyrics_for.clone() else { return };
+        let mut map = store::load_lyrics_sync(&self.dirs.config);
+        if self.lyrics_anchors.is_empty() {
+            map.remove(&id);
+        } else {
+            map.insert(id, self.lyrics_anchors.clone());
+        }
+        let _ = store::save_lyrics_sync(&self.dirs.config, &map);
+    }
+
+    /// « Caler » : la ligne cliquée est chantée à la position actuelle du fichier.
+    /// La ligne chantée a changé : on garde laquelle (le défilement la suit).
+    pub fn follow_lyric(&mut self, line: Option<usize>) {
+        self.lyrics_active = line;
+    }
+
+    pub fn anchor_lyric(&mut self, line_ms: u64) {
+        let now = self.now.lock().unwrap().position_ms;
+        self.lyrics_anchors = echo_core::lyrics::add_anchor(&self.lyrics_anchors, now, line_ms);
+        self.save_lyrics_anchors();
+        self.lyrics_active = None;
+    }
+
+    /// Décale le calage courant (ou en crée un) de `delta_ms` : les paroles arrivent plus tôt
+    /// quand le delta est positif.
+    pub fn nudge_lyrics(&mut self, delta_ms: i64) {
+        let now = self.now.lock().unwrap().position_ms;
+        if let Some(cur) = echo_core::lyrics::active_anchor(&self.lyrics_anchors, now) {
+            if let Some(i) = self.lyrics_anchors.iter().position(|a| a.at_ms == cur.at_ms) {
+                self.lyrics_anchors[i].lyric_ms = (cur.lyric_ms as i64 - delta_ms).max(0) as u64;
+            }
+        } else {
+            let lyric_now = echo_core::lyrics::lyric_time(&self.lyrics_anchors, now).max(0) as u64;
+            self.lyrics_anchors = echo_core::lyrics::add_anchor(&self.lyrics_anchors, now, (lyric_now as i64 - delta_ms).max(0) as u64);
+        }
+        self.save_lyrics_anchors();
+        self.lyrics_active = None;
     }
 
     /// Spectre lissé : montée franche mais amortie, descente lente (comme dans drawVisual).

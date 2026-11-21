@@ -45,6 +45,55 @@ pub struct Anchor {
     pub lyric_ms: u64,
 }
 
+/// Le calage actif à `at_ms` : le dernier passé, sinon le premier.
+pub fn active_anchor(anchors: &[Anchor], at_ms: u64) -> Option<Anchor> {
+    if anchors.is_empty() {
+        return None;
+    }
+    let mut best: Option<Anchor> = None;
+    for a in anchors {
+        if a.at_ms <= at_ms && best.is_none_or(|b| a.at_ms > b.at_ms) {
+            best = Some(*a);
+        }
+    }
+    best.or_else(|| anchors.iter().min_by_key(|a| a.at_ms).copied())
+}
+
+/// Moment des paroles qui correspond à `at_ms` dans le fichier. Chaque calage vaut
+/// jusqu'au suivant : un clip coupé par une scène se recale en deux clics.
+pub fn lyric_time(anchors: &[Anchor], at_ms: u64) -> i64 {
+    match active_anchor(anchors, at_ms) {
+        Some(a) => at_ms as i64 - a.at_ms as i64 + a.lyric_ms as i64,
+        None => at_ms as i64,
+    }
+}
+
+/// L'inverse : où aller dans le fichier pour entendre `lyric_ms`, en restant dans le
+/// passage courant si la ligne y est (un clip peut rejouer le refrain plus loin).
+pub fn file_time(anchors: &[Anchor], lyric_ms: u64, now_ms: u64) -> u64 {
+    if anchors.is_empty() {
+        return lyric_ms;
+    }
+    let mut sorted = anchors.to_vec();
+    sorted.sort_by_key(|a| a.at_ms);
+    let Some(cur) = active_anchor(&sorted, now_ms) else { return lyric_ms };
+    let end = sorted.iter().find(|a| a.at_ms > cur.at_ms).map(|a| a.at_ms).unwrap_or(u64::MAX);
+    let in_current = cur.at_ms as i64 + (lyric_ms as i64 - cur.lyric_ms as i64);
+    if lyric_ms >= cur.lyric_ms && in_current < end as i64 && in_current >= 0 {
+        return in_current as u64;
+    }
+    let other = sorted.iter().filter(|a| lyric_ms >= a.lyric_ms).next_back().copied().unwrap_or(sorted[0]);
+    (other.at_ms as i64 + (lyric_ms as i64 - other.lyric_ms as i64)).max(0) as u64
+}
+
+/// Ajoute (ou remplace) un calage : à moins de 2 s d'un autre, c'est une correction.
+pub fn add_anchor(anchors: &[Anchor], at_ms: u64, lyric_ms: u64) -> Vec<Anchor> {
+    let mut kept: Vec<Anchor> = anchors.iter().copied().filter(|a| a.at_ms.abs_diff(at_ms) > 2000).collect();
+    kept.push(Anchor { at_ms, lyric_ms });
+    kept.sort_by_key(|a| a.at_ms);
+    kept
+}
+
 impl Lyrics {
     pub fn none() -> Self {
         Self { source: "none".into(), ..Default::default() }
@@ -576,6 +625,27 @@ async fn plain_fallback(client: &reqwest::Client, q: &Query) -> Result<Lyrics, S
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn les_calages_de_paroles() {
+        // Sans calage, le temps des paroles est celui du fichier.
+        assert_eq!(lyric_time(&[], 5_000), 5_000);
+        assert_eq!(file_time(&[], 5_000, 0), 5_000);
+        // Un clip plus long que le son : 60 s de fichier = 23,61 s de paroles.
+        let a = [Anchor { at_ms: 60_000, lyric_ms: 23_610 }];
+        assert_eq!(lyric_time(&a, 60_000), 23_610);
+        assert_eq!(lyric_time(&a, 119_700), 83_310);
+        // L'intro du clip tombe avant les paroles (valeur négative, comme dans le JS).
+        assert!(lyric_time(&a, 10_000) < 0);
+        // Retour en arrière : la ligne tombe au bon endroit dans le fichier.
+        assert_eq!(file_time(&a, 40_000, 60_000), 76_390);
+        // Un nouveau calage à moins de 2 s remplace l'ancien.
+        let a = add_anchor(&a, 60_500, 24_000);
+        assert_eq!(a.len(), 1);
+        assert_eq!(a[0].lyric_ms, 24_000);
+    }
+
     use super::*;
 
     #[test]
