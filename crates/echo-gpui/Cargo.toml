@@ -1,8 +1,12 @@
 [package]
-name = "echo-gpui"
+name = "groove"
 version = "0.1.0"
 edition = "2021"
-description = "Écho en GPUI : la même application, sans WebKit (interface native), sur le moteur echo-core."
+description = "Groove : lecteur de musique local, interface native GPUI sur le moteur echo-core."
+
+[[bin]]
+name = "groove"
+path = "src/main.rs"
 
 [dependencies]
 gpui = "0.2.2"

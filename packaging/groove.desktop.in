@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Groove
+Comment=Local music player, light and free of ads
+Exec=@BIN@
+Icon=groove
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;audio;player;mp3;flac;opus;
+StartupWMClass=groove

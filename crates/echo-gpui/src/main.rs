@@ -41,7 +41,7 @@ fn single_instance() -> Option<Arc<AtomicBool>> {
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::net::{UnixListener, UnixStream};
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let path = dir.join("echo-gpui.sock");
+    let path = dir.join("groove.sock");
     if std::env::var("ECHO_MULTI").is_ok() {
         return Some(Arc::new(AtomicBool::new(false)));
     }

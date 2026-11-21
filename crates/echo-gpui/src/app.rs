@@ -35,9 +35,11 @@ impl Dirs {
         let dirs = Dirs {
             real_config: home.join(".config/com.echo.player"),
             real_cache: home.join(".cache/com.echo.player"),
-            config: home.join(".config/com.echo.player-gpui"),
-            my_cache: home.join(".cache/com.echo.player-gpui"),
+            config: home.join(".config/com.groove.player"),
+            my_cache: home.join(".cache/com.groove.player"),
         };
+        // Premier lancement de Groove : on reprend la bibliothèque et les réglages d'Écho.
+        echo_core::store::migrate_from_echo(&dirs.config, &dirs.my_cache);
         dirs.seed();
         dirs
     }

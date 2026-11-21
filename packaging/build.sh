@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compile Écho. Aucun droit administrateur nécessaire.
+# Compile Groove. Aucun droit administrateur nécessaire.
 
 set -euo pipefail
 
@@ -15,7 +15,7 @@ if ! command -v cargo >/dev/null 2>&1; then
   exit 1
 fi
 
-cd "$ROOT/src-tauri"
-cargo build --release --features custom-protocol
+cd "$ROOT/crates/echo-gpui"
+cargo build --release
 echo
-echo "C'est compilé : $ROOT/src-tauri/target/release/echo-player"
+echo "C'est compilé : $ROOT/crates/echo-gpui/target/release/groove"

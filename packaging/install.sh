@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Installe Écho pour ton compte utilisateur : binaire, icône et entrée de menu.
+# Installe Groove pour ton compte utilisateur : binaire, icône et entrée de menu.
 # Rien n'est écrit en dehors de ton dossier personnel, aucun droit administrateur n'est demandé.
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BIN_SRC="$ROOT/src-tauri/target/release/echo-player"
+BIN_SRC="$ROOT/crates/echo-gpui/target/release/groove"
 
 if [ ! -x "$BIN_SRC" ]; then
   echo "Le programme n'est pas encore compilé."
@@ -19,19 +19,26 @@ ICON_DIR="$HOME/.local/share/icons/hicolor/512x512/apps"
 
 mkdir -p "$BIN_DIR" "$APP_DIR" "$ICON_DIR"
 
-install -m 755 "$BIN_SRC" "$BIN_DIR/echo-player"
-install -m 644 "$ROOT/src-tauri/icons/icon.png" "$ICON_DIR/echo.png"
+install -m 755 "$BIN_SRC" "$BIN_DIR/groove"
+install -m 644 "$ROOT/src-tauri/icons/icon.png" "$ICON_DIR/groove.png"
 
-sed "s|@BIN@|$BIN_DIR/echo-player|" "$ROOT/packaging/echo.desktop.in" > "$APP_DIR/echo.desktop"
+sed "s|@BIN@|$BIN_DIR/groove|" "$ROOT/packaging/groove.desktop.in" > "$APP_DIR/groove.desktop"
 
-# Ancien nom de commande : « echo » se confondait avec la commande système echo.
-# On ne retire que le binaire d'Écho (il contient son identifiant), jamais autre chose.
-if [ -f "$BIN_DIR/echo" ] && grep -aqE "com.echo.player|echo::AppSettings" "$BIN_DIR/echo" 2>/dev/null; then
-  rm -f "$BIN_DIR/echo"
-  echo "L'ancienne commande « echo » a été retirée : elle masquait la commande système."
+# Anciennes versions : Écho (Tauri puis GPUI) et MusicApp. On ne retire que leurs fichiers.
+removed=0
+for old in \
+  "$BIN_DIR/echo-player" "$BIN_DIR/echo-gpui" \
+  "$APP_DIR/echo.desktop" \
+  "$ICON_DIR/echo.png"; do
+  if [ -e "$old" ]; then
+    rm -f "$old"
+    removed=1
+  fi
+done
+if [ "$removed" = "1" ]; then
+  echo "L'ancienne version (Écho) a été désinstallée."
 fi
 
-# L'ancienne version s'appelait MusicApp : on enlève ses traces.
 removed=0
 for old in "$BIN_DIR/musicapp" "$APP_DIR/musicapp.desktop" "$ICON_DIR/musicapp.png"; do
   if [ -e "$old" ]; then
@@ -50,5 +57,6 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
 fi
 
-echo "Écho est installé."
-echo "Tu la trouveras dans ton menu d'applications, ou en tapant : echo-player"
+echo
+echo "Groove est installé."
+echo "Tu la trouveras dans ton menu d'applications, ou en tapant : groove"

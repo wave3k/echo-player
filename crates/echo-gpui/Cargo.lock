@@ -1547,20 +1547,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "echo-gpui"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "echo-core",
- "gpui",
- "image",
- "ksni",
- "libc",
- "serde_json",
- "tokio",
-]
-
-[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2554,6 +2540,20 @@ name = "grid"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "12101ecc8225ea6d675bc70263074eab6169079621c2186fe0c66590b2df9681"
+
+[[package]]
+name = "groove"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "echo-core",
+ "gpui",
+ "image",
+ "ksni",
+ "libc",
+ "serde_json",
+ "tokio",
+]
 
 [[package]]
 name = "gstreamer"
