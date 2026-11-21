@@ -361,6 +361,7 @@ pub fn migrate_from_echo(config_dir: &Path, cache_dir: &Path) {
     let (Some(parent), Some(cache_parent)) = (config_dir.parent(), cache_dir.parent()) else {
         return;
     };
+    let _ = std::fs::create_dir_all(config_dir);
     let sources: [PathBuf; 2] = [parent.join("com.echo.player-gpui"), parent.join("com.echo.player")];
     for name in ["settings.json", "stats.json", "playlists.json", "overrides.json", "lyrics_sync.json", "gains.json", "library.json"] {
         let to = config_dir.join(name);
