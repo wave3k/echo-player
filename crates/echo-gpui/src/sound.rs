@@ -92,7 +92,7 @@ impl Echo {
         if let Some(p) = &self.player {
             p.configure(&self.settings);
         }
-        self.toast(format!("Vitesse : {}×", fr(speed, 2)));
+        self.toast(format!("Speed: {}×", fr(speed, 2)));
     }
 
     fn track_gain(&self) -> f32 {
@@ -183,14 +183,14 @@ impl Echo {
                     .items_center()
                     .justify_between()
                     .mb_of(8.0)
-                    .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(0.95))).child("Vitesse et effets"))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(0.95))).child("Speed & effects"))
                     .child(icon_btn(&th, "snd-close", "close", 16.0, false).on_click(cx.listener(|this, _e, _w, cx| {
                         this.sound_open = false;
                         cx.notify();
                     }))),
             )
             .child(presets)
-            .child(label_row("Vitesse", format!("{}×", fr(s.speed, 2))))
+            .child(label_row("Speed", format!("{}×", fr(s.speed, 2))))
             .child(self.sound_slider(
                 cx,
                 "snd-speed",
@@ -249,11 +249,11 @@ impl Echo {
         }
         let track = row.map(|r| {
             let it = &self.items[r];
-            format!("{}{} · s'ajoute au volume égal, gardé pour ce morceau", it.title, if it.artist.is_empty() { String::new() } else { format!(" — {}", it.artist) })
+            format!("{}{} · on top of normalisation, kept for this song", it.title, if it.artist.is_empty() { String::new() } else { format!(" — {}", it.artist) })
         });
         body = body
             .child(div().h(px(1.0)).bg(th.line).mar4(0.0, 14.0, 0.0, 2.0))
-            .child(label_row("Volume de ce morceau", db_label(gain)))
+            .child(label_row("Volume for this song", db_label(gain)))
             .child(self.sound_slider(
                 cx,
                 "snd-gain",
@@ -267,7 +267,7 @@ impl Echo {
                     cx.notify();
                 },
             ))
-            .child(div().mt_of(6.0).max_h(px(32.0)).overflow_hidden().text_size(px(th.rem(0.72))).text_color(th.muted2).line_height(gpui::relative(1.4)).child(track.unwrap_or_else(|| "Aucun morceau en cours".into())));
+            .child(div().mt_of(6.0).max_h(px(32.0)).overflow_hidden().text_size(px(th.rem(0.72))).text_color(th.muted2).line_height(gpui::relative(1.4)).child(track.unwrap_or_else(|| "Nothing playing".into())));
 
         let kbd = |k: &str| div().pad_xy(5.0, 0.0).rounded(px(4.0)).border_1().border_color(th.line2).bg(th.surface2).text_size(px(th.rem(0.7))).child(SharedString::from(k.to_string()));
         body = body.child(

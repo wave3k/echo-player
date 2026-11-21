@@ -24,7 +24,7 @@ impl Echo {
         for d in [echo_core::thumbs::dir(&covers), covers.join("candidates"), covers.join("artists")] {
             let _ = std::fs::remove_dir_all(d);
         }
-        self.toast("Cache vidé : les vignettes se refont toutes seules.");
+        self.toast("Cache cleared: thumbnails will be rebuilt.");
     }
 
     pub fn open_path(&self, path: PathBuf) {
@@ -37,7 +37,7 @@ impl Echo {
             if let Ok(Ok(Some(path))) = rx.await {
                 let _ = this.update(cx, |this: &mut Echo, cx| {
                     match serde_json::to_vec_pretty(&this.settings).map_err(|e| e.to_string()).and_then(|b| std::fs::write(&path, b).map_err(|e| e.to_string())) {
-                        Ok(()) => this.toast("Réglages exportés."),
+                        Ok(()) => this.toast("Settings exported."),
                         Err(e) => this.toast(format!("Export impossible : {e}")),
                     }
                     cx.notify();
@@ -48,7 +48,7 @@ impl Echo {
     }
 
     pub fn import_settings(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Importer des réglages".into()) });
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Import settings".into()) });
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
                 if let Some(path) = paths.into_iter().next() {
@@ -59,9 +59,9 @@ impl Echo {
                                 s.folders = this.settings.folders.clone();
                                 this.settings = s;
                                 this.settings_changed(cx);
-                                this.toast("Réglages importés.");
+                                this.toast("Settings imported.");
                             }
-                            Err(e) => this.toast(format!("Fichier de réglages illisible : {e}")),
+                            Err(e) => this.toast(format!("Could not read that settings file: {e}")),
                         }
                         cx.notify();
                     });
@@ -73,10 +73,10 @@ impl Echo {
 
     pub fn ask_reset(&mut self) {
         self.ask(Prompt {
-            title: "Réinitialiser les réglages ?".into(),
-            text: "Tout revient à l'état d'origine (apparence, son, lecture). Tes dossiers, playlists et favoris restent.".into(),
+            title: "Reset the settings?".into(),
+            text: "Everything goes back to default (appearance, sound, playback). Your folders, playlists and favorites stay.".into(),
             input: None,
-            actions: vec![("Annuler", false, PromptAct::Cancel), ("Réinitialiser", true, PromptAct::ResetSettings)],
+            actions: vec![("Cancel", false, PromptAct::Cancel), ("Reset", true, PromptAct::ResetSettings)],
         });
     }
 
@@ -120,7 +120,7 @@ impl Echo {
                     Ok(v) if v.is_empty() => "Version introuvable.".to_string(),
                     Ok(v) if v != current => format!("Groove {v} is available ({current} installed)."),
                     Ok(_) => format!("Groove is up to date ({current})."),
-                    Err(e) => format!("Pas de réponse : {e}"),
+                    Err(e) => format!("No response: {e}"),
                 });
                 cx.notify();
             });

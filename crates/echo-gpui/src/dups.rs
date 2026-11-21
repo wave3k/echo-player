@@ -261,7 +261,7 @@ impl Echo {
                     .mb_of(10.0)
                     .child(
                         div()
-                            .child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child("Doublons"))
+                            .child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child("Duplicates"))
                             .child(div().mt_of(4.0).text_size(px(th.rem(0.8))).text_color(th.muted).child("A hidden song leaves the library, but its file stays on disk.")),
                     )
                     .child(icon_btn(&th, "dups-close", "close", 16.0, false).on_click(cx.listener(|this, _e, _w, cx| {
