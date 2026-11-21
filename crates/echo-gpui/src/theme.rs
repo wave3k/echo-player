@@ -46,6 +46,8 @@ pub struct Theme {
     pub lg: f32,
     /// Taille de base du texte (1 rem), en pixels.
     pub rem: f32,
+    /// Famille choisie dans les réglages.
+    pub family_name: &'static str,
 }
 
 fn hex(c: u32) -> Rgba {
@@ -203,6 +205,11 @@ impl Theme {
     /// `palette` : carbon, ember, iris. `radius` : le réglage « coins arrondis ».
     /// `text_size` : petit, normal, grand.
     pub fn new(palette: &str, dark: bool, radius: u32, text_size: &str) -> Self {
+        Self::with_zoom(palette, dark, radius, text_size, 100, "geist")
+    }
+
+    /// Comme `new`, avec le zoom de l'interface et la famille de police choisis.
+    pub fn with_zoom(palette: &str, dark: bool, radius: u32, text_size: &str, zoom: u32, font: &str) -> Self {
         let set = match palette_id(palette) {
             "ember" => EMBER,
             "iris" => IRIS,
@@ -240,7 +247,8 @@ impl Theme {
                 "petit" => 13.8,
                 "grand" => 16.4,
                 _ => 15.0,
-            },
+            } * (zoom.clamp(80, 150) as f32 / 100.0),
+            family_name: if font == "system" { "system-ui" } else { "Geist" },
         }
     }
 
@@ -286,8 +294,8 @@ impl Theme {
         "Geist Mono"
     }
 
-    /// La famille du texte.
+    /// La famille du texte : Geist, ou la police du système si on la préfère.
     pub fn family(&self) -> &'static str {
-        "Geist"
+        self.family_name
     }
 }

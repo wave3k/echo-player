@@ -63,6 +63,8 @@ pub struct Settings {
     pub lyrics_online: bool,
     /// « Keep the music going » : prolonger la file d'un morceau proche quand elle est finie.
     pub keep_going: bool,
+    /// Zoom de l'interface, en pour cent (90, 100, 110 ou 125).
+    pub zoom: u32,
     /// Pochettes cherchées en ligne (MusicBrainz, Deezer) pour les morceaux sans pochette.
     pub covers_online: bool,
     /// Pochette voulue : "auto" (album s'il est dans les tags, sinon single), "album" ou "single".
@@ -123,6 +125,7 @@ impl Default for Settings {
             updates: "auto".into(),
             lyrics_online: false,
             keep_going: false,
+            zoom: 100,
             covers_online: false,
             covers_prefer: "auto".into(),
             visualizer: "bars".into(),
@@ -160,7 +163,10 @@ impl Settings {
         }
         pick(&mut self.theme, &["system", "light", "dark"], "dark");
         pick(&mut self.palette, &["carbon", "ember", "iris", "nuit", "aurore", "menthe", "prune"], "carbon");
-        pick(&mut self.font, &["geist", "space", "sora", "outfit"], "geist");
+        pick(&mut self.font, &["geist", "system"], "geist");
+        if !matches!(self.zoom, 90 | 100 | 110 | 125) {
+            self.zoom = 100;
+        }
         pick(&mut self.mode, &["normal", "compact", "minimal"], "normal");
         pick(&mut self.text_size, &["petit", "normal", "grand"], "normal");
         pick(&mut self.repeat_default, &["off", "all", "one"], "off");

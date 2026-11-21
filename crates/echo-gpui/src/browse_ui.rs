@@ -34,7 +34,7 @@ fn shadow(a: f32, dy: f32, blur: f32) -> Vec<BoxShadow> {
 
 /// Une pochette qui remplit sa case : l'image rognée, ou `fallback`.
 pub fn cover_fill(th: &Theme, path: Option<&PathBuf>, radius: f32) -> Div {
-    let base = div().size_full().bg(th.cover_bg).overflow_hidden();
+    let base = div().size_full().rounded(px(radius)).bg(th.cover_bg).overflow_hidden();
     match path {
         Some(p) => base.child(fit_img(p, radius)),
         None => base,

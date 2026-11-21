@@ -142,6 +142,14 @@ impl Echo {
             )
             .child(div().text_size(px(th.rem(0.78))).text_color(th.muted2).child(format!("{} px", s.radius)));
         let size = self.seg_row(cx, "tsize", &[("petit", "Small"), ("normal", "Normal"), ("grand", "Large")], s.text_size.clone(), |s, v| s.text_size = v.into());
+        let zoom = self.seg_row(cx, "zoom", &[("90", "90%"), ("100", "100%"), ("110", "110%"), ("125", "125%")], s.zoom.to_string(), |s, v| s.zoom = v.parse().unwrap_or(100));
+        let font = self.seg_row(
+            cx,
+            "fontsel",
+            &[("geist", "Geist"), ("system", "System")],
+            s.font.clone(),
+            |s, v| s.font = v.into(),
+        );
 
         div()
             .flex()
@@ -158,6 +166,8 @@ impl Echo {
                     set_row(&th, "Show covers", "Otherwise a note stands in for the artwork", self.sw(cx, "show_covers", s.show_covers, |s, v| s.show_covers = v)).into_any_element(),
                     set_row(&th, "Rounded corners", "Shape of cards and artwork", radius).into_any_element(),
                     set_row(&th, "Text size", "Applies to the whole app", size).into_any_element(),
+                    set_row(&th, "Zoom", "Scale of the whole interface", zoom).into_any_element(),
+                    set_row(&th, "Typeface", "Geist, or the font of your system", font).into_any_element(),
                 ],
             ))
     }

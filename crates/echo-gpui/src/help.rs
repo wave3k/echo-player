@@ -57,6 +57,7 @@ impl Echo {
         }
         let hint = |text: &str| div().text_size(px(th.rem(0.74))).text_color(th.muted).line_height(gpui::relative(1.4)).child(SharedString::from(text.to_string()));
         let panel = div()
+            .occlude()
             .absolute()
             .right(px(right))
             .top(px(top.min(vh - 120.0)))

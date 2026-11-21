@@ -473,7 +473,7 @@ impl Echo {
         let it = &self.items[m.row];
         let core = self.core.get(&it.id);
         let sep = || div().h(px(1.0)).bg(th.line).mar4(6.0, 4.0, 6.0, 4.0);
-        let mut menu = div().flex().flex_col().min_w(px(230.0)).max_w(px(300.0)).p(px(6.0)).rounded(px(th.md)).bg(th.surface).border_1().border_color(th.line).shadow(vec![BoxShadow {
+        let mut menu = div().occlude().flex().flex_col().min_w(px(230.0)).max_w(px(300.0)).p(px(6.0)).rounded(px(th.md)).bg(th.surface).border_1().border_color(th.line).shadow(vec![BoxShadow {
             color: gpui::hsla(0.0, 0.0, 0.0, 0.35),
             offset: point(px(0.0), px(18.0)),
             blur_radius: px(44.0),
@@ -560,7 +560,21 @@ impl Echo {
                 this.overlay = None;
                 cx.notify();
             }))
-            .child(div().absolute().left(px(x)).top(px(y)).child(menu))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(x))
+                    .top(px(y))
+                    // Le clic sur une option ne doit pas atteindre le fond du menu, qui le
+                    // fermerait avant que l'option soit choisie (le clic tombait derrière).
+                    .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e: &MouseDownEvent, _w, cx| cx.stop_propagation()))
+                    .on_mouse_down(MouseButton::Right, cx.listener(|_this, _e: &MouseDownEvent, _w, cx| cx.stop_propagation()))
+                    .child(if self.settings.animations {
+                        crate::motion::pop(menu, "menu-pop", true)
+                    } else {
+                        menu.into_any_element()
+                    }),
+            )
             .into_any_element()
     }
 
@@ -616,8 +630,15 @@ impl Echo {
             .justify_center()
             .p(px(16.0))
             .bg(alpha(th.bg, 0.7))
-            .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e: &MouseDownEvent, _w, _cx| {}))
-            .child(body.child(buttons))
+            .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e: &MouseDownEvent, _w, cx| {
+                cx.stop_propagation();
+                cx.notify();
+            }))
+            .child(if self.settings.animations {
+                crate::motion::pop(body.child(buttons), "prompt-pop", true)
+            } else {
+                body.child(buttons).into_any_element()
+            })
             .into_any_element()
     }
 
@@ -637,7 +658,8 @@ impl Echo {
         if let Some((text, _)) = &self.toast {
             layers.push(
                 deferred(
-                    div().absolute().left_0().right_0().bottom(px(150.0)).flex().justify_center().child(
+                    if self.settings.animations {
+                        crate::motion::fade(div().absolute().left_0().right_0().bottom(px(150.0)).flex().justify_center().child(
                         div()
                             .max_w(px(560.0))
                             .pad_xy(14.0, 11.0)
@@ -648,7 +670,20 @@ impl Echo {
                             .shadow(vec![BoxShadow { color: gpui::hsla(0.0, 0.0, 0.0, 0.35), offset: point(px(0.0), px(12.0)), blur_radius: px(34.0), spread_radius: px(0.0) }])
                             .text_size(px(th.rem(0.86)))
                             .child(SharedString::from(text.clone())),
-                    ),
+                    ), "toast-fade", true)
+                    } else {
+                        div().absolute().left_0().right_0().bottom(px(150.0)).flex().justify_center().child(
+                            div()
+                                .max_w(px(560.0))
+                                .pad_xy(14.0, 11.0)
+                                .rounded(px(th.md))
+                                .bg(th.surface)
+                                .border_1()
+                                .border_color(th.line2)
+                                .text_size(px(th.rem(0.86)))
+                                .child(SharedString::from(text.clone())),
+                        ).into_any_element()
+                    },
                 )
                 .with_priority(9)
                 .into_any_element(),

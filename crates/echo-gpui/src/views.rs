@@ -274,13 +274,28 @@ impl Echo {
             .min_w_0()
             .items_center()
             .gap_of(12.0)
-            .child(cover_box(&th, mini, 52.0, th.soft))
-            .child(
+            .child(if self.anim() {
+                crate::motion::fade(cover_box(&th, mini, 52.0, th.soft), SharedString::from(format!("now-cover-{}", title)), true)
+            } else {
+                cover_box(&th, mini, 52.0, th.soft).into_any_element()
+            })
+            .child(if self.anim() {
+                let key = SharedString::from(format!("now-text-{}-{}", title, artist));
+                crate::motion::rise(
+                    div()
+                        .min_w_0()
+                        .child(div().truncate().text_size(px(th.body())).font_weight(FontWeight::MEDIUM).child(title.clone()))
+                        .child(div().truncate().text_size(px(th.meta())).text_color(th.muted).child(artist.clone())),
+                    key,
+                    true,
+                )
+            } else {
                 div()
                     .min_w_0()
                     .child(div().truncate().text_size(px(th.body())).font_weight(FontWeight::MEDIUM).child(title))
-                    .child(div().truncate().text_size(px(th.meta())).text_color(th.muted).child(artist)),
-            )
+                    .child(div().truncate().text_size(px(th.meta())).text_color(th.muted).child(artist))
+                    .into_any_element()
+            })
             .child({
                 let b = ctl(&th, "love", if fav { "heart_fill" } else { "heart" }, 17.0, fav).on_click(cx.listener(|this, _ev, _window, cx| {
                     if let Some(i) = this.current_row() {
@@ -1157,6 +1172,27 @@ impl Render for Echo {
             }
         }
 
+        // Une clé par page : changer de vue (ou d'album, d'artiste, de playlist) rejoue le fondu.
+        let page_key = format!(
+            "page-{}-{}-{}",
+            match self.view {
+                View::Search => "search",
+                View::Library => "library",
+                View::Favorites => "favorites",
+                View::Recent => "recent",
+                View::Folders => "folders",
+                View::Playlists => "playlists",
+                View::Settings => "settings",
+            },
+            match &self.lib_open {
+                Some(crate::app::Open::Album(k)) => format!("a{k}"),
+                Some(crate::app::Open::Artist(k)) => format!("r{k}"),
+                None => String::new(),
+            },
+            self.pl_open,
+        );
+        let animate = self.settings.animations;
+
         let main: AnyElement = match self.view {
             View::Search => self.search_view(cx, vw),
             View::Library => self.library_view(cx, vw, false),
@@ -1166,6 +1202,7 @@ impl Render for Echo {
             View::Playlists => self.playlists_view(cx, false),
             View::Settings => self.settings_view(cx, vw, false),
         };
+        let main = crate::motion::rise(div().size_full().child(main), gpui::SharedString::from(page_key), animate);
 
         div()
             .relative()

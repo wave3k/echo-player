@@ -297,7 +297,7 @@ impl Echo {
         let width = 340.0f32.min(vw - 16.0);
         let anchored = bw > 0.0;
         let right = if anchored { (vw - (bx + bw)).clamp(8.0, (vw - width - 8.0).max(8.0)) } else { 16.0 };
-        let panel = div()
+        let panel = div().occlude()
             .absolute()
             .right(px(right))
             .w(px(width))

@@ -185,6 +185,7 @@ impl Echo {
             }
         };
         let boxed = div()
+            .occlude()
             .flex()
             .flex_col()
             .w(px(640.0f32.min(vw - 48.0)))

@@ -384,7 +384,7 @@ impl Echo {
         let shared: Shared = Arc::new(RwLock::new(core.clone()));
         let now = Arc::new(Mutex::new(Now::default()));
         let player = player_factory(shared.clone(), now.clone(), &dirs, &settings);
-        let th = Theme::new(&settings.palette, resolved_dark(&settings), settings.radius, &settings.text_size);
+        let th = Theme::with_zoom(&settings.palette, resolved_dark(&settings), settings.radius, &settings.text_size, settings.zoom, &settings.font);
         let volume = settings.volume as f32 / 100.0;
         let (settings_shuffle, settings_repeat) = (settings.shuffle_default, settings.repeat_default.clone());
         services.notify.store(settings.notify, Ordering::Relaxed);
@@ -830,7 +830,7 @@ impl Echo {
 
     /// Les couleurs suivent les réglages (palette, thème, rayon, taille du texte).
     pub fn restyle(&mut self) {
-        self.th = Theme::new(&self.settings.palette, resolved_dark(&self.settings), self.settings.radius, &self.settings.text_size);
+        self.th = Theme::with_zoom(&self.settings.palette, resolved_dark(&self.settings), self.settings.radius, &self.settings.text_size, self.settings.zoom, &self.settings.font);
     }
 
     /// « Clair ou sombre » des dispositions compacte et minimaliste.
@@ -840,7 +840,12 @@ impl Echo {
     }
 
     pub fn font(&self) -> &'static str {
-        "Geist"
+        self.th.family()
+    }
+
+    /// Les animations sont-elles actives ? (réglage « Animations »)
+    pub fn anim(&self) -> bool {
+        self.settings.animations
     }
 
     /// Va sur une page racine (sidebar). L'historique repart de zéro.
