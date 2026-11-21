@@ -17,7 +17,7 @@ fn platform_config() -> PlatformConfig<'static> {
     // Sous Windows, les contrôles média s'attacheraient à la fenêtre principale (hwnd) :
     // l'interface qui en a une peut encore le préciser ; ici, pas de fenêtre connue.
     PlatformConfig {
-        dbus_name: "echo",
+        dbus_name: "groove",
         display_name: "Groove",
         hwnd: None,
     }

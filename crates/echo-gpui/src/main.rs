@@ -69,7 +69,18 @@ fn single_instance() -> Option<Arc<AtomicBool>> {
 /// dans la barre du système (réglage « Quand je ferme la fenêtre »).
 fn open_main(cx: &mut App, root: impl FnOnce(&mut gpui::Window, &mut App) -> gpui::Entity<Echo> + 'static) {
     let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
-    cx.open_window(WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() }, move |window, cx| {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        // Sans titre ni identifiant, le compositeur traite la fenêtre comme anonyme :
+        // pas de nom dans la barre des tâches, et les règles de fenêtre ne s'appliquent pas.
+        titlebar: Some(gpui::TitlebarOptions { title: Some("Groove".into()), ..Default::default() }),
+        app_id: Some("groove".into()),
+        window_min_size: Some(size(px(1100.0), px(720.0))),
+        ..Default::default()
+    };
+    cx.open_window(options, move |window, cx| {
+        // Certains compositeurs ignorent le titre des options : on le repose une fois la fenêtre là.
+        window.set_window_title("Groove");
         let entity = root(window, cx);
         let closing = entity.clone();
         window.on_window_should_close(cx, move |_window, cx| closing.update(cx, |this: &mut Echo, cx| this.close_requested(cx)));
