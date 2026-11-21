@@ -247,7 +247,7 @@ impl Echo {
                     .rounded(px(th.md))
                     .bg(th.surface)
                     .child(div().text_size(px(th.body())).font_weight(FontWeight::SEMIBOLD).child("Smart playlists"))
-                    .child(div().text_size(px(th.meta())).text_color(th.muted).child("Saved searches that fill themselves."))
+                    .child(div().text_size(px(th.rem(0.8))).text_color(th.muted).child("Saved searches that fill themselves."))
                     .child(
                         div()
                             .id("side-smart")
@@ -533,7 +533,7 @@ impl Echo {
             .items_center()
             .gap_of(10.0)
             .mb_of(10.0)
-            .children((!in_sheet).then(|| div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(1.1))).child("Play queue")))
+            .children((!in_sheet && !self.queue_open).then(|| div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(1.1))).child("Play queue")))
             .child(div().text_size(px(th.rem(0.82))).text_color(th.muted).child(if count == 0 { String::new() } else if count == 1 { "1 song".to_string() } else { format!("{count} songs") }))
             .child(div().flex_1())
             .child(ghost_btn(&th, "queue-save", Some("save"), "Save", true).on_click(cx.listener(|this, _ev, _window, cx| {
@@ -631,6 +631,8 @@ impl Echo {
             .flex()
             .items_center()
             .gap_of(12.0)
+            .w_full()
+            .min_w_0()
             .mt_of(12.0)
             .p(px(14.0))
             .rounded(px(th2.md))
@@ -640,8 +642,9 @@ impl Echo {
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .child(div().text_size(px(th2.body())).font_weight(FontWeight::SEMIBOLD).child("Keep the music going"))
-                    .child(div().text_size(px(th2.meta())).text_color(th2.muted).child("Autoplay similar local tracks")),
+                    .min_w_0()
+                    .child(div().text_size(px(th2.rem(0.92))).font_weight(FontWeight::SEMIBOLD).child("Keep the music going"))
+                    .child(div().text_size(px(th2.rem(0.8))).text_color(th2.muted).child("Autoplay similar local tracks")),
             )
             .child(switch(&th2, "keep-going", keep).on_click(cx.listener(|this, _e, _w, cx| {
                 this.settings.keep_going = !this.settings.keep_going;
