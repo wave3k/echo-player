@@ -386,7 +386,7 @@ impl Echo {
                                     .left_0()
                                     .right_0()
                                     .h(px(110.0))
-                                    .bg(gpui::linear_gradient(0.0, gpui::linear_color_stop(black(0.0), 0.0), gpui::linear_color_stop(black(0.55), 1.0))),
+                                    .bg(gpui::linear_gradient(180.0, gpui::linear_color_stop(black(0.0), 0.0), gpui::linear_color_stop(black(0.55), 1.0))),
                             ),
                     ),
             );
