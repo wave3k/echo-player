@@ -1177,34 +1177,6 @@ impl Echo {
     }
 
     /// « Caler » : la ligne cliquée est chantée à la position actuelle du fichier.
-    /// Le défilement des paroles : on vise la ligne chantée au centre et on y va en douceur.
-    /// Appelé à chaque image par la boucle de rendu ; renvoie vrai quand ça bouge encore.
-    pub fn tick_lyrics(&mut self) -> bool {
-        if !self.lyrics_open {
-            return false;
-        }
-        let Some(lines) = self.lyrics.as_ref().and_then(|l| l.synced.as_ref()) else { return false };
-        if lines.is_empty() {
-            return false;
-        }
-        let pos = self.now.lock().unwrap().position_ms;
-        let t = echo_core::lyrics::lyric_time(&self.lyrics_anchors, pos).max(0) as u64;
-        let cur = lines.iter().rposition(|line| line.ms <= t);
-        let target = match cur {
-            Some(c) => 200.0 + c as f32 * 108.0,
-            None => 200.0,
-        };
-        self.lyrics_active = cur;
-        let diff = target - self.lyrics_scroll_y;
-        if diff.abs() < 0.6 {
-            self.lyrics_scroll_y = target;
-            return false;
-        }
-        // 0,22 par image : environ 12 images pour rejoindre la ligne, sans à-coup.
-        self.lyrics_scroll_y += diff * 0.22;
-        true
-    }
-
     /// La ligne chantée a changé : on garde laquelle (le défilement la suit).
     pub fn follow_lyric(&mut self, line: Option<usize>) {
         self.lyrics_active = line;

@@ -1169,7 +1169,7 @@ impl Render for Echo {
                     .child(div().flex_1().min_h_0().overflow_hidden().pad4(24.0, 0.0, 24.0, 0.0).child(main))
                     .child(self.player_bar(cx, &now, vw)),
             )
-            .children(if self.lyrics_open { Some(self.lyrics_view(cx, &now)) } else { None })
+            .children(if self.lyrics_open { Some(self.lyrics_view(cx, &now, vh)) } else { None })
             .children(self.scan_pill())
             .children(self.sound_layer(cx, vw, vh))
             .children(self.help_layer(cx, vw, vh))

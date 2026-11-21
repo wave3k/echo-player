@@ -142,12 +142,10 @@ fn main() {
                                     this.rescan(cx);
                                 }
                                 this.smooth_spectrum();
-                                // L'écran des paroles a besoin d'images régulières : le
-                                // défilement vers la ligne chantée y est interpolé.
-                                let lyrics_moving = this.tick_lyrics();
                                 cx.notify();
+                                // L'écran des paroles interpole son défilement à chaque image.
                                 (this.view == app::View::Library && this.settings.visualizer != "off" && this.now.lock().unwrap().playing)
-                                    || (this.lyrics_open && (lyrics_moving || this.now.lock().unwrap().playing))
+                                    || this.lyrics_open
                             })
                             .unwrap_or(false);
                         cx.background_executor().timer(Duration::from_millis(if fast { 33 } else { 250 })).await;

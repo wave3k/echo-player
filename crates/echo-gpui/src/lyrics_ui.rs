@@ -26,7 +26,7 @@ const LINE_H: f32 = 108.0;
 const TOP_PAD: f32 = 200.0;
 
 impl Echo {
-    pub fn lyrics_view(&mut self, cx: &mut Context<Self>, now: &Now) -> AnyElement {
+    pub fn lyrics_view(&mut self, cx: &mut Context<Self>, now: &Now, vh: f32) -> AnyElement {
         let th = self.th;
         let anim = self.anim();
         let current = self.current_row();
@@ -180,10 +180,24 @@ impl Echo {
                 let cur = lines.iter().rposition(|line| line.ms <= t);
                 // La ligne chantée vient au centre : on décale le bloc de TOP_PAD + n × LINE_H,
                 // la moitié de la hauteur d'écran étant compensée par le centrage vertical.
+                // La ligne chantée vient au milieu : on remonte le bloc de tout ce qui la
+                // précède, moins la moitié de la hauteur visible.
                 let shift = match cur {
-                    Some(c) => TOP_PAD + (c as f32) * LINE_H,
-                    None => TOP_PAD,
+                    Some(c) => (c as f32) * LINE_H + LINE_H / 2.0 - vh * 0.45,
+                    None => 0.0,
                 };
+                self.lyrics_active = cur;
+                if anim {
+                    // Interpolation à chaque image : régulière, sans à-coup.
+                    let diff = shift - self.lyrics_scroll_y;
+                    if diff.abs() < 0.6 {
+                        self.lyrics_scroll_y = shift;
+                    } else {
+                        self.lyrics_scroll_y += diff * 0.22;
+                    }
+                } else {
+                    self.lyrics_scroll_y = shift;
+                }
                 let mut list = div().id("lyrics-body").flex_1().min_h_0().overflow_hidden().flex().flex_col();
                 // Un bloc intérieur décalé : c'est lui qui « défile », en douceur.
                 let mut inner = div().flex().flex_col().w_full();
@@ -235,8 +249,7 @@ impl Echo {
 
                 // Le défilement est interpolé par `tick_lyrics` à chaque image : le bloc glisse
                 // sans à-coup vers la ligne chantée. Sans animations, il saute d'un coup.
-                let y = if anim { self.lyrics_scroll_y } else { shift };
-                let block = inner.mt(px(-y)).into_any_element();
+                let block = inner.mt(px(-self.lyrics_scroll_y)).into_any_element();
                 let _ = shift;
                 // `overflow_hidden` sur le parent + translation du bloc : la ligne chantée
                 // arrive au milieu, et le texte au-dessus sort par le haut.
@@ -294,6 +307,7 @@ impl Echo {
             .id("lyrics-page")
             .absolute()
             .inset_0()
+            .relative()
             .flex()
             .flex_col()
             .text_color(rgba(0xffffffff))
