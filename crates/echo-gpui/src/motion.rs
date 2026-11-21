@@ -4,7 +4,7 @@
 //!
 //! Le réglage « Animations » les coupe toutes : `durée(…)` renvoie alors zéro.
 
-use gpui::{ease_out_quint, Animation, AnimationExt, AnyElement, Div, ElementId, IntoElement, Styled};
+use gpui::{ease_out_quint, Animation, AnimationExt, AnyElement, ElementId, IntoElement, Styled};
 
 /// Durées, en millisecondes. Assez courtes pour ne jamais retarder un geste.
 pub const PAGE_MS: u64 = 190;
@@ -18,7 +18,7 @@ pub fn animation(ms: u64, on: bool) -> Animation {
 }
 
 /// Fait apparaître un élément : fondu et léger glissement vers le haut.
-pub fn rise(el: Div, id: impl Into<ElementId>, on: bool) -> AnyElement {
+pub fn rise(el: impl Styled + IntoElement + 'static, id: impl Into<ElementId>, on: bool) -> AnyElement {
     if !on {
         return el.into_any_element();
     }
@@ -26,7 +26,7 @@ pub fn rise(el: Div, id: impl Into<ElementId>, on: bool) -> AnyElement {
 }
 
 /// Un menu ou une boîte : fondu et petite mise à l'échelle depuis le haut.
-pub fn pop(el: Div, id: impl Into<ElementId>, on: bool) -> AnyElement {
+pub fn pop(el: impl Styled + IntoElement + 'static, id: impl Into<ElementId>, on: bool) -> AnyElement {
     if !on {
         return el.into_any_element();
     }
@@ -34,7 +34,7 @@ pub fn pop(el: Div, id: impl Into<ElementId>, on: bool) -> AnyElement {
 }
 
 /// Un simple fondu (toasts, pastilles).
-pub fn fade(el: Div, id: impl Into<ElementId>, on: bool) -> AnyElement {
+pub fn fade(el: impl Styled + IntoElement + 'static, id: impl Into<ElementId>, on: bool) -> AnyElement {
     if !on {
         return el.into_any_element();
     }

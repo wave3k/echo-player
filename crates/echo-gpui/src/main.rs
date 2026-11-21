@@ -128,7 +128,7 @@ fn main() {
                     cx.spawn(async move |this, cx| loop {
                         let fast = this
                             .update(cx, |this: &mut Echo, cx| {
-                                this.refresh_lyrics();
+                                this.refresh_lyrics(cx);
                                 this.expire_toast();
                                 this.persist_progress();
                                 this.count_listening();

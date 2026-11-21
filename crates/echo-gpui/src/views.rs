@@ -1056,24 +1056,37 @@ impl Echo {
     fn lyrics_overlay(&self, cx: &mut Context<Self>, now: &Now) -> AnyElement {
         use echo_core::lyrics::{Line, Lyrics};
         let th = self.th;
+        let anim = self.anim();
         let current = self.current_row();
-        let title = current.map(|i| format!("{} · {}", self.items[i].title, self.items[i].artist)).unwrap_or_default();
+        let (title, artist) = match current.map(|i| &self.items[i]) {
+            Some(it) => (it.title.clone(), it.artist.clone()),
+            None => (SharedString::from("Nothing playing"), SharedString::from("")),
+        };
+
         let head = div()
             .flex()
             .items_center()
             .justify_between()
             .pad_xy(24.0, 18.0)
-            .child(div().child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child("Paroles")).child(div().text_size(px(th.rem(0.8))).text_color(th.muted).child(title)))
+            .child(
+                div()
+                    .child(div().text_size(px(th.rem(1.2))).font_weight(FontWeight::SEMIBOLD).child("Lyrics"))
+                    .child(div().mt_of(2.0).text_size(px(th.meta())).text_color(th.muted).child(if artist.is_empty() { title.clone() } else { SharedString::from(format!("{} · {}", title, artist)) })),
+            )
             .child(icon_btn(&th, "lyrics-close", "close", 18.0, false).on_click(cx.listener(|this, _e, _w, cx| {
                 this.lyrics_open = false;
                 cx.notify();
             })));
+
+        // L'état : chargement, paroles synchronisées, texte simple, instrumental ou rien.
+        let loading = self.lyrics_busy.is_some();
         let body: AnyElement = match &self.lyrics {
-            Some(Lyrics { synced: Some(lines), .. }) => {
+            Some(Lyrics { synced: Some(lines), .. }) if !lines.is_empty() => {
                 let cur = lines.iter().rposition(|l| l.ms <= now.position_ms).unwrap_or(0);
                 let from = cur.saturating_sub(4);
                 let to = (cur + 7).min(lines.len());
                 div()
+                    .id("lyrics-lines")
                     .flex()
                     .flex_col()
                     .items_center()
@@ -1087,27 +1100,110 @@ impl Echo {
                             1 => th.text,
                             _ => th.muted,
                         };
-                        div()
+                        let line = div()
                             .id(("ly", i))
+                            .max_w(px(860.0))
+                            .text_center()
                             .cursor_pointer()
                             .text_color(color)
                             .opacity(if dist <= 1 { 1.0 } else if dist == 2 { 0.7 } else { 0.45 })
-                            .text_size(px(if dist == 0 { th.rem(1.7) } else { th.rem(1.3) }))
+                            .text_size(px(if dist == 0 { th.rem(1.75) } else { th.rem(1.28) }))
                             .font_weight(if dist == 0 { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
                             .on_click(cx.listener(move |this, _e, _w, _cx| {
                                 if let Some(p) = &this.player {
                                     p.seek(ms);
                                 }
                             }))
-                            .child(if text.trim().is_empty() { "♪".to_string() } else { text })
+                            .child(if text.trim().is_empty() { "♪".to_string() } else { text });
+                        // La ligne active respire : elle monte et s'éclaire à chaque changement.
+                        if anim && dist == 0 {
+                            crate::motion::rise(line, SharedString::from(format!("ly-current-{}", i)), true)
+                        } else if anim {
+                            crate::motion::fade(line, SharedString::from(format!("ly-{}", i)), true)
+                        } else {
+                            line.into_any_element()
+                        }
                     }))
                     .into_any_element()
             }
-            Some(Lyrics { plain: Some(text), .. }) => div().id("plain").overflow_y_scroll().flex_1().pad_xy(24.0, 8.0).child(text.clone()).into_any_element(),
-            Some(Lyrics { instrumental: true, .. }) => div().pad_xy(24.0, 40.0).text_color(th.muted).child("Morceau instrumental").into_any_element(),
-            _ => div().pad_xy(24.0, 40.0).text_color(th.muted).child("Pas de paroles pour ce morceau.").into_any_element(),
+            Some(Lyrics { plain: Some(text), .. }) => {
+                let block = div()
+                    .id("plain")
+                    .overflow_y_scroll()
+                    .flex_1()
+                    .pad_xy(24.0, 8.0)
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .max_w(px(760.0))
+                            .text_size(px(th.rem(1.05)))
+                            .line_height(gpui::relative(1.7))
+                            .text_color(th.text)
+                            .child(text.clone()),
+                    );
+                if anim { crate::motion::rise(block, "lyrics-plain", true) } else { block.into_any_element() }
+            }
+            Some(Lyrics { instrumental: true, .. }) => div()
+                .flex_1()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(th.rem(1.1)))
+                .text_color(th.muted)
+                .child("Instrumental track")
+                .into_any_element(),
+            _ if loading => div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_of(14.0)
+                .child(div().size(px(18.0)).rounded_full().border_2().border_color(alpha(th.accent, 0.85)).child(div().size(px(6.0)).rounded_full().bg(th.accent)))
+                .child(div().text_size(px(th.meta())).text_color(th.muted).child("Looking for lyrics…"))
+                .into_any_element(),
+            _ => {
+                let hint = if self.settings.lyrics_online {
+                    "No lyrics found for this song."
+                } else {
+                    "No lyrics for this song. Turn on “Look up lyrics online” in Settings to search LRCLIB."
+                };
+                let msg = div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap_of(12.0)
+                    .child(div().text_size(px(th.rem(1.05))).text_color(th.muted).child(hint))
+                    .child(
+                        ghost_btn(&th, "lyrics-online", Some("search"), "Search online", false).on_click(cx.listener(|this, _e, _w, cx| {
+                            this.settings.lyrics_online = true;
+                            this.settings_changed(cx);
+                            this.lyrics_for = None;
+                            this.refresh_lyrics(cx);
+                            cx.notify();
+                        })),
+                    );
+                if anim { crate::motion::fade(msg, "lyrics-empty", true) } else { msg.into_any_element() }
+            }
         };
-        div().absolute().inset_0().flex().flex_col().bg(th.bg).child(head).child(body).into_any_element()
+
+        let page = div()
+            .id("lyrics-page")
+            .absolute()
+            .inset_0()
+            .flex()
+            .flex_col()
+            .bg(th.bg)
+            .child(head)
+            .child(body);
+        if anim {
+            crate::motion::pop(page, "lyrics-open", true)
+        } else {
+            page.into_any_element()
+        }
     }
 }
 

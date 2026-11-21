@@ -49,7 +49,7 @@ impl Lyrics {
     pub fn none() -> Self {
         Self { source: "none".into(), ..Default::default() }
     }
-    fn found(&self) -> bool {
+    pub fn found(&self) -> bool {
         self.synced.is_some() || self.plain.is_some() || self.instrumental
     }
     /// Paroles venues d'un texte : synchronisées s'il est au format LRC.

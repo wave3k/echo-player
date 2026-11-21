@@ -305,6 +305,8 @@ pub struct Echo {
     pub visual_on: bool,
     pub lyrics_for: Option<String>,
     pub lyrics: Option<Lyrics>,
+    /// Recherche de paroles en ligne en cours pour ce morceau (évite les doublons).
+    pub lyrics_busy: Option<String>,
     /// Spectre lissé, de 0 à 1 par bande (montée vive, descente lente).
     pub shown: Vec<f32>,
     pub focus: FocusHandle,
@@ -446,6 +448,7 @@ impl Echo {
             visual_on: false,
             lyrics_for: None,
             lyrics: None,
+            lyrics_busy: None,
             shown: vec![0.0; 32],
             focus: cx.focus_handle(),
             raise,
@@ -1059,13 +1062,52 @@ impl Echo {
 
     // ---------- paroles ----------
 
-    pub fn refresh_lyrics(&mut self) {
+    pub fn refresh_lyrics(&mut self, cx: &mut Context<Self>) {
         let id = self.now.lock().unwrap().id.clone();
         if id == self.lyrics_for {
             return;
         }
-        self.lyrics = id.as_ref().and_then(|id| self.core.get(id)).and_then(|t| find_lyrics(&self.dirs, t));
-        self.lyrics_for = id;
+        self.lyrics_for = id.clone();
+        self.lyrics_busy = None;
+        let Some(track) = id.as_ref().and_then(|id| self.core.get(id)).cloned() else {
+            self.lyrics = None;
+            return;
+        };
+        // Disque (fichier .lrc voisin, tag du fichier) ou cache des recherches passées.
+        if let Some(l) = find_lyrics(&self.dirs, &track) {
+            self.lyrics = Some(l);
+            return;
+        }
+        self.lyrics = None;
+        // Rien sur l'ordinateur : la base libre LRCLIB, seulement si le réglage l'autorise.
+        if !self.settings.lyrics_online || track.artist.trim().is_empty() || track.title.trim().is_empty() {
+            return;
+        }
+        self.lyrics_busy = id.clone();
+
+        // La recherche LRCLIB tourne hors du fil de l'interface ; la page se redessine à l'arrivée.
+        let q = Query { artist: track.artist.clone(), title: track.title.clone(), album: track.album.clone(), duration_ms: track.duration_ms, video: track.video };
+        let cache = self.dirs.real_cache.clone();
+        let want = track.id.clone();
+        cx.spawn(async move |this, cx| {
+            let work = cx.background_executor().spawn(async move {
+                let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
+                match rt {
+                    Ok(rt) => rt.block_on(echo_core::lyrics::online(&cache, &q)),
+                    Err(_) => Lyrics::none(),
+                }
+            });
+            let found = work.await;
+            let _ = this.update(cx, |this: &mut Echo, cx| {
+                // Le morceau a pu changer pendant la recherche : on garde la bonne réponse.
+                if this.lyrics_busy.as_deref() == Some(want.as_str()) {
+                    this.lyrics = if found.found() { Some(found) } else { None };
+                    this.lyrics_busy = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// Spectre lissé : montée franche mais amortie, descente lente (comme dans drawVisual).
