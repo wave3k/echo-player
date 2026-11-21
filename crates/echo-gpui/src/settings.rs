@@ -16,7 +16,7 @@ const FORMAT_NAMES: [(&str, &str); 1] = [("autres", "Autres")];
 
 fn card(th: &Theme, rows: Vec<AnyElement>) -> Div {
     let n = rows.len();
-    let mut c = div().flex().flex_col().pad_xy(16.0, 2.0).rounded(px(th.md)).bg(th.panel2).border_1().border_color(th.line);
+    let mut c = div().flex().flex_col().pad_xy(16.0, 2.0).rounded(px(th.md)).bg(th.surface2).border_1().border_color(th.line);
     for (i, r) in rows.into_iter().enumerate() {
         c = c.child(div().when(i + 1 < n, |d| d.border_b_1().border_color(th.line)).child(r));
     }
@@ -114,7 +114,7 @@ impl Echo {
                     .rounded(px(th.md))
                     .border_2()
                     .border_color(if sel { th.accent } else { th.line2 })
-                    .bg(th.panel2)
+                    .bg(th.surface2)
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _e, _w, cx| {
                         this.settings.palette = id.into();

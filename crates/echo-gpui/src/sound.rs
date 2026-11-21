@@ -269,7 +269,7 @@ impl Echo {
             ))
             .child(div().mt_of(6.0).max_h(px(32.0)).overflow_hidden().text_size(px(th.rem(0.72))).text_color(th.muted2).line_height(gpui::relative(1.4)).child(track.unwrap_or_else(|| "Aucun morceau en cours".into())));
 
-        let kbd = |k: &str| div().pad_xy(5.0, 0.0).rounded(px(4.0)).border_1().border_color(th.line2).bg(th.panel2).text_size(px(th.rem(0.7))).child(SharedString::from(k.to_string()));
+        let kbd = |k: &str| div().pad_xy(5.0, 0.0).rounded(px(4.0)).border_1().border_color(th.line2).bg(th.surface2).text_size(px(th.rem(0.7))).child(SharedString::from(k.to_string()));
         body = body.child(
             div()
                 .flex()
@@ -304,7 +304,7 @@ impl Echo {
             .max_h(px(vh - 16.0))
             .pad4(16.0, 12.0, 16.0, 14.0)
             .rounded(px(th.md))
-            .bg(th.panel)
+            .bg(th.surface)
             .border_1()
             .border_color(th.line)
             .shadow(vec![BoxShadow { color: gpui::hsla(0.0, 0.0, 0.0, 0.35), offset: gpui::point(px(0.0), px(18.0)), blur_radius: px(44.0), spread_radius: px(0.0) }])

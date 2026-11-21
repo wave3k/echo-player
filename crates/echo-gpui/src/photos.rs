@@ -191,7 +191,7 @@ impl Echo {
             .max_h(px(vh - 48.0))
             .pad4(20.0, 18.0, 20.0, 16.0)
             .rounded(px(th.lg))
-            .bg(th.panel)
+            .bg(th.surface)
             .border_1()
             .border_color(th.line2)
             .shadow(vec![BoxShadow { color: gpui::hsla(0.0, 0.0, 0.0, 0.4), offset: point(px(0.0), px(14.0)), blur_radius: px(34.0), spread_radius: px(0.0) }])

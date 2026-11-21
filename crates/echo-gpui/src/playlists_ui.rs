@@ -80,7 +80,7 @@ impl Echo {
             .flex()
             .items_center()
             .justify_center()
-            .bg(linear_gradient(140.0, linear_color_stop(mix(th.accent, th.panel, 0.3), 0.0), linear_color_stop(mix(th.accent2, th.panel, 0.3), 1.0)))
+            .bg(linear_gradient(140.0, linear_color_stop(mix(th.accent, th.surface, 0.3), 0.0), linear_color_stop(mix(th.accent2, th.surface, 0.3), 1.0)))
             .child(icon(e.icon, 16.0, th.text));
         let b = div()
             .id(("pl-item", i))

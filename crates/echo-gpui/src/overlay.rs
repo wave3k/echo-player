@@ -473,7 +473,7 @@ impl Echo {
         let it = &self.items[m.row];
         let core = self.core.get(&it.id);
         let sep = || div().h(px(1.0)).bg(th.line).mar4(6.0, 4.0, 6.0, 4.0);
-        let mut menu = div().flex().flex_col().min_w(px(230.0)).max_w(px(300.0)).p(px(6.0)).rounded(px(th.md)).bg(th.panel).border_1().border_color(th.line).shadow(vec![BoxShadow {
+        let mut menu = div().flex().flex_col().min_w(px(230.0)).max_w(px(300.0)).p(px(6.0)).rounded(px(th.md)).bg(th.surface).border_1().border_color(th.line).shadow(vec![BoxShadow {
             color: gpui::hsla(0.0, 0.0, 0.0, 0.35),
             offset: point(px(0.0), px(18.0)),
             blur_radius: px(44.0),
@@ -587,11 +587,11 @@ impl Echo {
             .max_w_full()
             .p(px(22.0))
             .rounded(px(th.lg))
-            .bg(th.panel)
+            .bg(th.surface)
             .border_1()
             .border_color(th.line2)
             .shadow(vec![BoxShadow { color: gpui::hsla(0.0, 0.0, 0.0, 0.4), offset: point(px(0.0), px(14.0)), blur_radius: px(34.0), spread_radius: px(0.0) }])
-            .child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(p.title.clone())))
+            .child(div().text_size(px(th.rem(1.2))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(p.title.clone())))
             .child(div().mt_of(8.0).text_size(px(th.rem(0.88))).text_color(th.muted).line_height(gpui::relative(1.5)).child(SharedString::from(p.text.clone())));
         if let Some(f) = &p.input {
             body = body.child(
@@ -602,7 +602,7 @@ impl Echo {
                     .rounded(px(th.soft))
                     .border_2()
                     .border_color(alpha(th.accent, 0.6))
-                    .bg(th.panel2)
+                    .bg(th.surface2)
                     .text_size(px(th.rem(0.92)))
                     .child(field::render(&th, f, true, "")),
             );
@@ -642,7 +642,7 @@ impl Echo {
                             .max_w(px(560.0))
                             .pad_xy(14.0, 11.0)
                             .rounded(px(th.md))
-                            .bg(th.panel)
+                            .bg(th.surface)
                             .border_1()
                             .border_color(th.line2)
                             .shadow(vec![BoxShadow { color: gpui::hsla(0.0, 0.0, 0.0, 0.35), offset: point(px(0.0), px(12.0)), blur_radius: px(34.0), spread_radius: px(0.0) }])

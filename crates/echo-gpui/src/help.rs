@@ -63,7 +63,7 @@ impl Echo {
             .w(px(width))
             .pad4(16.0, 12.0, 16.0, 14.0)
             .rounded(px(th.md))
-            .bg(th.panel)
+            .bg(th.surface)
             .border_1()
             .border_color(th.line)
             .shadow(vec![BoxShadow { color: gpui::hsla(0.0, 0.0, 0.0, 0.35), offset: gpui::point(px(0.0), px(18.0)), blur_radius: px(44.0), spread_radius: px(0.0) }])

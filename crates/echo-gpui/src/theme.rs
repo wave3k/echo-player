@@ -40,11 +40,6 @@ pub struct Theme {
     /// Fond sous une pochette qui charge.
     pub cover_bg: Rgba,
 
-    /// Anciennes familles, gardées le temps de la bascule.
-    pub panel: Rgba,
-    pub panel2: Rgba,
-    pub sidebar: Rgba,
-
     pub radius: f32,
     pub soft: f32,
     pub md: f32,
@@ -237,10 +232,6 @@ impl Theme {
             danger: if dark { hex(0xf87171) } else { hex(0xdc2626) },
             hover: alpha(text, 0.06),
             cover_bg: mix(text, surface, 0.07),
-            // Anciens noms : le temps que tous les écrans passent aux nouveaux.
-            panel: surface,
-            panel2: hex(p.surface2),
-            sidebar: hex(p.bg),
             radius,
             soft: radius * 0.83,
             md: radius * 1.17,
