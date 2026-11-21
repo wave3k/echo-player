@@ -311,29 +311,45 @@ impl Echo {
             .flex_col()
             .text_color(rgba(0xffffffff))
             .overflow_hidden();
+        // Les couches de fond : position absolue, taille de la page, comme la fenêtre de
+        // prompt de GPUI. Elles passent avant le contenu et ne bougent pas au défilement.
+        let mut back = div().absolute().top_0().left_0().size_full().bg(th.bg);
         match &self.lyrics_bg {
             Some(bg) => {
-                page = page
-                    .child(div().absolute().inset_0().bg(th.bg))
-                    .child(div().absolute().inset_0().child(gpui::img(bg.clone()).size_full().object_fit(gpui::ObjectFit::Cover)).opacity(0.85));
-            }
-            None => {
-                page = page.child(
+                back = back.child(
                     div()
                         .absolute()
-                        .inset_0()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .child(gpui::img(bg.clone()).size_full().object_fit(gpui::ObjectFit::Cover))
+                        .opacity(0.85),
+                );
+            }
+            None => {
+                back = back.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
                         .bg(gpui::linear_gradient(160.0, gpui::linear_color_stop(th.accent, 0.0), gpui::linear_color_stop(th.accent2, 1.0)))
-                        .opacity(0.16),
+                        .opacity(0.18),
                 );
             }
         }
+        back = back
+            .child(div().absolute().top_0().left_0().size_full().bg(black(0.55)))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .bg(gpui::linear_gradient(180.0, gpui::linear_color_stop(black(0.30), 0.0), gpui::linear_color_stop(black(0.34), 1.0))),
+            );
         page = page
-            .child(div().absolute().inset_0().bg(black(0.55)))
-            .child(div().absolute().inset_0().bg(gpui::linear_gradient(
-                180.0,
-                gpui::linear_color_stop(black(0.34), 0.0),
-                gpui::linear_color_stop(black(0.30), 1.0),
-            )))
+            .child(back)
             .child(div().relative().flex().flex_col().size_full().child(head).children(bar).child(body));
 
         if anim {
