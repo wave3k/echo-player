@@ -242,6 +242,7 @@ impl Echo {
                         cx.notify();
                     })))
             }))
+            .child(self.nav_item(cx, "playlist", "All playlists", View::Playlists, Some(self.playlists.len())))
             .children((!compact).then(|| lists))
             .child(div().flex_1())
             .children((!compact).then(|| {
