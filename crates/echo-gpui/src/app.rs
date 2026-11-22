@@ -553,6 +553,21 @@ impl Echo {
         me.refilter();
         me.rebuild_browse();
         me.resume();
+        // Les réglages qui n'étaient appliqués qu'au premier changement :
+        me.apply_services();
+        me.check_update_on_start(cx);
+        // Les caches jetables ne grossissent plus sans fin : une purge par lancement.
+        {
+            let (cache, covers) = (me.dirs.my_cache.clone(), me.dirs.covers());
+            cx.background_executor()
+                .spawn(async move {
+                    let freed = echo_core::sweep::sweep(&cache, &covers);
+                    if freed > 0 {
+                        eprintln!("caches : {:.1} Mo libérés", freed as f64 / 1_048_576.0);
+                    }
+                })
+                .detach();
+        }
         if me.settings.tray {
             me.services.set_tray(true, me.player.clone(), me.raise.clone(), me.quit.clone());
         }

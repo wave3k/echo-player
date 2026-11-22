@@ -325,10 +325,7 @@ impl Echo {
         let s = &self.settings;
         let close_val = if s.ask_before_quit { "ask" } else { "quit" };
         let close_opts: &'static [(&'static str, &'static str)] = &[("quit", "Quit"), ("ask", "Ask")];
-        let close = self.seg_row(cx, "close", close_opts, close_val.to_string(), |s, v| {
-            s.close_to_tray = v == "tray";
-            s.ask_before_quit = v == "ask";
-        });
+        let close = self.seg_row(cx, "close", close_opts, close_val.to_string(), |s, v| s.ask_before_quit = v == "ask");
         let updates = self.seg_row(cx, "updates", &[("auto", "Automatic"), ("notify", "Notify me"), ("off", "Never")], s.updates.clone(), |s, v| s.updates = v.into());
         let (status, check_label) = match &self.update_note {
             Some(t) => (t.clone(), "Check now"),

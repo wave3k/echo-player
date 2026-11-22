@@ -20,10 +20,8 @@ impl Echo {
 
     /// Vide ce qui se refait tout seul (les pochettes d'origine restent).
     pub fn clear_cache(&mut self, cx: &mut Context<Self>) {
-        let covers = self.dirs.covers();
-        for d in [echo_core::thumbs::dir(&covers), covers.join("candidates"), covers.join("artists")] {
-            let _ = std::fs::remove_dir_all(d);
-        }
+        // Une seule définition de ce qui est jetable (echo_core::sweep).
+        echo_core::sweep::clear_all(&self.dirs.my_cache, &self.dirs.covers());
         // Les vignettes sont refaites par le scan : sans lui, les listes gardent les
         // grandes pochettes décodées jusqu'au prochain redémarrage.
         self.rescan(cx);
@@ -90,7 +88,7 @@ impl Echo {
         drop(retired);
         self.services.set_discord(self.settings.discord);
         self.services.set_tray(self.settings.tray, self.player.clone(), self.raise.clone(), self.quit.clone());
-        let desktop = PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config/autostart/echo-gpui.desktop");
+        let desktop = PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config/autostart/groove.desktop");
         if self.settings.autostart {
             if let Ok(exe) = std::env::current_exe() {
                 let entry = format!("[Desktop Entry]\nType=Application\nName=Groove\nComment=Local music player\nExec={}\nX-GNOME-Autostart-enabled=true\n", exe.display());
@@ -102,9 +100,49 @@ impl Echo {
         } else {
             let _ = std::fs::remove_file(&desktop);
         }
+        // Le fichier de l'ancienne version ne doit plus lancer deux sessions.
+        let old = PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config/autostart/echo-gpui.desktop");
+        if old != desktop {
+            let _ = std::fs::remove_file(&old);
+        }
     }
 
-    /// Cherche une version plus récente sur GitHub (releases du dépôt d'Écho).
+    /// Au lancement : vérifie les mises à jour selon le réglage. « Automatic » et
+    /// « Notify me » vérifient toutes les deux ; seule la seconde le dit.
+    /// (Avant : le réglage était enregistré et jamais lu.)
+    pub fn check_update_on_start(&mut self, cx: &mut Context<Self>) {
+        match self.settings.updates.as_str() {
+            "auto" => self.check_update_quiet(cx),
+            "notify" => self.check_update(cx),
+            _ => {}
+        }
+    }
+
+    /// La même vérification, sans le « Checking… » dans les réglages : au lancement,
+    /// seul un toast compte.
+    fn check_update_quiet(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let work = cx.background_executor().spawn(async move {
+                let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+                rt.block_on(async {
+                    let client = echo_core::lyrics::client()?;
+                    let res = client.get("https://api.github.com/repos/wave3k/echo-player/releases/latest").send().await.map_err(|e| e.to_string())?;
+                    let json: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
+                    Ok::<String, String>(json["tag_name"].as_str().unwrap_or("").trim_start_matches('v').to_string())
+                })
+            });
+            let Ok(v) = work.await else { return };
+            let _ = this.update(cx, |this: &mut Echo, cx| {
+                if !v.is_empty() && v != env!("CARGO_PKG_VERSION") {
+                    this.toast(format!("Groove {v} is available ({} installed).", env!("CARGO_PKG_VERSION")));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Cherche une version plus récente sur GitHub (releases du dépôt).
     pub fn check_update(&mut self, cx: &mut Context<Self>) {
         self.update_note = Some("Checking…".into());
         cx.spawn(async move |this, cx| {

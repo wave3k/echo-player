@@ -19,6 +19,7 @@ pub mod ogg;
 pub mod player;
 pub mod search;
 pub mod store;
+pub mod sweep;
 pub mod thumbs;
 pub mod titles;
 pub mod watch;
