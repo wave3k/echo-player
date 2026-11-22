@@ -1,5 +1,6 @@
-# Vérifie chaque push et chaque pull request : tests de l'interface, tests du cœur,
-# clippy et dépendances connues comme vulnérables. Les releases restent dans release.yml.
+# Vérifie chaque push et chaque pull request : tests du moteur, clippy, dépendances
+# connues comme vulnérables, et compilation de l'interface GPUI.
+# Les releases restent dans release.yml.
 name: CI
 
 on:
@@ -11,29 +12,18 @@ permissions:
   contents: read
 
 jobs:
-  interface:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Tests de l'interface
-        run: node --test tests/*.test.js
-
   audit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      # cargo audit lit src-tauri/.cargo/audit.toml (avis ignorés et leur raison).
       - name: Dépendances vulnérables
-        working-directory: src-tauri
+        working-directory: crates/echo-gpui
         run: |
           cargo install cargo-audit --locked
           cargo audit
 
-  coeur:
+  moteur:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -43,8 +33,10 @@ jobs:
           sudo apt-get update
           # libunwind-14-dev (préinstallé) bloque libunwind-dev, requis par libgstreamer1.0-dev.
           sudo apt-get remove -y libunwind-14-dev || true
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libdbus-1-dev libgstreamer1.0-dev \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          # Ce dont GPUI a besoin pour compiler (X11, Wayland, fonts, GStreamer).
+          sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-xcb-dev libgstreamer1.0-dev gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good libdbus-1-dev libfontconfig1-dev
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -53,22 +45,22 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: |
-            src-tauri
             crates/echo-core
-
-      - name: Tests du cœur
-        working-directory: src-tauri
-        run: cargo test
+            crates/echo-gpui
 
       - name: Tests du moteur (echo-core)
         working-directory: crates/echo-core
         run: cargo test
 
-      # Avertissements affichés sans bloquer, le temps de les traiter une première fois.
-      - name: Clippy
-        working-directory: src-tauri
-        run: cargo clippy --all-targets
+      - name: Interface (GPUI) compilée
+        working-directory: crates/echo-gpui
+        run: cargo build --release
 
+      # Avertissements affichés sans bloquer, le temps de les traiter une première fois.
       - name: Clippy (echo-core)
         working-directory: crates/echo-core
+        run: cargo clippy --all-targets
+
+      - name: Clippy (echo-gpui)
+        working-directory: crates/echo-gpui
         run: cargo clippy --all-targets

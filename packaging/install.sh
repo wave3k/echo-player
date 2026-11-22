@@ -33,29 +33,22 @@ install -m 644 "$ROOT/packaging/icons/groove.svg" "$ICON_DIR/scalable/apps/groov
 sed "s|@BIN@|$BIN_DIR/groove|" "$ROOT/packaging/groove.desktop.in" > "$APP_DIR/groove.desktop"
 
 # Anciennes versions : Écho (Tauri puis GPUI) et MusicApp. On ne retire que leurs fichiers.
+# Anciennes versions (Écho Tauri, Écho GPUI, MusicApp) : on ne retire que leurs fichiers.
 removed=0
 for old in \
   "$BIN_DIR/echo-player" "$BIN_DIR/echo-gpui" \
-  "$APP_DIR/echo.desktop" \
-  "$ICON_DIR/512x512/apps/echo.png"; do
+  "$APP_DIR/echo.desktop" "$APP_DIR/musicapp.desktop" \
+  "$BIN_DIR/musicapp"; do
   if [ -e "$old" ]; then
     rm -f "$old"
     removed=1
   fi
 done
-if [ "$removed" = "1" ]; then
-  echo "L'ancienne version (Écho) a été désinstallée."
-fi
-
-removed=0
-for old in "$BIN_DIR/musicapp" "$APP_DIR/musicapp.desktop" "$ICON_DIR/512x512/apps/musicapp.png"; do
-  if [ -e "$old" ]; then
-    rm -f "$old"
-    removed=1
-  fi
+for old_icon in "$ICON_DIR"/*/apps/echo.png "$ICON_DIR"/*/apps/musicapp.png "$ICON_DIR"/scalable/apps/echo.svg; do
+  [ -e "$old_icon" ] && { rm -f "$old_icon"; removed=1; }
 done
 if [ "$removed" = "1" ]; then
-  echo "L'ancienne version (MusicApp) a été désinstallée."
+  echo "L'ancienne version (Écho, MusicApp) a été désinstallée."
 fi
 
 if command -v update-desktop-database >/dev/null 2>&1; then

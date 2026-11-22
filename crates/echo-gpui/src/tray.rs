@@ -17,7 +17,7 @@ pub struct EchoTray {
 
 impl Tray for EchoTray {
     fn id(&self) -> String {
-        "echo-player".into()
+        "groove".into()
     }
 
     fn title(&self) -> String {

@@ -1,0 +1,5 @@
+# Avis ignorés par `cargo audit`, chacun avec sa raison. À revoir à chaque mise à jour.
+# (Vide pour l'instant : GPUI et le moteur n'en ont pas besoin. Les anciens avis
+# concernaient zip 4.x, tiré par le logiciel de mise à jour de la version Tauri.)
+[advisories]
+ignore = []

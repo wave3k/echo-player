@@ -501,7 +501,7 @@ pub fn client() -> Result<reqwest::Client, String> {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     reqwest::Client::builder()
-        .user_agent(concat!("Echo/", env!("CARGO_PKG_VERSION"), " (https://github.com/wave3k/echo-player)"))
+        .user_agent(concat!("Groove/", env!("CARGO_PKG_VERSION"), " (https://github.com/wave3k/echo-player)"))
         .timeout(Duration::from_secs(12))
         // Redirections : 5 au plus, et jamais vers une adresse non chiffrée.
         .redirect(reqwest::redirect::Policy::custom(|attempt| {

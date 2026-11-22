@@ -216,10 +216,9 @@ impl Deck {
         // Calcul en flottant jusqu'au limiteur : l'égaliseur et le volume égal peuvent
         // dépasser 0 dB sans écrêter, le limiteur ramène ensuite le tout.
         // Sortie : PulseAudio / PipeWire quand ils sont là, avec une identité propre.
-        // La vidéo muette des clips ouvre aussi un flux (WebKit) sous le nom
-        // « echo-player » : le serveur de son retient « coupé » par nom d'application et
-        // l'appliquait à la musique. Avec sa propre clé de mémorisation, la musique n'en
-        // dépend plus ; et elle part toujours non coupée.
+        // Le serveur de son mémorise « coupé » par nom d'application : avec une clé
+        // propre à Groove, la musique ne dépend plus du réglage d'une autre application.
+        // Elle part toujours non coupée.
         let sink = match std::env::var("ECHO_SINK") {
             // Essais : une sortie muette, réglée par l'essai lui-même.
             Ok(custom) if cfg!(test) => custom,
@@ -230,9 +229,9 @@ impl Deck {
         if let Some(out) = chain.by_name("out").filter(|o| o.find_property("stream-properties").is_some()) {
             let props = gst::Structure::builder("props")
                 .field("application.name", "Groove")
-                .field("application.id", "com.echo.player")
-                .field("application.icon_name", "echo-player")
-                .field("module-stream-restore.id", "echo-player-musique")
+                .field("application.id", "com.groove.player")
+                .field("application.icon_name", "groove")
+                .field("module-stream-restore.id", "groove-musique")
                 .build();
             out.set_property("stream-properties", props);
             out.set_property("client-name", "Groove");
@@ -1859,7 +1858,7 @@ fn essai_sortie() {
     let out = pipe.by_name("out").unwrap();
     let props = gst::Structure::builder("props")
         .field("application.name", "Groove")
-        .field("module-stream-restore.id", "echo-player-musique")
+        .field("module-stream-restore.id", "groove-musique")
         .build();
     out.set_property("stream-properties", props);
     out.set_property("client-name", "Groove");
