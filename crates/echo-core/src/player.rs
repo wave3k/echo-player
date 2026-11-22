@@ -182,6 +182,9 @@ struct Deck {
     duration_ms: u64,
     /// Position à rejoindre dès que le fichier est prêt (reprise, saut demandé tôt).
     pending_seek: Option<u64>,
+    /// Le saut initial a déjà été tenté une fois sans succès : on n'insiste pas
+    /// au-delà de SEEK_GIVE_UP, mais on ne l'abandonne pas au premier AsyncDone.
+    seek_tried: bool,
     /// Position demandée par le dernier saut, renvoyée le temps qu'il se fasse.
     seek_hold: Option<(u64, Instant)>,
     /// Lecture demandée pendant que le saut initial attend : elle part après lui.
@@ -261,6 +264,7 @@ impl Deck {
             track: track.clone(),
             duration_ms: 0,
             pending_seek: None,
+            seek_tried: false,
             seek_hold: None,
             resume: false,
             announced: false,
@@ -330,6 +334,7 @@ impl Deck {
             .is_ok();
         // Pas encore prêt : le saut sera fait dès que le fichier sera ouvert.
         self.pending_seek = if ok { None } else { Some(ms) };
+        self.seek_tried = false;
         self.seek_hold = ok.then(|| (ms, Instant::now()));
     }
 
@@ -1397,12 +1402,15 @@ impl Engine {
                 d.seek_hold = None;
             }
             if let Some(ms) = d.pending_seek {
-                if async_done || duration_changed {
+                // Un seul essai par transition : un AsyncDone ne veut pas dire que le
+                // fichier accepte un seek, seulement qu'il est ouvert.
+                if (async_done || duration_changed) && !d.seek_tried {
+                    d.seek_tried = true;
                     d.seek(ms);
                 }
-                // Fichier prêt mais qui ne se laisse pas déplacer (ou trop long à
+                // Fichier qui ne se laisse décidément pas déplacer (ou trop long à
                 // s'ouvrir) : il part du début plutôt que d'attendre pour toujours.
-                if d.pending_seek.is_some() && (async_done || d.opened.elapsed() > SEEK_GIVE_UP) {
+                if d.pending_seek.is_some() && d.opened.elapsed() > SEEK_GIVE_UP {
                     d.pending_seek = None;
                 }
             }
