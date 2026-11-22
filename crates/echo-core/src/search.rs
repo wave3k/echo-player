@@ -89,11 +89,11 @@ fn field_of(name: &str) -> Option<Field> {
 
 fn flag_of(value: &str) -> Option<Flag> {
     Some(match value {
-        "favori" | "favoris" | "fav" | "aime" => Flag::Fav,
+        "favori" | "favoris" | "favorite" | "favorites" | "fav" | "aime" => Flag::Fav,
         "clip" | "clips" | "video" => Flag::Clip,
-        "muet" => Flag::Mute,
-        "jamais" | "nouveau" => Flag::Never,
-        "ecoute" | "joue" => Flag::Played,
+        "muet" | "mute" | "muted" => Flag::Mute,
+        "jamais" | "nouveau" | "never" | "new" => Flag::Never,
+        "ecoute" | "joue" | "played" | "listened" => Flag::Played,
         _ => return None,
     })
 }

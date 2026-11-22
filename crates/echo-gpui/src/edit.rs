@@ -119,7 +119,7 @@ impl Echo {
             self.overrides.remove(&e.id);
         }
         echo_core::store::save_overrides(&self.dirs.config, &self.overrides);
-        self.refresh_item(e.row);
+        self.refresh_item(&e.id);
         self.toast("Song updated.");
     }
 
@@ -141,7 +141,11 @@ impl Echo {
 
     pub fn edit_layer(&self, cx: &mut Context<Self>, e: &EditState) -> AnyElement {
         let th = self.th;
-        let it = &self.items[e.row];
+        // Le rang a pu bouger depuis l'ouverture (scan, dossier retiré) : l'id est la clé.
+        let Some(row) = self.index_of.get(&e.id).copied() else {
+            return div().into_any_element();
+        };
+        let it = &self.items[row];
         let cover = match (&e.picked, e.clear_cover) {
             (Some(p), _) => Some(p.clone()),
             (None, true) => self.core.get(&e.id).and_then(|t| t.cover.clone()).map(|n| self.dirs.cover_file(&n)).filter(|p| p.is_file()),
@@ -218,7 +222,7 @@ impl Echo {
             .mt_of(18.0)
             .child(ghost_btn(&th, "edit-online", None, "Artwork online…", false).on_click(cx.listener(|this, _e, _w, cx| {
                 if let Some(Overlay::Edit(e)) = this.overlay.take() {
-                    let row = e.row;
+                    let row = this.index_of.get(&e.id).copied().unwrap_or(e.row);
                     this.open_cover(row, Some(e), cx);
                 }
                 cx.notify();

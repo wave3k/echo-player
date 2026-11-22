@@ -732,6 +732,52 @@ impl Echo {
     }
 
     /// Le champ de recherche de la bibliothèque (et de la disposition minimaliste).
+    /// Un champ qui filtre seulement la page courante : il ne touche pas à la recherche
+    /// globale et ne fait jamais changer de page.
+    pub fn page_search_box(&self, cx: &mut Context<Self>, width: f32, placeholder: &'static str) -> Stateful<Div> {
+        let th = self.th;
+        div()
+            .id("page-search")
+            .flex()
+            .items_center()
+            .gap_of(9.0)
+            .min_w_0()
+            .w(px(width))
+            .pad_xy(12.0, 8.0)
+            .rounded(px(th.soft))
+            .bg(th.surface2)
+            .border_1()
+            .border_color(th.line)
+            .text_color(th.muted2)
+            .cursor_text()
+            .on_click(cx.listener(|this, _e, _w, cx| {
+                this.page_focus = true;
+                this.search_focus = false;
+                cx.notify();
+            }))
+            .child(icon("search", 15.0, th.muted2))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(th.rem(0.88)))
+                    .text_color(th.text)
+                    .child(crate::field::render(&th, &crate::field::Field { text: self.page_query.clone(), cur: self.page_query.chars().count() }, self.page_focus, placeholder)),
+            )
+            .children((!self.page_query.is_empty()).then(|| {
+                div()
+                    .id("page-search-clear")
+                    .flex_none()
+                    .cursor_pointer()
+                    .hover(|s| s.text_color(th.text))
+                    .child(icon("close", 13.0, th.muted2))
+                    .on_click(cx.listener(|this, _e, _w, cx| {
+                        this.page_query.clear();
+                        cx.notify();
+                    }))
+            }))
+    }
+
     pub fn search_box(&self, cx: &mut Context<Self>, width: f32, placeholder: Option<&'static str>) -> Stateful<Div> {
         let th = self.th;
         let searching = self.search_focus;
@@ -970,7 +1016,7 @@ impl Echo {
                     .hover(|s| s.bg(th.surface2))
                     .on_click(cx.listener(move |this, _e, _w, cx| {
                         this.remember();
-                        this.query = name.clone();
+                        this.query = format!("genre:\"{}\"", name);
                         this.tab = Tab::Songs;
                         this.refilter();
                         cx.notify();

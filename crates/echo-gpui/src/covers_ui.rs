@@ -50,7 +50,9 @@ impl Echo {
         c.seq += 1;
         c.choices = None;
         c.busy = None;
-        let (seq, row, prefer) = (c.seq, c.row, c.prefer);
+        let (seq, prefer) = (c.seq, c.prefer);
+        // L'id est stable : le rang, non (un scan peut trier la bibliothèque).
+        let Some(row) = self.index_of.get(&c.id).copied() else { return };
         let it = &self.items[row];
         let video = self.core.get(&it.id).is_some_and(|t| t.video);
         let want = Want { artist: it.artist.to_string(), title: it.title.to_string(), album: covers_online::clean_album(&it.album, &it.title), duration_ms: it.duration_ms, video, prefer, scope: Scope::Full };
@@ -124,9 +126,7 @@ impl Echo {
                         o.cover_online = None;
                         o.no_online = false;
                         echo_core::store::save_overrides(&this.dirs.config, &this.overrides);
-                        if let Some(&row) = this.index_of.get(&id) {
-                            this.refresh_item(row);
-                        }
+                        this.refresh_item(&id);
                         if still {
                             if let Some(Overlay::Cover(c)) = &mut this.overlay {
                                 // L'éditeur retrouve la pochette choisie, sans image du disque en attente.
@@ -154,7 +154,8 @@ impl Echo {
 
     pub fn cover_layer(&self, cx: &mut Context<Self>, c: &CoverState, vw: f32, vh: f32) -> AnyElement {
         let th = self.th;
-        let it = self.items.get(c.row);
+        // Le rang a pu bouger : on retrouve le morceau par son id.
+        let it = self.index_of.get(&c.id).and_then(|&r| self.items.get(r));
         let query = it.map(|i| format!("{} — {}", if i.artist.is_empty() { "Unknown artist" } else { &i.artist }, i.title)).unwrap_or_default();
 
         let prefer = div()
@@ -178,7 +179,7 @@ impl Echo {
                     this.overlay = Some(Overlay::Edit(match c.back {
                         Some(e) => *e,
                         None => {
-                            this.open_editor(c.row);
+                            this.open_editor(this.index_of.get(&c.id).copied().unwrap_or(c.row));
                             match this.overlay.take() {
                                 Some(Overlay::Edit(e)) => e,
                                 _ => return,

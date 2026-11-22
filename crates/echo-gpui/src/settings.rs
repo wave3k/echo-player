@@ -274,7 +274,13 @@ impl Echo {
             let f = f.to_string();
             chip(&th, ("fmt", i), name, on).on_click(cx.listener(move |this, _e, _w, cx| {
                 if let Some(p) = this.settings.formats.iter().position(|x| *x == f) {
-                    this.settings.formats.remove(p);
+                    // Un seul format doit rester : sans lui, le scan ne retient rien et
+                    // réécrit une bibliothèque vide.
+                    if this.settings.formats.len() > 1 {
+                        this.settings.formats.remove(p);
+                    } else {
+                        this.toast("Keep at least one format.");
+                    }
                 } else {
                     this.settings.formats.push(f.clone());
                 }

@@ -138,9 +138,7 @@ impl Echo {
         }
         self.core = Arc::new(map);
         *self.shared.write().unwrap() = self.core.clone();
-        if let Some(&row) = self.index_of.get(id) {
-            self.refresh_item(row);
-        }
+        self.refresh_item(id);
         self.frames_dirty = true;
     }
 

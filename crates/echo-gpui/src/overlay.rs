@@ -58,6 +58,8 @@ pub struct MenuState {
     pub x: f32,
     pub y: f32,
     pub row: usize,
+    /// L'identifiant du morceau : le rang peut changer après un scan.
+    pub id: Option<String>,
     /// Ouvert depuis une playlist (pour « Retirer de cette playlist »).
     pub playlist: Option<String>,
     /// Ouvert depuis la file : rang du morceau.
@@ -391,7 +393,8 @@ impl Echo {
     // ---------------------------------------------------------------------- menu
 
     pub fn open_menu(&mut self, row: usize, pos: Point<Pixels>, playlist: Option<String>, queue_at: Option<usize>) {
-        self.overlay = Some(Overlay::Menu(MenuState { x: pos.x.into(), y: pos.y.into(), row, playlist, queue_at, lists: false }));
+        let id = self.items.get(row).map(|it| it.id.to_string());
+        self.overlay = Some(Overlay::Menu(MenuState { x: pos.x.into(), y: pos.y.into(), row, id, playlist, queue_at, lists: false }));
     }
 
     /// Insère le morceau dans la file : juste après celui en cours, ou à la fin.
@@ -409,7 +412,12 @@ impl Echo {
 
     pub fn run_menu(&mut self, act: MenuAct, cx: &mut Context<Self>) {
         let Some(Overlay::Menu(m)) = &mut self.overlay else { return };
-        let row = m.row;
+        // Le morceau peut avoir disparu (scan, dossier retiré) : l'action n'a plus d'objet.
+        let row = m.id.as_ref().and_then(|id| self.index_of.get(id).copied()).or(Some(m.row).filter(|&r| r < self.items.len()));
+        let Some(row) = row else {
+            self.overlay = None;
+            return;
+        };
         let (playlist, queue_at) = (m.playlist.clone(), m.queue_at);
         let track_id = self.items[row].id.clone();
         match act {
@@ -501,7 +509,13 @@ impl Echo {
 
     fn menu_layer(&self, cx: &mut Context<Self>, m: &MenuState, vw: f32, vh: f32) -> AnyElement {
         let th = self.th;
-        let it = &self.items[m.row];
+        // Le menu garde un rang : un scan a pu trier les morceaux entre-temps. On retrouve
+        // l'id stocké ; s'il a disparu, le menu n'a plus rien à montrer.
+        let row = m.id.as_ref().and_then(|id| self.index_of.get(id).copied()).or(Some(m.row).filter(|&r| r < self.items.len()));
+        let Some(row) = row else {
+            return div().into_any_element();
+        };
+        let it = &self.items[row];
         let core = self.core.get(&it.id);
         let sep = || div().h(px(1.0)).bg(th.line).mar4(6.0, 4.0, 6.0, 4.0);
         let mut menu = div().occlude().flex().flex_col().min_w(px(230.0)).max_w(px(300.0)).p(px(6.0)).rounded(px(th.md)).bg(th.surface).border_1().border_color(th.line).shadow(vec![BoxShadow {
@@ -562,7 +576,7 @@ impl Echo {
                 let k = artist_key(n);
                 !k.is_empty() && seen.insert(k)
             }).collect();
-            let album = self.browse.album_of_row.get(&m.row).is_some();
+            let album = self.browse.album_of_row.get(&row).is_some();
             if album || !people.is_empty() {
                 menu = menu.child(sep());
             }

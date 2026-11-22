@@ -256,6 +256,8 @@ pub struct Echo {
     pub quit: Arc<AtomicBool>,
     /// Une relecture de la bibliothèque est en cours.
     pub scanning: bool,
+    /// Un scan a été demandé pendant qu'un autre tournait : on le rejoue à la fin.
+    pub scan_again: bool,
     /// Posé par la surveillance des dossiers : la bibliothèque a changé.
     pub dirty: Arc<AtomicBool>,
     pub watch: Option<echo_core::watch::FolderWatch>,
@@ -286,6 +288,10 @@ pub struct Echo {
     pub fav_tab: usize,
     /// Filtre par genre de la page Favorites (vide : tous).
     pub fav_genre: String,
+    /// Recherche locale à une page (album, playlist) : ne quitte jamais la page.
+    pub page_query: String,
+    /// Le champ de recherche locale a le focus.
+    pub page_focus: bool,
     pub query: String,
     /// Indices dans `items` : la bibliothèque dans l'ordre choisi, filtrée par la recherche.
     pub visible: Vec<usize>,
@@ -433,6 +439,7 @@ impl Echo {
             services,
             quit,
             scanning: false,
+            scan_again: false,
             dirty: Arc::new(AtomicBool::new(false)),
             watch: None,
             overrides,
@@ -482,6 +489,8 @@ impl Echo {
             visual_on: false,
             fav_tab: 0,
             fav_genre: String::new(),
+            page_query: String::new(),
+            page_focus: false,
             lyrics_for: None,
             lyrics: None,
             lyrics_busy: None,
@@ -649,6 +658,20 @@ impl Echo {
             return;
         }
         let k = &ev.keystroke;
+        if self.page_focus {
+            let mut f = crate::field::Field { text: self.page_query.clone(), cur: self.page_query.chars().count() };
+            match f.key(ev) {
+                crate::field::Edit::Escape => {
+                    self.page_focus = false;
+                    f.clear();
+                }
+                crate::field::Edit::Enter => self.page_focus = false,
+                _ => {}
+            }
+            self.page_query = f.text;
+            cx.notify();
+            return;
+        }
         if self.search_focus {
             if k.modifiers.control && k.key == "v" {
                 if let Some(t) = cx.read_from_clipboard().and_then(|c| c.text()) {
@@ -756,8 +779,11 @@ impl Echo {
     /// Relit les dossiers de musique en arrière-plan, puis met la bibliothèque à jour.
     pub fn rescan(&mut self, cx: &mut Context<Self>) {
         if self.scanning {
+            // Le scan en cours ne verra pas ce changement : on en redemande un à la fin.
+            self.scan_again = true;
             return;
         }
+        self.scan_again = false;
         let folders: Vec<std::path::PathBuf> = self.settings.folders.iter().filter(|f| Path::new(f).is_dir()).map(std::path::PathBuf::from).collect();
         self.scanning = true;
         let formats = self.settings.formats.clone();
@@ -782,6 +808,11 @@ impl Echo {
             let tracks = work.await;
             let _ = this.update(cx, |this: &mut Echo, cx| {
                 this.apply_scan(tracks);
+                // Un scan a été demandé pendant celui-ci : on le rejoue maintenant.
+                if this.scan_again {
+                    this.scan_again = false;
+                    this.rescan(cx);
+                }
                 cx.notify();
             });
         })
@@ -895,8 +926,10 @@ impl Echo {
     }
 
     /// Une ligne relue après une correction : titre, artiste, album, pochette.
-    pub fn refresh_item(&mut self, row: usize) {
-        let Some(t) = self.core.get(&self.items[row].id).cloned() else { return };
+    pub fn refresh_item(&mut self, id: &str) {
+        // Le rang peut avoir changé : l'id est la seule clé fiable.
+        let Some(row) = self.index_of.get(id).copied() else { return };
+        let Some(t) = self.core.get(id).cloned() else { return };
         let o = self.overrides.get(&t.id);
         let cover_name = o.and_then(|o| o.cover.clone()).or_else(|| t.cover.clone());
         let full = cover_name.map(|n| self.dirs.cover_file(&n)).filter(|p| p.is_file());
@@ -977,6 +1010,8 @@ impl Echo {
     /// Un réglage a changé : enregistré, appliqué au lecteur, thème mis à jour.
     pub fn settings_changed(&mut self, cx: &mut Context<Self>) {
         store::save_settings(&self.dirs.config, &self.settings);
+        // La surveillance des dossiers suit son réglage sans attendre un scan.
+        self.start_watch();
         self.services.notify.store(self.settings.notify, Ordering::Relaxed);
         self.restyle();
         self.apply_services();
@@ -1294,6 +1329,44 @@ impl Echo {
     }
 }
 
+/// Le bureau préfère-t-il le sombre ? (portail XDG `org.freedesktop.appearance`)
+/// Rend `None` quand personne ne répond : on garde alors le sombre de la marque.
+fn system_prefers_dark() -> Option<bool> {
+    let out = std::process::Command::new("gdbus")
+        .args([
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.portal.Desktop",
+            "--object-path",
+            "/org/freedesktop/portal/desktop",
+            "--method",
+            "org.freedesktop.portal.Settings.Read",
+            "org.freedesktop.appearance",
+            "color-scheme",
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    // Réponse : « (<<uint32 1>>,) ». 1 = sombre, 2 = clair, 0 = pas de préférence.
+    let text = String::from_utf8(out.stdout).ok()?;
+    let n = text.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).next().and_then(|s| s.parse::<u8>().ok());
+    match n {
+        Some(0) => None,
+        Some(1) => Some(true),
+        Some(2) => Some(false),
+        _ => None,
+    }
+}
+
+/// Clair ou sombre : le réglage, ou la préférence du bureau quand il dit « Système ».
 fn resolved_dark(s: &Settings) -> bool {
-    !matches!(s.theme.as_str(), "light")
+    match s.theme.as_str() {
+        "light" => false,
+        "dark" => true,
+        // « system » : on demande au bureau, et on retombe sur le sombre de la marque.
+        _ => system_prefers_dark().unwrap_or(true),
+    }
 }

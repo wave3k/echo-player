@@ -451,13 +451,20 @@ impl Echo {
         // Le badge de qualité : celui du premier morceau qui en a un.
         let quality = rows.iter().find_map(|&r| self.core.get(&self.items[r].id).and_then(quality_badge));
         let discs: std::collections::BTreeSet<u32> = rows.iter().map(|&r| self.core.get(&self.items[r].id).map(|t| t.disc_no).unwrap_or(0)).collect();
+        // « Find in this album » : le filtre de la page, jamais la recherche globale.
+        let needle = norm(&self.page_query);
+        let keep = |r: usize| needle.is_empty() || norm(&self.items[r].title).contains(&needle) || norm(&self.items[r].artist).contains(&needle);
         let mut body = div().flex().flex_col().gap_of(1.0);
         let mut k = 0usize;
         for d in &discs {
+            let disc: Vec<usize> = rows.iter().copied().filter(|&r| keep(r)).filter(|&r| self.core.get(&self.items[r].id).map(|t| t.disc_no).unwrap_or(0) == *d).collect();
+            if disc.is_empty() {
+                continue;
+            }
             if discs.len() > 1 {
                 body = body.child(div().mt_of(14.0).mb_of(6.0).text_size(px(th.label())).text_color(th.muted2).child(format!("DISC {}", if *d == 0 { "?".to_string() } else { d.to_string() })));
             }
-            for &r in rows.iter().filter(|&&r| self.core.get(&self.items[r].id).map(|t| t.disc_no).unwrap_or(0) == *d) {
+            for &r in disc.iter() {
                 let n = self.core.get(&self.items[r].id).map(track_no).filter(|n| *n > 0).map(|n| format!("{:02}", n)).unwrap_or_else(|| "—".to_string());
                 body = body.child(self.pl_row(cx, ("alb-row", k), r, n, false, false, list.clone(), None));
                 k += 1;
@@ -502,7 +509,7 @@ impl Echo {
                                 this.enqueue_rows(&queue_rows);
                                 cx.notify();
                             })))
-                            .child(ghost_btn(&th, "album-edit", Some("sliders"), "Edit tags", false).on_click(cx.listener(move |this, _e, _w, cx| {
+                            .child(ghost_btn(&th, "album-edit", Some("sliders"), "Edit track 1", false).on_click(cx.listener(move |this, _e, _w, cx| {
                                 if let Some(&first) = rows.first() {
                                     this.open_editor(first);
                                 }
@@ -518,7 +525,7 @@ impl Echo {
             .mt_of(6.0)
             .mb_of(4.0)
             .child(div().flex_1().text_size(px(th.section())).font_weight(FontWeight::SEMIBOLD).child("All tracks"))
-            .child(self.search_box(cx, (vw * 0.26).clamp(180.0, 320.0), Some("Find in this album")));
+            .child(self.page_search_box(cx, (vw * 0.26).clamp(180.0, 320.0), "Find in this album"));
 
         // La file vit dans le tiroir de droite (global) : la page garde toute la largeur.
         let queue_open = false;
@@ -648,9 +655,7 @@ impl Echo {
             .border_b_1()
             .border_color(th.line)
             .mb_of(10.0)
-            .child(tab("art-tab-songs", "Songs", true))
-            .child(tab("art-tab-albums", "Albums", false))
-            .child(tab("art-tab-info", "Artist info", false));
+            .child(tab("art-tab-songs", "Songs", true));
 
         let first_row = main.first().or(guest.first()).copied();
 
