@@ -64,16 +64,32 @@ impl SortPick {
     }
 }
 
-/// Une pochette carrée : l'image rognée, ou le dégradé de la palette.
+/// Le signe de Groove, à la taille demandée : la tuile et ses trois barres.
+/// Sert de pochette de repli, et de logo partout où l'app le montre.
+pub fn logo_sign(th: &Theme, side: f32) -> Div {
+    let bar = side * (54.0 / 512.0);
+    let gap = side * (38.0 / 512.0);
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap_of(gap)
+        .size(px(side))
+        .flex_none()
+        .rounded(px(side * (116.0 / 512.0)))
+        .bg(th.accent)
+        .children([118.0f32, 236.0, 160.0].into_iter().map(|h| div().w(px(bar)).h(px(side * (h / 512.0))).rounded(px(bar)).bg(th.accent_ink)))
+}
+
+/// Une pochette carrée : l'image rognée, ou le signe de Groove sur un fond uni.
+/// (Avant : un simple aplat lime sans rien dedans, qui ressemblait à une image cassée.)
 pub fn cover_box(th: &Theme, path: Option<&PathBuf>, side: f32, radius: f32) -> Div {
     let base = div().size(px(side)).flex_none().rounded(px(radius)).overflow_hidden();
     match path {
         Some(p) => base.bg(th.cover_bg).child(fit_img(p, radius)),
-        None => base.bg(linear_gradient(
-            140.0,
-            linear_color_stop(th.accent, 0.0),
-            linear_color_stop(th.accent2, 1.0),
-        )),
+        // Le signe occupe 46 % de la case : assez présent pour dire « pas de pochette »,
+        // assez discret pour ne pas crier plus fort que la musique.
+        None => base.flex().items_center().justify_center().bg(th.surface2).child(logo_sign(th, side * 0.46)),
     }
 }
 
@@ -121,22 +137,10 @@ impl Echo {
     }
 
     /// Le pictogramme de Groove : un carré lime, trois barres verticales arrondies.
-    /// Les proportions sont celles de l'icône (design/groove/logo/groove-icon.svg),
+    /// Les proportions sont celles de l'icône (packaging/groove-icon.svg),
     /// pour que le signe à l'écran et l'icône du bureau soient le même.
     fn logo_mark(&self, side: f32) -> Div {
-        let th = self.th;
-        let bar = side * (54.0 / 512.0);
-        let gap = side * (38.0 / 512.0);
-        div()
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap_of(gap)
-            .size(px(side))
-            .flex_none()
-            .rounded(px(side * (116.0 / 512.0)))
-            .bg(th.accent)
-            .children([118.0f32, 236.0, 160.0].into_iter().map(|h| div().w(px(bar)).h(px(side * (h / 512.0))).rounded(px(bar)).bg(th.accent_ink)))
+        logo_sign(&self.th, side)
     }
 
     fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
