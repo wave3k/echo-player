@@ -103,12 +103,16 @@ impl Lyrics {
     }
     /// Paroles venues d'un texte : synchronisées s'il est au format LRC.
     fn from_text(text: &str, source: &str) -> Option<Self> {
+        // Certains fichiers commencent par un BOM : `trim()` ne le retire pas, et la
+        // première ligne perdait alors son horodatage.
+        let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\r', "\n");
         let text = text.trim();
         if text.is_empty() {
             return None;
         }
         let lines = parse_lrc(text);
-        Some(if lines.len() >= 2 {
+        // Une seule ligne timée reste synchronisée : c'est un interlude, un skit, un poème.
+        Some(if !lines.is_empty() {
             Self { synced: Some(lines), source: source.into(), ..Default::default() }
         } else {
             Self { plain: Some(text.to_string()), source: source.into(), ..Default::default() }
@@ -122,7 +126,7 @@ pub fn parse_lrc(text: &str) -> Vec<Line> {
     let mut offset: i64 = 0;
     let mut out = Vec::new();
     for raw in text.lines() {
-        let mut rest = raw.trim();
+        let mut rest = raw.trim_start_matches('\u{feff}').trim();
         let mut stamps = Vec::new();
         while let Some(stripped) = rest.strip_prefix('[') {
             let Some(end) = stripped.find(']') else { break };
@@ -150,7 +154,8 @@ fn parse_stamp(tag: &str) -> Option<u64> {
     let (m, s) = tag.split_once(':')?;
     let m: u64 = m.trim().parse().ok()?;
     let s: f64 = s.trim().parse().ok()?;
-    if !(0.0..60.0).contains(&s) {
+    // 60 accepté : certains outils écrivent [00:60.00] pour une minute.
+    if !(0.0..=60.0).contains(&s) {
         return None;
     }
     Some(m * 60_000 + (s * 1000.0).round() as u64)
@@ -670,6 +675,38 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn un_fichier_lrc_avec_bom_est_lu() {
+        // Éditeur Windows : le BOM collé devant le premier horodatage.
+        let text = "\u{feff}[00:01.00]Première\n[00:02.50]Deuxième\n";
+        let l = Lyrics::from_text(text, "file").unwrap();
+        let s = l.synced.expect("deux lignes timées");
+        assert_eq!(s.len(), 2);
+        assert_eq!(s[0].text, "Première");
+    }
+
+    #[test]
+    fn un_fichier_lrc_d_une_seule_ligne_reste_synchronise() {
+        let l = Lyrics::from_text("[00:01.00]Une seule ligne", "file").unwrap();
+        let s = l.synced.expect("une ligne timée reste synchronisée");
+        assert_eq!(s.len(), 1);
+        assert!(l.plain.is_none());
+    }
+
+    #[test]
+    fn les_paroles_en_crlf_ne_gardent_pas_de_retour_chariot() {
+        let l = Lyrics::from_text("Du texte\r\nsur deux lignes\r\n", "file").unwrap();
+        let plain = l.plain.expect("texte brut");
+        assert!(!plain.contains('\r'));
+        assert_eq!(plain, "Du texte\nsur deux lignes");
+    }
+
+    #[test]
+    fn une_seconde_a_soixante_est_acceptee() {
+        let line = parse_lrc("[00:60.00]Fin").remove(0);
+        assert_eq!(line.ms, 60_000);
+    }
+
     fn un_texte_sans_horodatage_reste_brut() {
         let l = Lyrics::from_text("Juste du texte\nsur deux lignes", "file").unwrap();
         assert!(l.synced.is_none());
