@@ -1018,6 +1018,12 @@ impl Echo {
         self.index_of.get(&id).copied()
     }
 
+    /// Les favoris qui existent encore dans la bibliothèque, dans l'ordre des favoris.
+    /// (Un favori peut viser un fichier retiré du disque : il ne doit ni compter ni s'afficher.)
+    pub fn favorite_rows(&self) -> Vec<usize> {
+        self.stats.favorites.iter().filter_map(|id| self.index_of.get(id).copied()).collect()
+    }
+
     pub fn is_favorite(&self, id: &str) -> bool {
         self.stats.favorites.iter().any(|f| f == id)
     }

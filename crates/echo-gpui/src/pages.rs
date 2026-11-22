@@ -175,12 +175,7 @@ impl Echo {
 
     pub fn favorites_view(&self, cx: &mut Context<Self>, vw: f32) -> AnyElement {
         let th = self.th;
-        let rows: Vec<usize> = self
-            .stats
-            .favorites
-            .iter()
-            .filter_map(|id| self.index_of.get(id).copied())
-            .collect();
+        let rows = self.favorite_rows();
         if rows.is_empty() {
             return div()
                 .flex()

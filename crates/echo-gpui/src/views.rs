@@ -226,7 +226,7 @@ impl Echo {
                     .flex_col()
                     .gap_of(1.0)
                     .child(self.nav_item(cx, "library", "Your library", View::Library, Some(n)))
-                    .child(self.nav_item(cx, "heart", "Favorites", View::Favorites, Some(self.stats.favorites.len())))
+                    .child(self.nav_item(cx, "heart", "Favorites", View::Favorites, Some(self.favorite_rows().len())))
                     .child(self.nav_item(cx, "clock", "Recently played", View::Recent, None))
                     .child(self.nav_item(cx, "folder", "Local folders", View::Folders, None)),
             )
@@ -896,7 +896,7 @@ impl Echo {
             .p(px(12.0))
             .rounded(px(th.md))
             .bg(th.surface)
-            .child(div().text_size(px(th.rem(1.05))).font_weight(FontWeight::SEMIBOLD).child(format!("{} songs", thousand(self.items.len() as u64))))
+            .child(div().text_size(px(th.rem(1.05))).font_weight(FontWeight::SEMIBOLD).child(if self.items.len() == 1 { "1 song".to_string() } else { format!("{} songs", thousand(self.items.len() as u64)) }))
             .child(
                 div()
                     .text_size(px(th.meta()))
