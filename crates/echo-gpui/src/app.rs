@@ -319,6 +319,8 @@ pub struct Echo {
     pub fav_tab: usize,
     /// Filtre par genre de la page Favorites (vide : tous).
     pub fav_genre: String,
+    /// La playlist dont le menu « … » est ouvert (par son id).
+    pub pl_menu_open: Option<String>,
     /// Recherche locale à une page (album, playlist) : ne quitte jamais la page.
     pub page_query: String,
     /// Le champ de recherche locale a le focus.
@@ -524,6 +526,7 @@ impl Echo {
             visual_on: false,
             fav_tab: 0,
             fav_genre: String::new(),
+            pl_menu_open: None,
             page_query: String::new(),
             page_focus: false,
             lyrics_seq: 0,
@@ -787,6 +790,11 @@ impl Echo {
             "escape" => {
                 if self.lyrics_open {
                     self.lyrics_open = false;
+                    cx.notify();
+                    return;
+                }
+                if self.pl_menu_open.is_some() {
+                    self.pl_menu_open = None;
                     cx.notify();
                     return;
                 }

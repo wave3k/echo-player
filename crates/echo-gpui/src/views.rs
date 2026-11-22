@@ -325,7 +325,7 @@ impl Echo {
                     .into_any_element()
             })
             .child({
-                let b = ctl(&th, "love", if fav { "heart_fill" } else { "heart" }, 17.0, fav).on_click(cx.listener(|this, _ev, _window, cx| {
+                let b = ctl(&th, "love", if fav { "heart_fill" } else { "heart" }, 17.0, fav).tooltip(hint(&th, if fav { "Remove from favorites" } else { "Add to favorites" })).on_click(cx.listener(|this, _ev, _window, cx| {
                     if let Some(i) = this.current_row() {
                         let id = this.items[i].id.clone();
                         this.toggle_favorite(&id);
@@ -336,6 +336,7 @@ impl Echo {
             });
 
         let repeat = ctl(&th, "repeat", "repeat", 17.0, repeat_on)
+            .tooltip(hint(&th, "Repeat: off, all, one"))
             .relative()
             .on_click(cx.listener(|this, _ev, _window, cx| {
                 let next = match this.repeat.as_str() {
@@ -362,12 +363,12 @@ impl Echo {
                     .flex()
                     .items_center()
                     .gap_of(10.0)
-                    .child(ctl(&th, "shuffle", "shuffle", 17.0, self.shuffle).on_click(cx.listener(|this, _ev, _window, cx| {
+                    .child(ctl(&th, "shuffle", "shuffle", 17.0, self.shuffle).tooltip(hint(&th, "Shuffle")).on_click(cx.listener(|this, _ev, _window, cx| {
                         let on = !this.shuffle;
                         this.set_shuffle(on);
                         cx.notify();
                     })))
-                    .child(ctl(&th, "prev", "prev", 19.0, false).on_click(cx.listener(|this, _ev, _window, _cx| {
+                    .child(ctl(&th, "prev", "prev", 19.0, false).tooltip(hint(&th, "Previous")).on_click(cx.listener(|this, _ev, _window, _cx| {
                         if let Some(p) = &this.player {
                             p.step(-1);
                         }
@@ -376,7 +377,7 @@ impl Echo {
                         this.toggle_play();
                         cx.notify();
                     })))
-                    .child(ctl(&th, "next", "next", 19.0, false).on_click(cx.listener(|this, _ev, _window, _cx| {
+                    .child(ctl(&th, "next", "next", 19.0, false).tooltip(hint(&th, "Next")).on_click(cx.listener(|this, _ev, _window, _cx| {
                         if let Some(p) = &this.player {
                             p.step(1);
                         }
@@ -410,7 +411,7 @@ impl Echo {
             .justify_end()
             .gap_of(10.0)
             .child(
-                ctl(&th, "sound", "gauge", 17.0, self.sound_effect())
+                ctl(&th, "sound", "gauge", 17.0, self.sound_effect()).tooltip(hint(&th, "Sound: speed, reverb, per-song volume"))
                     .relative()
                     .child(self.sound_spot.marker())
                     .children(self.sound_badge())
@@ -419,7 +420,7 @@ impl Echo {
                         cx.notify();
                     })),
             )
-            .child(ctl(&th, "queue-btn", "queue", 17.0, self.queue_open && self.right_tab == 0).on_click(cx.listener(|this, _ev, _window, cx| {
+            .child(ctl(&th, "queue-btn", "queue", 17.0, self.queue_open && self.right_tab == 0).tooltip(hint(&th, "Queue, lyrics and info")).on_click(cx.listener(|this, _ev, _window, cx| {
                 // Le bouton annonce la file : si le tiroir est déjà ouvert sur la file, il le
                 // referme ; sinon il l'ouvre sur la file, quel que soit l'onglet précédent.
                 let on_queue = this.queue_open && this.right_tab == 0;
@@ -429,7 +430,7 @@ impl Echo {
                 echo_core::store::save_settings(&this.dirs.config, &this.settings);
                 cx.notify();
             })))
-            .child(ctl(&th, "lyrics-btn", "mic", 17.0, self.lyrics_open).on_click(cx.listener(|this, _ev, _window, cx| {
+            .child(ctl(&th, "lyrics-btn", "mic", 17.0, self.lyrics_open).tooltip(hint(&th, "Lyrics (L)")).on_click(cx.listener(|this, _ev, _window, cx| {
                 this.lyrics_open = !this.lyrics_open;
                 if this.lyrics_open {
                     this.lyrics_for = None;
@@ -437,7 +438,7 @@ impl Echo {
                 }
                 cx.notify();
             })))
-            .child(ctl(&th, "mute", if self.muted { "volume_mute" } else { "volume_high" }, 17.0, false).on_click(cx.listener(|this, _ev, _window, cx| {
+            .child(ctl(&th, "mute", if self.muted { "volume_mute" } else { "volume_high" }, 17.0, false).tooltip(hint(&th, if self.muted { "Unmute" } else { "Mute" })).on_click(cx.listener(|this, _ev, _window, cx| {
                 this.muted = !this.muted;
                 this.apply_volume();
                 cx.notify();

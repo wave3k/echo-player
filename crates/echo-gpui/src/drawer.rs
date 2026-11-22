@@ -57,7 +57,7 @@ impl Echo {
                     .child(tab_btn("drawer-lyrics", "Lyrics", 1))
                     .child(tab_btn("drawer-info", "Info", 2)),
             )
-            .child(icon_btn(&th, "drawer-close", "close", 17.0, false).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(icon_btn(&th, "drawer-close", "close", 17.0, false).tooltip(hint(&th, "Close (Esc)")).on_click(cx.listener(|this, _e, _w, cx| {
                 this.queue_open = false;
                 this.settings.queue_open = false;
                 echo_core::store::save_settings(&this.dirs.config, &this.settings);

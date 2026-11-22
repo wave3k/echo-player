@@ -505,7 +505,7 @@ impl Echo {
                                 this.play_rows(&play_rows, None, false);
                                 cx.notify();
                             })))
-                            .child(icon_btn(&th, "album-queue", "queue", 17.0, false).on_click(cx.listener(move |this, _e, _w, cx| {
+                            .child(icon_btn(&th, "album-queue", "queue", 17.0, false).tooltip(hint(&th, "Add the album to the queue")).on_click(cx.listener(move |this, _e, _w, cx| {
                                 this.enqueue_rows(&queue_rows);
                                 cx.notify();
                             })))

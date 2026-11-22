@@ -28,6 +28,14 @@ fn group_title(th: &Theme, text: &'static str, first: bool) -> Div {
     div().mar4(10.0, if first { 2.0 } else { 14.0 }, 10.0, 6.0).text_size(px(th.rem(0.7))).text_color(th.muted2).child(text)
 }
 
+/// Les gestes du bouton « … » d'une playlist.
+#[derive(Clone)]
+enum PlMenu {
+    Rename,
+    EditQuery,
+    Delete,
+}
+
 impl Echo {
     /// Les morceaux d'une playlist (ou d'une liste automatique) : indices dans `items`.
     pub fn list_rows(&self, id: &str) -> Vec<usize> {
@@ -318,7 +326,67 @@ impl Echo {
                 this.play_rows(&r2, None, true);
                 cx.notify();
             })))
-            .child(icon_btn(&th, "pl-more", "more", 17.0, false));
+            .child({
+                // Le « … » n'avait aucune action : un petit menu, avec les trois
+                // gestes qui existent déjà en boîte de dialogue.
+                let for_menu = id.clone();
+                let smart = pl.is_some_and(|p| p.query.is_some());
+                let open = self.pl_menu_open == Some(for_menu.clone());
+                let item = |icon_name: &'static str, label: &'static str, act: PlMenu| {
+                    div()
+                        .id(SharedString::from(format!("pl-menu-{label}")))
+                        .flex()
+                        .items_center()
+                        .gap_of(10.0)
+                        .pad_xy(10.0, 8.0)
+                        .rounded(px(th.soft))
+                        .cursor_pointer()
+                        .text_size(px(th.meta()))
+                        .text_color(th.text)
+                        .hover(|s| s.bg(th.line))
+                        .child(icon(icon_name, 14.0, th.muted))
+                        .child(SharedString::from(label.to_string()))
+                        .on_click(cx.listener(move |this, _e, _w, cx| {
+                            this.pl_menu_open = None;
+                            let id = this.pl_open.clone();
+                            match act.clone() {
+                                PlMenu::Rename => this.ask_rename(&id),
+                                PlMenu::EditQuery => this.ask_query(&id),
+                                PlMenu::Delete => this.ask_delete(&id),
+                            }
+                            cx.notify();
+                        }))
+                };
+                let mut menu = div()
+                    .id("pl-more-menu")
+                    .absolute()
+                    .top(px(40.0))
+                    .right_0()
+                    .min_w(px(190.0))
+                    .p(px(6.0))
+                    .rounded(px(th.md))
+                    .bg(th.surface)
+                    .border_1()
+                    .border_color(th.line)
+                    .occlude();
+                if pl.is_some() {
+                    menu = menu
+                        .child(item("edit", "Rename", PlMenu::Rename))
+                        .children(smart.then(|| item("search", "Edit the search", PlMenu::EditQuery)))
+                        .child(item("trash", "Delete", PlMenu::Delete));
+                }
+                div()
+                    .relative()
+                    .child(
+                        icon_btn(&th, "pl-more", "more", 17.0, open)
+                            .tooltip(hint(&th, "Rename, edit or delete this playlist"))
+                            .on_click(cx.listener(move |this, _e, _w, cx| {
+                                this.pl_menu_open = this.pl_menu_open.take().or(Some(for_menu.clone()));
+                                cx.notify();
+                            })),
+                    )
+                    .children(open.then_some(menu))
+            });
 
         let info = div()
             .flex()

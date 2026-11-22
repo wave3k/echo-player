@@ -1,9 +1,10 @@
-//! Petits éléments d'interface réutilisables : icônes, boutons, interrupteurs, curseurs.
-//! Chaque fonction suit la classe CSS du même nom dans la feuille de style d'Écho.
+//! Petits éléments d'interface réutilisables : icônes, boutons, interrupteurs, curseurs,
+//! infobulles. Les valeurs viennent de `theme.rs`.
 
 use crate::theme::{alpha, Theme};
 use gpui::{
-    canvas, div, prelude::*, px, svg, Bounds, Div, ElementId, FontWeight, Hsla, Pixels, SharedString, Stateful, Styled, Svg,
+    canvas, div, prelude::*, px, svg, AnyView, App, Bounds, Context, Div, ElementId, FontWeight, Hsla, Pixels, Render, SharedString,
+    Stateful, Styled, Svg, Window,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -82,6 +83,35 @@ pub fn icon_btn_px(th: &Theme, id: impl Into<ElementId>, name: &str, icon_size: 
 }
 
 /// `.ctl` : bouton rond de la barre de lecture.
+/// Le texte d'une infobulle. GPUI n'expose pas de libellé accessible : c'est
+/// l'infobulle qui donne son nom à un bouton-icône.
+struct Hint {
+    th: Theme,
+    text: SharedString,
+}
+
+impl Render for Hint {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let th = self.th;
+        div()
+            .pad_xy(10.0, 6.0)
+            .rounded(px(th.soft))
+            .bg(th.surface2)
+            .border_1()
+            .border_color(th.line2)
+            .text_color(th.text)
+            .text_size(px(th.rem(0.78)))
+            .child(self.text.clone())
+    }
+}
+
+/// Le constructeur d'une infobulle, à passer à `.tooltip(...)`.
+/// `ctl(&th, "play", ...).tooltip(hint(&th, "Play / pause"))`
+pub fn hint(th: &Theme, text: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let th = *th;
+    move |_window, app| AnyView::from(app.new(|_| Hint { th, text: SharedString::from(text.to_string()) }))
+}
+
 pub fn ctl(th: &Theme, id: impl Into<ElementId>, name: &str, icon_size: f32, on: bool) -> Stateful<Div> {
     let line = th.line;
     let b = div().id(id).group("ctl").flex().items_center().justify_center().size(px(36.0)).flex_none().rounded_full().cursor_pointer().hover(move |s| s.bg(line));
