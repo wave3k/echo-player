@@ -168,7 +168,8 @@ struct Deck {
     master: gst::Element,
     norm: gst::Element,
     fade: gst::Element,
-    limiter: gst::Element,
+    /// Absent si le greffon « replaygain » n'est pas installé.
+    limiter: Option<gst::Element>,
     /// Volume propre au morceau.
     trim: gst::Element,
     verb: Option<gst::Element>,
@@ -253,7 +254,7 @@ impl Deck {
             master: get("master")?,
             norm: get("norm")?,
             fade: get("fade")?,
-            limiter: get("limiter")?,
+            limiter: chain.by_name("limiter"),
             trim: get("trim")?,
             verb: chain.by_name("verb"),
             vinyl: chain.by_name("vinyl"),
@@ -294,7 +295,11 @@ impl Deck {
             }
         }
         // Limiteur : seulement quand l'égaliseur ou le volume égal peuvent faire saturer.
-        self.limiter.set_property("ratio", if limit { 0.05f32 } else { 1.0f32 });
+        // Un vrai limiteur ReplayGain, transparent tant qu'on reste sous 1.0 : il ne
+        // touche pas aux crêtes normales (l'ancien compresseur les écrasait toutes).
+        if let Some(l) = &self.limiter {
+            l.set_property("enabled", limit);
+        }
     }
 
     /// Durée apprise par GStreamer, sinon celle des tags.
@@ -388,6 +393,10 @@ impl Deck {
 /// jusqu'au limiteur : l'égaliseur et le volume égal peuvent dépasser 0 dB sans
 /// écrêter, le limiteur ramène ensuite le tout.
 fn chain_description(caps: Caps, vinyl: bool, sink: &str) -> String {
+    // Le vrai limiteur n'est pas partout : sans le greffon « replaygain », la chaîne
+    // se construit sans lui. (Avant, un `audiodynamic` sans look-ahead servait de
+    // limiteur : il écrasait toutes les crêtes au-dessus de -1,5 dB.)
+    let limit = if gst::ElementFactory::find("rglimiter").is_some() { "! rglimiter name=limiter " } else { "" };
     let speed = if vinyl {
         // 48 kHz, puis 48 kHz / vitesse, relu à 48 kHz : la tonalité suit la vitesse.
         let hz = VINYL_RATE as i32;
@@ -413,7 +422,7 @@ fn chain_description(caps: Caps, vinyl: bool, sink: &str) -> String {
          ! level name=meter interval=250000000 post-messages=false \
          ! spectrum name=spec bands=512 threshold=-75 interval=50000000 post-messages=false \
          ! volume name=norm ! volume name=trim ! volume name=fade ! volume name=master {verb}\
-         ! audiodynamic name=limiter characteristics=hard-knee mode=compressor threshold=0.84 \
+         {limit}\
          ! audioconvert ! {sink}"
     )
 }
@@ -613,6 +622,8 @@ pub struct Engine {
     /// Le lecteur qui joue, et celui qui s'éteint pendant un fondu enchaîné.
     deck: Option<Deck>,
     outgoing: Option<Deck>,
+    /// Le fondu a déjà annoncé le morceau entrant (sinon, on le fait à mi-chemin).
+    fade_announced: bool,
     plan: Plan,
     seed: u64,
     playing: bool,
@@ -699,6 +710,7 @@ impl Player {
             engine: Mutex::new(Some(Engine {
                 deck: None,
                 outgoing: None,
+                fade_announced: false,
                 plan: Plan { repeat: "off".into(), ..Default::default() },
                 seed,
                 playing: false,
@@ -838,13 +850,22 @@ impl Engine {
     }
 
     /// L'égaliseur ajoute du volume : on le compense pour ne pas saturer.
+    /// Les bandes se recouvrent (une octave d'écart, Q ≈ 0,9) : leur somme compte plus
+    /// que leur maximum, qui sous-estimait nettement le boost réel d'un préréglage.
     fn eq_compensation(&self) -> f64 {
-        let boost = self.eq.iter().cloned().fold(0.0, f64::max);
-        10f64.powf(-boost / 20.0 / 1.5)
+        let boost: f64 = self.eq.iter().filter(|g| **g > 0.0).sum();
+        if boost <= 0.0 {
+            return 1.0;
+        }
+        // La moitié de la somme, bornée : -6 dB sur trois bandes ne doit pas couper de 9 dB.
+        10f64.powf(-(boost * 0.5).min(9.0) / 20.0)
     }
 
     fn apply_sound(&mut self) {
-        let limit = self.loudness || self.eq.iter().any(|g| *g != 0.0) || self.reverb > 0.0;
+        // Le gain propre au morceau (jusqu'à +12 dB), l'égaliseur, la réverbération et
+        // le volume égal peuvent tous dépasser 0 dB : dans ces cas, le limiteur protège.
+        let track_gain = self.deck.as_ref().map(|d| d.track.gain_db).unwrap_or(0.0);
+        let limit = self.loudness || self.eq.iter().any(|g| *g != 0.0) || self.reverb > 0.0 || track_gain > 0.5;
         let (rate, vinyl, reverb) = (self.rate, self.vinyl, self.reverb);
         for deck in [&mut self.deck, &mut self.outgoing].into_iter().flatten() {
             deck.set_eq(&self.eq, limit);
@@ -920,6 +941,19 @@ impl Engine {
         self.outgoing = None;
         if let Some(d) = &self.deck {
             set_volume(&d.fade, 1.0f64);
+        }
+    }
+
+    /// Le morceau entrant n'a jamais été annoncé (fondu annulé avant la moitié) :
+    /// l'interface afficherait l'ancien. On le nomme maintenant, sans toucher à l'audio.
+    fn announce_deck(&mut self, fx: &mut Vec<Effect>) {
+        if self.fade_announced {
+            return;
+        }
+        self.fade_announced = true;
+        if let Some(t) = self.deck.as_ref().map(|d| d.track.clone()) {
+            fx.push(Effect::Started(Box::new(t)));
+            self.report(fx, true);
         }
     }
 
@@ -1029,6 +1063,7 @@ impl Engine {
             }
         }
         if let Some(t) = started {
+            self.fade_announced = true;
             fx.push(Effect::Started(Box::new(t)));
         }
         self.report(fx, true);
@@ -1096,7 +1131,13 @@ impl Engine {
             return self.report(fx, false);
         }
         if !playing {
+            // Mettre en pause au milieu d'un fondu : le morceau entrant continue, sans
+            // jamais avoir été nommé. L'interface afficherait l'ancien.
+            let was_fading = self.fade.is_some();
             self.cancel_fade();
+            if was_fading {
+                self.announce_deck(fx);
+            }
         }
         self.playing = playing;
         let mut started = None;
@@ -1114,6 +1155,8 @@ impl Engine {
     }
 
     fn seek(&mut self, ms: u64, fx: &mut Vec<Effect>) {
+        // Un saut annule le fondu ; si le morceau entrant n'a pas été annoncé, il l'est.
+        self.announce_deck(fx);
         self.cancel_fade();
         self.crossfade_tried = false;
         if let Some(d) = self.deck.as_mut() {
@@ -1127,6 +1170,7 @@ impl Engine {
 
     /// Arrêt : pause et retour au début, un seul statut.
     fn rewind(&mut self, fx: &mut Vec<Effect>) {
+        self.announce_deck(fx);
         self.cancel_fade();
         self.crossfade_tried = false;
         self.playing = false;
@@ -1140,6 +1184,7 @@ impl Engine {
 
     /// Le même morceau reprend du début (répéter un titre, file d'un seul morceau).
     fn restart(&mut self, host: &dyn Host, fx: &mut Vec<Effect>) {
+        self.announce_deck(fx);
         self.cancel_fade();
         self.crossfade_tried = false;
         self.last_second = u64::MAX;
@@ -1234,7 +1279,9 @@ impl Engine {
     }
 
     /// Fondu enchaîné : quelques secondes avant la fin, le suivant démarre sur
-    /// l'autre lecteur pendant que celui-ci s'éteint.
+    /// l'autre lecteur pendant que celui-ci s'éteint. L'annonce (interface, MPRIS,
+    /// notification) part au milieu du fondu, pas à son début : sinon tout basculait
+    /// sur le morceau suivant alors que l'ancien jouait encore.
     fn maybe_crossfade(&mut self, host: &dyn Host, pos: u64, fx: &mut Vec<Effect>) {
         let seconds = self.crossfade_s as u64;
         if seconds == 0 || self.fade.is_some() || self.crossfade_tried || !self.playing || self.plan.repeat == "one" {
@@ -1274,9 +1321,10 @@ impl Engine {
         }
         self.fade = Some((Instant::now(), (seconds * 1000).max(500)));
         self.fade_in = true;
+        self.fade_announced = false;
         self.last_second = u64::MAX;
-        fx.push(Effect::Started(Box::new(track)));
-        self.report(fx, true);
+        // Pas d'annonce ici : elle part au milieu du fondu (voir `tick`).
+        self.report(fx, false);
     }
 
     /// Volume égal : la mesure du niveau ajuste doucement la correction.
@@ -1437,6 +1485,15 @@ impl Engine {
             }
             if let Some(d) = &self.outgoing {
                 set_volume(&d.fade, 1.0 - k);
+            }
+            // À mi-chemin, le morceau entrant domine : c'est là que l'interface, MPRIS
+            // et la notification basculent, comme quand on change de piste franchement.
+            if k >= 0.5 && !self.fade_announced {
+                self.fade_announced = true;
+                if let Some(t) = self.deck.as_ref().map(|d| d.track.clone()) {
+                    fx.push(Effect::Started(Box::new(t)));
+                }
+                self.report(fx, true);
             }
             if k >= 1.0 {
                 self.fade = None;
