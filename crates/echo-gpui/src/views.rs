@@ -997,15 +997,16 @@ impl Echo {
             .items_start()
             .justify_between()
             .gap_of(20.0)
-            .min_h(px(96.0))
             .child(
                 div()
                     .flex()
                     .flex_col()
+                    .min_w_0()
                     .child(div().text_size(px(th.display())).font_weight(FontWeight::SEMIBOLD).child("Your library"))
-                    .child(div().mt_of(4.0).text_size(px(th.meta())).text_color(th.muted).child("A good day starts with your music.")),
+                    .child(div().mt_of(4.0).text_size(px(th.meta())).text_color(th.muted).child("A good day starts with your music."))
+                    // Le visualiseur, sous le sous-titre : il ne passe plus sous la carte.
+                    .children(visual((vw * 0.28).clamp(180.0, 340.0), 44.0)),
             )
-            .children(visual((vw * 0.30).clamp(180.0, 380.0), 78.0))
             .child(store);
 
         let tools = div()
