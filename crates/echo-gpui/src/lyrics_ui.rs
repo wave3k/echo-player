@@ -161,8 +161,10 @@ impl Echo {
             Some(l) if l.synced.as_ref().is_some_and(|s| !s.is_empty()) => {
                 let lines: &Vec<Line> = l.synced.as_ref().unwrap();
                 // Le temps des paroles, calages compris.
-                let t = lyrics::lyric_time(&self.lyrics_anchors, now.position_ms).max(0) as u64;
-                let cur = lines.iter().rposition(|line| line.ms <= t);
+                let t = lyrics::lyric_time(&self.lyrics_anchors, now.pos());
+                // `t` négatif = avant la première ligne chantée (intro d'un clip) :
+                // aucune ligne n'est active, comme dans la version Tauri.
+                let cur = if t < 0 { None } else { lines.iter().rposition(|line| (line.ms as i64) <= t) };
                 // La ligne chantée vient au centre : on décale le bloc de TOP_PAD + n × LINE_H,
                 // la moitié de la hauteur d'écran étant compensée par le centrage vertical.
                 // La ligne chantée vient au milieu : on remonte le bloc de tout ce qui la
@@ -241,7 +243,7 @@ impl Echo {
                                 this.anchor_lyric(line_ms);
                                 this.toast("Lyrics synced. Adjust again later if the clip cuts the song.");
                             } else {
-                                let now = this.now.lock().unwrap().position_ms;
+                                let now = this.now.lock().unwrap().pos();
                                 let target = echo_core::lyrics::file_time(&this.lyrics_anchors, line_ms, now);
                                 if let Some(p) = &this.player {
                                     p.seek(target);

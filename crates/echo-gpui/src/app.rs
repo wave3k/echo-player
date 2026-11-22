@@ -153,11 +153,36 @@ pub enum Open {
 #[derive(Default, Clone)]
 pub struct Now {
     pub id: Option<String>,
+    /// Position au moment de `at`, en ms. Le lecteur ne l'envoie qu'une fois par seconde :
+    /// `pos()` interpole entre deux messages.
     pub position_ms: u64,
+    /// Quand `position_ms` a été reçu.
+    pub at: Option<std::time::Instant>,
     pub duration_ms: u64,
     pub playing: bool,
     pub rate: f64,
     pub bands: Vec<u8>,
+}
+
+impl Now {
+    /// La position maintenant : le dernier message, plus le temps écoulé depuis.
+    /// (Sans elle, la ligne chantée s'allumait jusqu'à une seconde en retard et le
+    /// calage manuel enregistrait un point faux — l'erreur qu'il doit corriger.)
+    pub fn pos(&self) -> u64 {
+        let base = self.position_ms;
+        if !self.playing || self.rate <= 0.0 {
+            return base;
+        }
+        match self.at {
+            Some(at) => {
+                let dt = at.elapsed().as_secs_f64() * self.rate;
+                let p = base as f64 + dt * 1000.0;
+                // Ne jamais dépasser la durée annoncée d'un morceau.
+                if self.duration_ms > 0 { p.min(self.duration_ms as f64) as u64 } else { p as u64 }
+            }
+            None => base,
+        }
+    }
 }
 
 /// L'application vue par le lecteur d'echo-core.
@@ -174,8 +199,14 @@ impl Host for AppHost {
         match event {
             "player" => {
                 let mut now = self.now.lock().unwrap();
-                now.id = payload["id"].as_str().map(str::to_string);
+                let id = payload["id"].as_str().map(str::to_string);
+                // Nouveau morceau : la position repart de zéro, pas d'interpolation.
+                if now.id != id {
+                    now.at = None;
+                }
+                now.id = id;
                 now.position_ms = payload["position_ms"].as_u64().unwrap_or(0);
+                now.at = Some(std::time::Instant::now());
                 now.duration_ms = payload["duration_ms"].as_u64().unwrap_or(0);
                 now.playing = payload["playing"].as_bool().unwrap_or(false);
                 now.rate = payload["rate"].as_f64().unwrap_or(1.0);
@@ -292,6 +323,8 @@ pub struct Echo {
     pub page_query: String,
     /// Le champ de recherche locale a le focus.
     pub page_focus: bool,
+    /// Numéro de la recherche de paroles en cours : une réponse plus ancienne est ignorée.
+    pub lyrics_seq: u64,
     /// Gain en cours de glissement : (morceau, dB). Retenu au relâchement seulement.
     pub gain_dirty: Option<(String, f32)>,
     pub query: String,
@@ -493,6 +526,7 @@ impl Echo {
             fav_genre: String::new(),
             page_query: String::new(),
             page_focus: false,
+            lyrics_seq: 0,
             gain_dirty: None,
             lyrics_for: None,
             lyrics: None,
@@ -725,7 +759,14 @@ impl Echo {
         }
         match k.key.as_str() {
             "space" => self.toggle_play(),
-            "l" => self.lyrics_open = !self.lyrics_open,
+            "l" => {
+                self.lyrics_open = !self.lyrics_open;
+                if self.lyrics_open {
+                    // Le morceau n'a jamais été cherché (écran fermé) : on demande maintenant.
+                    self.lyrics_for = None;
+                    self.refresh_lyrics(cx);
+                }
+            }
             "[" | "^" => self.nudge_speed(-0.05),
             "]" | "$" => self.nudge_speed(0.05),
             "escape" => {
@@ -1198,9 +1239,18 @@ impl Echo {
 
     pub fn refresh_lyrics(&mut self, cx: &mut Context<Self>) {
         let id = self.now.lock().unwrap().id.clone();
-        if id == self.lyrics_for {
+        // Les paroles ne se chargent que si quelqu'un les regarde (tiroir sur l'onglet
+        // Paroles, ou écran plein). Avant : chaque morceau écouté partait sur LRCLIB et
+        // décodait sa pochette, même sans jamais ouvrir les paroles.
+        let wanted = self.lyrics_open || (self.queue_open && self.right_tab == 1);
+        if id == self.lyrics_for || !wanted {
+            if !wanted && self.lyrics_busy.is_some() {
+                // On quitte l'écran : la recherche en vol n'a plus d'objet.
+                self.lyrics_busy = None;
+            }
             return;
         }
+        self.lyrics_seq += 1;
         self.lyrics_for = id.clone();
         self.lyrics_busy = None;
         let Some(track) = id.as_ref().and_then(|id| self.core.get(id)).cloned() else {
@@ -1232,6 +1282,7 @@ impl Echo {
         let q = Query { artist: track.artist.clone(), title: track.title.clone(), album: track.album.clone(), duration_ms: track.duration_ms, video: track.video };
         let cache = self.dirs.real_cache.clone();
         let want = track.id.clone();
+        let seq = self.lyrics_seq;
         cx.spawn(async move |this, cx| {
             let work = cx.background_executor().spawn(async move {
                 let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
@@ -1242,8 +1293,9 @@ impl Echo {
             });
             let found = work.await;
             let _ = this.update(cx, |this: &mut Echo, cx| {
-                // Le morceau a pu changer pendant la recherche : on garde la bonne réponse.
-                if this.lyrics_busy.as_deref() == Some(want.as_str()) {
+                // Le morceau a pu changer — ou une recherche plus récente partir — pendant
+                // celle-ci : seule la dernière réponse compte.
+                if this.lyrics_seq == seq && this.lyrics_busy.as_deref() == Some(want.as_str()) {
                     this.lyrics = if found.found() { Some(found) } else { None };
                     this.lyrics_busy = None;
                     this.lyrics_active = None;
@@ -1261,16 +1313,17 @@ impl Echo {
         let dir = self.dirs.my_covers().join("lyrics-bg");
         let _ = std::fs::create_dir_all(&dir);
         let stem = cover.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let out = dir.join(format!("{stem}-blur.jpg"));
+        let out = dir.join(format!("{stem}-blur2.jpg"));
         if out.is_file() {
             self.lyrics_bg = Some(out);
             return;
         }
         let Ok(bytes) = std::fs::read(cover) else { return };
         let Some(img) = image::load_from_memory(&bytes).ok() else { return };
-        // 48 px de côté : assez pour garder les couleurs, trop peu pour garder un détail.
-        let small = img.resize_to_fill(48, 48, image::imageops::FilterType::Triangle);
-        let small = image::imageops::blur(&small, 2.0);
+        // 96 px de côté : assez pour garder les couleurs, assez flou pour ne garder aucun
+        // détail. (48 px laissait des blocs visibles une fois étiré en plein écran.)
+        let small = img.resize_to_fill(96, 96, image::imageops::FilterType::Triangle);
+        let small = image::imageops::blur(&small, 4.0);
         let mut file = match std::fs::File::create(&out) {
             Ok(f) => f,
             Err(_) => return,
@@ -1300,7 +1353,7 @@ impl Echo {
     }
 
     pub fn anchor_lyric(&mut self, line_ms: u64) {
-        let now = self.now.lock().unwrap().position_ms;
+        let now = self.now.lock().unwrap().pos();
         self.lyrics_anchors = echo_core::lyrics::add_anchor(&self.lyrics_anchors, now, line_ms);
         self.save_lyrics_anchors();
         self.lyrics_active = None;
@@ -1309,7 +1362,7 @@ impl Echo {
     /// Décale le calage courant (ou en crée un) de `delta_ms` : les paroles arrivent plus tôt
     /// quand le delta est positif.
     pub fn nudge_lyrics(&mut self, delta_ms: i64) {
-        let now = self.now.lock().unwrap().position_ms;
+        let now = self.now.lock().unwrap().pos();
         if let Some(cur) = echo_core::lyrics::active_anchor(&self.lyrics_anchors, now) {
             if let Some(i) = self.lyrics_anchors.iter().position(|a| a.at_ms == cur.at_ms) {
                 self.lyrics_anchors[i].lyric_ms = (cur.lyric_ms as i64 - delta_ms).max(0) as u64;

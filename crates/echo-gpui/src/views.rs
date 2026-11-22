@@ -292,7 +292,8 @@ impl Echo {
             None => ("Nothing playing".into(), "—".into(), None),
         };
         let fav = current.map(|i| self.is_favorite(&self.items[i].id)).unwrap_or(false);
-        let ratio = if now.duration_ms > 0 { (now.position_ms as f32 / now.duration_ms as f32).clamp(0.0, 1.0) } else { 0.0 };
+        let pos_ms = now.pos();
+        let ratio = if now.duration_ms > 0 { (pos_ms as f32 / now.duration_ms as f32).clamp(0.0, 1.0) } else { 0.0 };
         let repeat_on = self.repeat != "off";
 
         let left = div()
@@ -388,7 +389,7 @@ impl Echo {
                     .items_center()
                     .gap_of(10.0)
                     .w(px(progress_w))
-                    .child(time_label(&th, mmss(now.position_ms)))
+                    .child(time_label(&th, mmss(pos_ms)))
                     .child(
                         slider_track(&th, "seek", ratio, &self.seek_spot)
                             .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _window, _cx| this.seek_preview(this.seek_spot.ratio(ev.position.x))))
@@ -430,6 +431,10 @@ impl Echo {
             })))
             .child(ctl(&th, "lyrics-btn", "mic", 17.0, self.lyrics_open).on_click(cx.listener(|this, _ev, _window, cx| {
                 this.lyrics_open = !this.lyrics_open;
+                if this.lyrics_open {
+                    this.lyrics_for = None;
+                    this.refresh_lyrics(cx);
+                }
                 cx.notify();
             })))
             .child(ctl(&th, "mute", if self.muted { "volume_mute" } else { "volume_high" }, 17.0, false).on_click(cx.listener(|this, _ev, _window, cx| {

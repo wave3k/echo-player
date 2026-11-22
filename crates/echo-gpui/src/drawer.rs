@@ -110,8 +110,10 @@ impl Echo {
         let body: AnyElement = match &self.lyrics {
             Some(l) if l.synced.as_ref().is_some_and(|s| !s.is_empty()) => {
                 let lines: &Vec<Line> = l.synced.as_ref().unwrap();
-                let t = lyrics::lyric_time(&self.lyrics_anchors, now.position_ms).max(0) as u64;
-                let cur = lines.iter().rposition(|line| line.ms <= t);
+                let t = lyrics::lyric_time(&self.lyrics_anchors, now.pos());
+                // `t` négatif = avant la première ligne chantée (intro d'un clip) :
+                // aucune ligne n'est active, comme dans la version Tauri.
+                let cur = if t < 0 { None } else { lines.iter().rposition(|line| (line.ms as i64) <= t) };
                 let from = cur.unwrap_or(0).saturating_sub(2);
                 let to = (cur.unwrap_or(0) + 6).min(lines.len());
                 div()
@@ -140,7 +142,7 @@ impl Echo {
                             .text_color(color)
                             .on_click(cx.listener(move |this, _e, _w, _cx| {
                                 if let Some(p) = &this.player {
-                                    let now = this.now.lock().unwrap().position_ms;
+                                    let now = this.now.lock().unwrap().pos();
                                     p.seek(lyrics::file_time(&this.lyrics_anchors, ms, now));
                                 }
                             }))
