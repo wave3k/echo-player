@@ -430,7 +430,10 @@ impl Echo {
 
     pub fn settings_view(&self, cx: &mut Context<Self>, vw: f32, _in_sheet: bool) -> AnyElement {
         let th = self.th;
-        let width = (vw - 216.0 - 48.0 - 24.0).clamp(320.0, 1080.0);
+        // Le tiroir de droite prend sa place : on ne compte pas que la fenêtre.
+        let drawer = if self.queue_open { crate::drawer::WIDTH } else { 0.0 };
+        let side = if self.sidebar_compact { 74.0 } else { 216.0 };
+        let width = (vw - side - drawer - 48.0 - 24.0 - 196.0 - 24.0).clamp(300.0, 900.0);
         let sections: Vec<AnyElement> = vec![
             self.sec_apparence(cx, width).into_any_element(),
             self.sec_lecture(cx).into_any_element(),
@@ -465,7 +468,7 @@ impl Echo {
     /// Les rubriques des réglages, sous le menu (barre latérale, disposition normale).
     pub fn settings_nav(&self, cx: &mut Context<Self>) -> Div {
         let th = self.th;
-        let mut nav = div().flex().flex_col().gap_of(2.0).flex_1().mt_of(4.0).pad4(0.0, 10.0, 0.0, 0.0).border_t_1().border_color(th.line);
+        let mut nav = div().flex().flex_col().gap_of(2.0).flex_1().pt(px(6.0)).pad4(0.0, 10.0, 0.0, 0.0);
         for (i, (name, ic)) in SECTIONS.iter().enumerate() {
             let on = self.settings_section == i;
             let (text, line) = (th.text, th.line);

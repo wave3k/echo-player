@@ -295,6 +295,14 @@ pub fn scan(
                 track.title = crate::titles::strip_track_number(&track.title).to_string();
             }
 
+            // Nettoyage du titre : les marques de plateforme (« (Clip officiel) »,
+            // « [Visualizer] », « (Official Video) »…) partent, même d'un fichier tagué.
+            track.title = crate::titles::clean_title(&track.title);
+
+            // Les crédits, une fois pour toutes : le morceau ne garde pas « A, B & C » comme
+            // un seul artiste. `solo` reste vide : on découpe franc (voir titles::split_names).
+            (track.artists, track.featured) = crate::titles::credits(&track.artist, &track.title, &|_| false);
+
             // Vidéo sans pochette : une image de la vidéo, extraite une fois par l'interface.
             if track.video && track.cover.is_none() {
                 let frame = frame_name(&track.id, mtime);

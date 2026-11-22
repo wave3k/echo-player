@@ -112,7 +112,9 @@ impl Echo {
 
     fn nav_item(&self, cx: &mut Context<Self>, name: &'static str, label: &'static str, view: View, count: Option<usize>) -> impl IntoElement {
         let th = self.th;
-        let active = self.view == view && self.lib_open.is_none();
+        // Une playlist précise ouverte garde l'allumage pour elle : « All playlists » ne
+        // s'allume que sur la grille.
+        let active = self.view == view && self.lib_open.is_none() && (view != View::Playlists || self.pl_open.is_empty());
         let (text, line) = (th.text, th.line);
         let compact = self.sidebar_compact;
         let b = div()
@@ -876,19 +878,17 @@ impl Echo {
             let on = self.tab == which;
             div()
                 .id(id)
-                .relative()
                 .flex()
-                .flex_col()
-                .justify_end()
-                .gap_of(6.0)
-                .pb(px(8.0))
-                .mr(px(28.0))
-                .h(px(34.0))
-                .px(px(2.0))
+                .flex_none()
+                .items_center()
+                .pb(px(10.0))
+                .mr(px(24.0))
                 .cursor_pointer()
-                .text_size(px(th.rem(1.0)))
+                .text_size(px(th.rem(0.94)))
                 .font_weight(if on { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
                 .text_color(if on { th.accent } else { th.muted })
+                .border_b_2()
+                .border_color(if on { th.accent } else { gpui::rgba(0x00000000) })
                 .hover(|s| s.text_color(th.text))
                 .on_click(cx.listener(move |this, _e, _w, cx| {
                     this.tab = which;
@@ -896,7 +896,6 @@ impl Echo {
                     cx.notify();
                 }))
                 .child(SharedString::from(label))
-                .children(on.then(|| div().absolute().left_0().right_0().bottom_0().h(px(2.0)).rounded_full().bg(th.accent)))
         };
         let tabs = div()
             .flex()
@@ -989,7 +988,8 @@ impl Echo {
                 return None;
             }
             let art = if self.settings.visualizer == "wave" { self.wave(w, h) } else { self.spectrum(w, h) };
-            Some(div().absolute().right_0().top(px(-6.0)).opacity(0.55).child(art).into_any_element())
+            // Un enfant normal : il prend sa place dans la rangée au lieu de flotter.
+            Some(div().flex_none().opacity(0.6).child(art).into_any_element())
         };
         let head = div()
             .flex()

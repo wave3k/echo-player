@@ -4,7 +4,7 @@
 
 /// Version des règles de lecture des fichiers (titres, pistes) : quand elle change,
 /// les morceaux déjà connus sont relus une fois.
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 
 /// Mots qui signalent un ajout de la plateforme vidéo, pas une partie du titre.
 const NOISE: &[&str] = &[
@@ -31,6 +31,26 @@ pub fn guess(raw: &str) -> (String, String) {
         return (artist, tidy(&text));
     }
     (artist, title)
+}
+
+/// Nettoie un titre déjà en bibliothèque : « 911 (Clip officiel) » → « 911 ».
+/// C'est `guess()` sans la partie « deviner l'artiste » : les marques de plateforme
+/// (clip officiel, visualizer, paroles, HD…) partent, le reste est conservé.
+pub fn clean_title(title: &str) -> String {
+    let t = normalize(title);
+    let t = strip_noise(strip_track_number(&t));
+    // Le featuring est une information, pas du bruit : on le remet après nettoyage.
+    let (base, feats) = take_feat(&t);
+    let mut out = tidy(&base);
+    if !feats.is_empty() {
+        out = format!("{out} (feat. {})", feats.join(", "));
+    }
+    out
+}
+
+/// Vrai si le titre gagnerait à être nettoyé (pour ne proposer le rescan que si utile).
+pub fn title_needs_cleaning(title: &str) -> bool {
+    clean_title(title) != title
 }
 
 /// Caractères « pleine largeur » et autres variantes que les sites de vidéo
@@ -261,10 +281,29 @@ fn tidy(text: &str) -> String {
 
 /* ---------------- crédits : artistes principaux et invités ---------------- */
 
-/// Coupe une liste de noms (« A, B & C », « A x B », « A et B »). `&`, « , » et « et »
-/// ne coupent que si `solo` reconnaît un des morceaux comme artiste à part entière :
-/// « Mumford & Sons » ou « Tyler, The Creator » restent entiers.
+/// Groupes dont le nom contient « & » ou « , » : ils ne se découpent pas.
+/// (Liste volontairement courte : mieux vaut un groupe entier qu'un artiste éclaté.)
+const BANDS: &[&str] = &[
+    "earth, wind & fire", "simon & garfunkel", "hall & oates", "tears for fears", "peter, paul & mary",
+    "crosby, stills & nash", "crosby, stills, nash & young", "emerson, lake & palmer", "blood, sweat & tears",
+    "florence + the machine", "ac/dc", "gunna & future", "mumford & sons", "the b-52's", "tyler, the creator",
+    "run the jewels", "sleaford mods", "chromeo", "mgmt",
+];
+
+fn is_band(name: &str) -> bool {
+    let k = fold_key(name);
+    BANDS.iter().any(|b| fold_key(b) == k)
+}
+
+/// Coupe une liste de noms (« A, B & C », « A x B », « A et B »).
+/// On coupe franc sur « , » et « & » : un morceau de rap crédite rarement un groupe,
+/// tandis qu'un artiste non découpé reste faux pour toujours (il se valide lui-même au
+/// scan suivant). `solo` n'est plus qu'un indice : un nom qu'il reconnaît n'est jamais
+/// recoupé davantage.
 fn split_names(text: &str, solo: &dyn Fn(&str) -> bool) -> Vec<String> {
+    if is_band(text) {
+        return vec![tidy(text)];
+    }
     // « x » entre deux espaces : la convention des collaborations, toujours coupée.
     let mut parts: Vec<String> = vec![text.to_string()];
     for sep in [" x ", ";", " / ", " vs. ", " vs "] {
@@ -280,17 +319,42 @@ fn split_names(text: &str, solo: &dyn Fn(&str) -> bool) -> Vec<String> {
     out.into_iter().map(|n| tidy(&n)).filter(|n| !n.is_empty()).collect()
 }
 
-/// Coupe sur `&`, « , » et « et » seulement si un des morceaux est un artiste connu.
+/// Coupe sur `&`, « , » et « et ». On ne garde pas un morceau parce qu'il est « connu » :
+/// c'est justement ce qui figeait les blocs d'artistes.
 fn split_soft(text: &str, solo: &dyn Fn(&str) -> bool) -> Vec<String> {
+    if is_band(text) {
+        return vec![text.to_string()];
+    }
     let mut pieces: Vec<String> = vec![text.to_string()];
     for sep in [", ", " & ", " et ", " and "] {
         pieces = pieces.iter().flat_map(|p| split_ci(p, sep)).collect();
     }
-    if pieces.len() > 1 && pieces.iter().any(|p| solo(p.trim())) {
-        pieces
-    } else {
-        vec![text.to_string()]
+    // Un nom que la bibliothèque connaît déjà comme artiste seul reste entier.
+    if pieces.len() > 1 && pieces.iter().any(|p| solo(p.trim())) && !pieces.iter().all(|p| p.trim().chars().count() > 1) {
+        return vec![text.to_string()];
     }
+    pieces.into_iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect()
+}
+
+/// Une clé de comparaison : minuscules, sans accents, espaces normalisés.
+fn fold_key(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars().flat_map(char::to_lowercase) {
+        match c {
+            'à' | 'á' | 'â' | 'ä' | 'ã' | 'å' => out.push('a'),
+            'ç' => out.push('c'),
+            'é' | 'è' | 'ê' | 'ë' => out.push('e'),
+            'î' | 'ï' | 'í' | 'ì' => out.push('i'),
+            'ô' | 'ö' | 'ó' | 'ò' | 'õ' => out.push('o'),
+            'ù' | 'ú' | 'û' | 'ü' => out.push('u'),
+            'ñ' => out.push('n'),
+            '&' => out.push('&'),
+            c if c.is_alphanumeric() => out.push(c),
+            c if c.is_whitespace() => out.push(' '),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Découpe sans tenir compte de la casse (« X » comme « x »).
@@ -341,6 +405,30 @@ mod tests {
     use super::guess;
 
     #[test]
+    #[test]
+    fn les_artistes_multiples_sont_decoupes() {
+        // Sans garde-fou : c'est l'ancienne règle (« couper seulement si un nom est déjà
+        // connu ») qui figeait ces blocs en un seul artiste.
+        let c = |a: &str, t: &str| super::credits(a, t, &|_| false);
+        assert_eq!(c("Ninho, Niska & Koba LaD", "911"), (vec!["Ninho".into(), "Niska".into(), "Koba LaD".into()], vec![]));
+        assert_eq!(c("Kendrick Lamar, SZA", "All The Stars"), (vec!["Kendrick Lamar".into(), "SZA".into()], vec![]));
+        assert_eq!(c("Metro Boomin, Don Toliver, Future", "Too Many Nights"), (vec!["Metro Boomin".into(), "Don Toliver".into(), "Future".into()], vec![]));
+        // Un groupe connu garde son nom entier.
+        assert_eq!(c("Earth, Wind & Fire", "September"), (vec!["Earth, Wind & Fire".into()], vec![]));
+    }
+
+    #[test]
+    fn les_titres_sont_nettoyes() {
+        assert_eq!(super::clean_title("911 (Clip officiel)"), "911");
+        assert_eq!(super::clean_title("All Eyez On Me (Official Video) [HD]"), "All Eyez On Me");
+        assert_eq!(super::clean_title("Meridian (Visualizer)"), "Meridian");
+        assert_eq!(super::clean_title("Putana (Official Music Video)"), "Putana");
+        // Le featuring reste : c'est une information, pas du bruit.
+        assert_eq!(super::clean_title("3 singes (feat. Ninho) [Clip officiel]"), "3 singes (feat. Ninho)");
+        // Un titre propre ne bouge pas.
+        assert_eq!(super::clean_title("Argent Sale"), "Argent Sale");
+    }
+
     fn les_featurings_sont_detectes() {
         let solo = |n: &str| ["Dave", "Niska", "Ninho", "SZA"].contains(&n);
         let c = |a: &str, t: &str| super::credits(a, t, &solo);
