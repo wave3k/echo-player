@@ -967,11 +967,11 @@ impl Engine {
             let opened = match track_of(host, &id) {
                 Some(t) if t.has_audio => Deck::open(&t, self.caps, self.vinyl),
                 Some(t) if is_partial_download(&t.path) => Err(format!(
-                    "« {} » est sauté : téléchargement incomplet, ce fichier n'est que l'image du clip. Retélécharge-le.",
+                    "“{}” skipped: incomplete download, this file is only the video's thumbnail. Download it again.",
                     t.title
                 )),
-                Some(t) => Err(format!("« {} » n'a pas de piste son (vidéo seule).", t.title)),
-                None => Err("Ce morceau n'est plus dans la bibliothèque.".into()),
+                Some(t) => Err(format!("“{}” has no audio track (video only).", t.title)),
+                None => Err("That song is no longer in your library.".into()),
             };
             match opened {
                 Ok(deck) => return self.start_deck(deck, autoplay, start_ms, fx),
@@ -1218,7 +1218,7 @@ impl Engine {
             fx.push(Effect::Error("Plusieurs fichiers de suite ne se lisent pas : lecture arrêtée.".into()));
             return self.halt(fx);
         }
-        fx.push(Effect::Error("Ce fichier n'a pas pu être lu.".into()));
+        fx.push(Effect::Error("That file could not be read.".into()));
         if self.next_on_error {
             let current = self.plan.index;
             if let Some(i) = self.pick_after_failure().filter(|i| *i != current) {

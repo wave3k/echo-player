@@ -219,7 +219,7 @@ pub fn scan(
             let fallback_title = path
                 .file_stem()
                 .and_then(|s| s.to_str())
-                .unwrap_or("Sans titre")
+                .unwrap_or("Untitled")
                 .to_string();
 
             let mut track = Track {

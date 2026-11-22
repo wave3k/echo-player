@@ -38,7 +38,7 @@ impl Echo {
                 let _ = this.update(cx, |this: &mut Echo, cx| {
                     match serde_json::to_vec_pretty(&this.settings).map_err(|e| e.to_string()).and_then(|b| std::fs::write(&path, b).map_err(|e| e.to_string())) {
                         Ok(()) => this.toast("Settings exported."),
-                        Err(e) => this.toast(format!("Export impossible : {e}")),
+                        Err(e) => this.toast(format!("Could not export: {e}")),
                     }
                     cx.notify();
                 });
@@ -103,7 +103,7 @@ impl Echo {
 
     /// Cherche une version plus récente sur GitHub (releases du dépôt d'Écho).
     pub fn check_update(&mut self, cx: &mut Context<Self>) {
-        self.update_note = Some("Recherche…".into());
+        self.update_note = Some("Checking…".into());
         cx.spawn(async move |this, cx| {
             let work = cx.background_executor().spawn(async move {
                 let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
@@ -118,7 +118,7 @@ impl Echo {
             let _ = this.update(cx, |this: &mut Echo, cx| {
                 let current = env!("CARGO_PKG_VERSION");
                 this.update_note = Some(match result {
-                    Ok(v) if v.is_empty() => "Version introuvable.".to_string(),
+                    Ok(v) if v.is_empty() => "Could not read the version.".to_string(),
                     Ok(v) if v != current => format!("Groove {v} is available ({current} installed)."),
                     Ok(_) => format!("Groove is up to date ({current})."),
                     Err(e) => format!("No response: {e}"),

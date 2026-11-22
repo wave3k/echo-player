@@ -49,7 +49,7 @@ fn tail(path: &str) -> String {
 }
 
 fn count(n: usize) -> String {
-    if n == 1 { "1 morceau".to_string() } else { format!("{n} morceaux") }
+    if n == 1 { "1 song".to_string() } else { format!("{n} songs") }
 }
 
 impl Echo {
@@ -136,7 +136,7 @@ impl Echo {
                     .text_size(px(th.rem(0.88)))
                     .child(format!("{} en plusieurs exemplaires.", count(d.groups.len())))
                     .children((!advised.is_empty()).then(|| {
-                        primary_btn(&th, "dups-advised", None, &format!("Masquer les {} moins bons", advised.len())).on_click(cx.listener(move |this, _e, _w, cx| {
+                        primary_btn(&th, "dups-advised", None, &format!("Hide the {} worse copies", advised.len())).on_click(cx.listener(move |this, _e, _w, cx| {
                             if let Some(Overlay::Dups(d)) = &mut this.overlay {
                                 d.confirm = Some(adv.clone());
                             }
@@ -152,7 +152,7 @@ impl Echo {
                     .pad_xy(0.0, 12.0)
                     .border_t_1()
                     .border_color(th.line)
-                    .child(div().font_weight(FontWeight::SEMIBOLD).mb_of(6.0).child(first.title.clone()).child(div().text_color(th.muted).font_weight(FontWeight::NORMAL).child(format!("— {}", if first.artist.is_empty() { "Artiste inconnu" } else { &first.artist }))));
+                    .child(div().font_weight(FontWeight::SEMIBOLD).mb_of(6.0).child(first.title.clone()).child(div().text_color(th.muted).font_weight(FontWeight::NORMAL).child(format!("— {}", if first.artist.is_empty() { "Unknown artist" } else { &first.artist }))));
                 if g.mixed {
                     group = group.child(div().mb_of(6.0).text_size(px(th.rem(0.8))).text_color(th.muted).child("The same song as audio and as a clip: keep both if you watch the clip."));
                 }
@@ -191,7 +191,7 @@ impl Echo {
                                     )
                                     .child(div().truncate().text_size(px(th.rem(0.74))).text_color(th.muted2).child(tail(&i.path))),
                             )
-                            .child(ghost_btn(&th, ("dup-hide", gi * 64 + ii), None, "Masquer", false).flex_none().on_click(cx.listener(move |this, _e, _w, cx| {
+                            .child(ghost_btn(&th, ("dup-hide", gi * 64 + ii), None, "Hide", false).flex_none().on_click(cx.listener(move |this, _e, _w, cx| {
                                 this.set_hidden(&[id.clone()], true);
                                 cx.notify();
                             }))),
@@ -296,7 +296,7 @@ impl Echo {
                         .border_1()
                         .border_color(th.line2)
                         .shadow(vec![BoxShadow { color: gpui::hsla(0.0, 0.0, 0.0, 0.4), offset: point(px(0.0), px(14.0)), blur_radius: px(34.0), spread_radius: px(0.0) }])
-                        .child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(format!("Masquer {} ?", count(ids.len())))))
+                        .child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(format!("Hide {}?", count(ids.len())))))
                         .child(div().mt_of(8.0).text_size(px(th.rem(0.88))).text_color(th.muted).line_height(gpui::relative(1.5)).child("For each duplicate, the best-quality file stays in the library. The others are hidden, not deleted: you can show them again here."))
                         .child(
                             div()
@@ -304,13 +304,13 @@ impl Echo {
                                 .justify_end()
                                 .gap_of(10.0)
                                 .mt_of(20.0)
-                                .child(ghost_btn(&th, "dups-no", None, "Annuler", false).on_click(cx.listener(|this, _e, _w, cx| {
+                                .child(ghost_btn(&th, "dups-no", None, "Cancel", false).on_click(cx.listener(|this, _e, _w, cx| {
                                     if let Some(Overlay::Dups(d)) = &mut this.overlay {
                                         d.confirm = None;
                                     }
                                     cx.notify();
                                 })))
-                                .child(primary_btn(&th, "dups-yes", None, "Masquer").pad_xy(18.0, 11.0).on_click(cx.listener(move |this, _e, _w, cx| {
+                                .child(primary_btn(&th, "dups-yes", None, "Hide").pad_xy(18.0, 11.0).on_click(cx.listener(move |this, _e, _w, cx| {
                                     this.set_hidden(&ids2, true);
                                     cx.notify();
                                 }))),

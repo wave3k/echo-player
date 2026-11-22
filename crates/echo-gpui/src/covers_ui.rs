@@ -28,7 +28,7 @@ fn kind_label(kind: &str) -> &'static str {
         "album" => "Album",
         "ep" => "EP",
         "single" => "Single",
-        _ => "Sortie",
+        _ => "Release",
     }
 }
 
@@ -66,8 +66,8 @@ impl Echo {
                 .filter_map(|i| {
                     let kind = ["album", "single", "ep", "album", "other"][i];
                     serde_json::from_value(serde_json::json!({
-                        "source": "deezer", "kind": kind, "title": format!("Titre de la sortie {}", i + 1),
-                        "artist": "Artiste", "year": format!("{}", 2015 + i), "full": "", "small": "", "thumb": null
+                        "source": "deezer", "kind": kind, "title": format!("Release title {}", i + 1),
+                        "artist": "Artist", "year": format!("{}", 2015 + i), "full": "", "small": "", "thumb": null
                     }))
                     .ok()
                 })
@@ -155,7 +155,7 @@ impl Echo {
     pub fn cover_layer(&self, cx: &mut Context<Self>, c: &CoverState, vw: f32, vh: f32) -> AnyElement {
         let th = self.th;
         let it = self.items.get(c.row);
-        let query = it.map(|i| format!("{} — {}", if i.artist.is_empty() { "Artiste inconnu" } else { &i.artist }, i.title)).unwrap_or_default();
+        let query = it.map(|i| format!("{} — {}", if i.artist.is_empty() { "Unknown artist" } else { &i.artist }, i.title)).unwrap_or_default();
 
         let prefer = div()
             .flex()
@@ -172,7 +172,7 @@ impl Echo {
                         this.set_cover_prefer(Prefer::Single, cx);
                     }))),
             )
-            .child(ghost_btn(&th, "cover-file", Some("folder"), "Image du disque…", true).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(ghost_btn(&th, "cover-file", Some("folder"), "Image from disk…", true).on_click(cx.listener(|this, _e, _w, cx| {
                 // L'éditeur s'ouvre (ou se retrouve) et propose de choisir une image du disque.
                 if let Some(Overlay::Cover(c)) = this.overlay.take() {
                     this.overlay = Some(Overlay::Edit(match c.back {
@@ -192,7 +192,7 @@ impl Echo {
 
         let wait = |text: String| div().flex().items_center().justify_center().min_h(px(150.0)).pad_xy(12.0, 0.0).text_center().text_size(px(th.rem(0.88))).text_color(th.muted).child(SharedString::from(text));
         let grid: AnyElement = match &c.choices {
-            None => wait("Recherche des pochettes…".into()).into_any_element(),
+            None => wait("Searching for artwork…".into()).into_any_element(),
             Some(Err(e)) => wait(e.clone()).into_any_element(),
             Some(Ok(list)) if list.is_empty() => wait("No artwork found for this song. Check the artist and title (right-click → Edit song).".into()).into_any_element(),
             Some(Ok(list)) => {
@@ -269,7 +269,7 @@ impl Echo {
                     .child(
                         div()
                             .min_w_0()
-                            .child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child("Pochette en ligne"))
+                            .child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child("Artwork online"))
                             .child(div().mt_of(3.0).text_size(px(th.rem(0.84))).text_color(th.muted).child(SharedString::from(query))),
                     )
                     .child(icon_btn(&th, "cover-close", "close", 16.0, false).on_click(cx.listener(|this, _e, _w, cx| {

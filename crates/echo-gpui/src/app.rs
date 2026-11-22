@@ -692,6 +692,7 @@ impl Echo {
                 }
                 if self.queue_open {
                     self.queue_open = false;
+                    self.right_tab = 0;
                     self.settings.queue_open = false;
                     store::save_settings(&self.dirs.config, &self.settings);
                     cx.notify();
@@ -726,7 +727,7 @@ impl Echo {
             "up" | "down" => {
                 let v = (self.volume + if k.key == "up" { 0.05 } else { -0.05 }).clamp(0.0, 1.0);
                 self.set_volume(v, cx);
-                self.toast(format!("Volume : {} %", (v * 100.0).round() as u32));
+                self.toast(format!("Volume: {}%", (v * 100.0).round() as u32));
                 return;
             }
             _ => return,
@@ -791,18 +792,25 @@ impl Echo {
 
     /// Choisit des dossiers de musique à ajouter.
     pub fn add_folders(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: false, directories: true, multiple: true, prompt: Some("Ajouter un dossier de musique".into()) });
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: false, directories: true, multiple: true, prompt: Some("Add a music folder".into()) });
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
                 let _ = this.update(cx, |this: &mut Echo, cx| {
+                    let before = this.settings.folders.len();
                     for p in paths {
                         let s = p.to_string_lossy().into_owned();
                         if !this.settings.folders.contains(&s) {
                             this.settings.folders.push(s);
                         }
                     }
+                    let added = this.settings.folders.len() - before;
                     store::save_settings(&this.dirs.config, &this.settings);
-                    this.rescan(cx);
+                    if added > 0 {
+                        this.toast(if added > 1 { format!("{added} folders added.") } else { "Folder added.".to_string() });
+                        this.rescan(cx);
+                    } else {
+                        this.toast("That folder is already in your library.");
+                    }
                     cx.notify();
                 });
             }

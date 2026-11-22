@@ -122,7 +122,7 @@ impl Echo {
     }
 
     fn pick_photo_file(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Choisir une photo".into()) });
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Choose a photo".into()) });
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
                 if let Some(path) = paths.into_iter().next() {
@@ -137,7 +137,7 @@ impl Echo {
         let th = self.th;
         let wait = |text: String| div().flex().items_center().justify_center().min_h(px(150.0)).pad_xy(12.0, 0.0).text_center().text_size(px(th.rem(0.88))).text_color(th.muted).child(SharedString::from(text));
         let grid: AnyElement = match &p.choices {
-            None => wait("Recherche des photos…".into()).into_any_element(),
+            None => wait("Searching for photos…".into()).into_any_element(),
             Some(Err(e)) => wait(e.clone()).into_any_element(),
             Some(Ok(list)) if list.is_empty() => wait("No photo found on Deezer. Pick an image from disk.".into()).into_any_element(),
             Some(Ok(list)) => {
@@ -206,7 +206,7 @@ impl Echo {
                     .child(
                         div()
                             .min_w_0()
-                            .child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child("Changer la photo"))
+                            .child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child("Change photo"))
                             .child(div().mt_of(3.0).text_size(px(th.rem(0.84))).text_color(th.muted).child(SharedString::from(p.name.clone()))),
                     )
                     .child(icon_btn(&th, "photo-close", "close", 16.0, false).on_click(cx.listener(|this, _e, _w, cx| {
@@ -214,7 +214,7 @@ impl Echo {
                         cx.notify();
                     }))),
             )
-            .child(div().flex().mb_of(14.0).child(ghost_btn(&th, "photo-file", Some("folder"), "Image du disque…", true).on_click(cx.listener(|this, _e, _w, cx| this.pick_photo_file(cx)))))
+            .child(div().flex().mb_of(14.0).child(ghost_btn(&th, "photo-file", Some("folder"), "Image from disk…", true).on_click(cx.listener(|this, _e, _w, cx| this.pick_photo_file(cx)))))
             .child(grid)
             .child(div().mt_of(12.0).text_size(px(th.rem(0.78))).text_color(th.muted2).child("Source: Deezer. Only the artist name is sent."));
         div()

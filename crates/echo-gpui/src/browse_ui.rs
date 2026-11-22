@@ -178,7 +178,7 @@ impl Echo {
         let th = self.th;
         let key = a.key.clone();
         let n = a.main.len();
-        let sub = if n > 0 { count_label(n) } else { format!("{} en featuring", a.guest.len()) };
+        let sub = if n > 0 { count_label(n) } else { format!("{} featured", a.guest.len()) };
         let hover = th.hover;
         div()
             .id(("art", i))

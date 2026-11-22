@@ -393,11 +393,11 @@ impl Echo {
                                 // La bibliothèque s'ouvre : le clic droit sur un morceau permet
                                 // de l'ajouter à cette playlist, sans en créer une autre.
                                 this.go(View::Library);
-                                this.toast("Right-click a song → Add to a playlist.");
+                                this.toast("Right-click a song → Add to this playlist.");
                                 cx.notify();
                             }))
                             .child(icon("plus", 15.0, th.accent))
-                            .child(div().text_size(px(th.body())).child("Add songs"));
+                            .child(div().text_size(px(th.body())).child("Find songs to add"));
                         act
                     })
                     .child(
@@ -600,10 +600,10 @@ impl Echo {
         for path in paths {
             let bytes = match std::fs::read(&path) {
                 Ok(b) => b,
-                Err(e) => return self.toast(format!("Fichier illisible : {e}")),
+                Err(e) => return self.toast(format!("Could not read that file: {e}")),
             };
             if bytes.len() > 8 * 1024 * 1024 {
-                return self.toast("Ce fichier est trop gros pour une playlist.");
+                return self.toast("That file is too large for a playlist.");
             }
             // Les vieux .m3u sont souvent en Latin-1 : chaque octet devient son caractère.
             let text = String::from_utf8(bytes.clone()).unwrap_or_else(|_| bytes.iter().map(|&b| b as char).collect());
@@ -629,7 +629,7 @@ impl Echo {
                 self.pl_open = last.id.clone();
             }
             let names = added.iter().map(|r| format!("« {} »", r.0)).collect::<Vec<_>>().join(", ");
-            let miss = if missing > 0 { format!(" ({} morceau{} introuvable{})", missing, if missing > 1 { "x" } else { "" }, if missing > 1 { "s" } else { "" }) } else { String::new() };
+            let miss = if missing > 0 { format!(" ({} song{} missing)", missing, if missing > 1 { "s" } else { "" }) } else { String::new() };
             self.toast(format!("{}: {}{}.", if added.len() > 1 { "Playlists imported" } else { "Playlist imported" }, names, miss));
         }
     }

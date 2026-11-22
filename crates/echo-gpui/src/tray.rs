@@ -56,7 +56,7 @@ impl Tray for EchoTray {
             StandardItem { label: "Show Groove".into(), activate: Box::new(|t: &mut EchoTray| t.raise.store(true, Ordering::SeqCst)), ..Default::default() }.into(),
             MenuItem::Separator,
             control("Play / pause", "toggle"),
-            control("Suivant", "next"),
+            control("Next", "next"),
             control("Previous", "previous"),
             MenuItem::Separator,
             StandardItem { label: "Quit".into(), activate: Box::new(|t: &mut EchoTray| t.quit.store(true, Ordering::SeqCst)), ..Default::default() }.into(),

@@ -138,7 +138,7 @@ impl Echo {
         }
         let name = pl.name.clone();
         self.save_playlists();
-        self.toast(if had { format!("Removed from « {name} ».") } else { format!("Added to « {name} ». ") }.trim_end().to_string());
+        self.toast(if had { format!("Removed from “{name}”.") } else { format!("Added to « {name} ». ") }.trim_end().to_string());
     }
 
     pub fn ask(&mut self, prompt: Prompt) {
@@ -147,8 +147,8 @@ impl Echo {
 
     pub fn ask_new_playlist(&mut self, tracks: Vec<String>) {
         self.ask(Prompt {
-            title: "Nouvelle playlist".into(),
-            text: "Donne-lui un nom.".into(),
+            title: "New playlist".into(),
+            text: "Give it a name.".into(),
             inputs: vec![Field::new(&format!("Playlist {}", self.playlists.len() + 1))],
             second_label: None,
             actions: vec![("Cancel", false, PromptAct::Cancel), ("Create", true, PromptAct::CreatePlaylist(tracks))],
@@ -157,15 +157,15 @@ impl Echo {
 
     pub fn ask_save_queue(&mut self) {
         if self.queue.is_empty() {
-            self.toast("La file est vide.");
+            self.toast("The queue is empty.");
             return;
         }
         self.ask(Prompt {
-            title: "Enregistrer la file".into(),
-            text: "La file d'attente devient une playlist. Donne-lui un nom.".into(),
+            title: "Save queue".into(),
+            text: "The queue becomes a playlist. Give it a name.".into(),
             inputs: vec![Field::new(&format!("Playlist {}", self.playlists.len() + 1))],
             second_label: None,
-            actions: vec![("Cancel", false, PromptAct::Cancel), ("Enregistrer", true, PromptAct::SaveQueue)],
+            actions: vec![("Cancel", false, PromptAct::Cancel), ("Save", true, PromptAct::SaveQueue)],
         });
     }
 
@@ -260,7 +260,7 @@ impl Echo {
                 if let Some(name) = name {
                     let had = !tracks.is_empty();
                     self.create_playlist(&name, tracks, None);
-                    self.toast(if had { format!("Added to « {name} ».") } else { format!("Playlist « {name} » created.") });
+                    self.toast(if had { format!("Added to “{name}”.") } else { format!("Playlist “{name}” created.") });
                 }
             }
             PromptAct::SaveQueue => {
@@ -276,7 +276,7 @@ impl Echo {
                     let rule = second.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).unwrap_or_else(|| name.clone());
                     self.create_playlist(&name, Vec::new(), Some(rule));
                     self.view = View::Playlists;
-                    self.toast(format!("Smart playlist « {name} » created."));
+                    self.toast(format!("Smart playlist “{name}” created."));
                 }
             }
             PromptAct::Quit => {
@@ -515,7 +515,7 @@ impl Echo {
                 let has = pl.tracks.iter().any(|t| *t == it.id);
                 menu = menu.child(self.menu_item(cx, next(), if has { "check" } else { "playlist" }, pl.name.clone(), MenuAct::TogglePl(pl.id.clone()), false));
             }
-            menu = menu.child(self.menu_item(cx, next(), "plus", "Nouvelle playlist…".into(), MenuAct::NewPl, false));
+            menu = menu.child(self.menu_item(cx, next(), "plus", "New playlist…".into(), MenuAct::NewPl, false));
         } else {
             let sub = if it.artist.is_empty() { "—".to_string() } else { it.artist.to_string() };
             menu = menu
@@ -528,18 +528,18 @@ impl Echo {
                         .child(div().truncate().text_size(px(th.rem(0.86))).font_weight(FontWeight::SEMIBOLD).child(it.title.clone()))
                         .child(div().truncate().text_size(px(th.rem(0.76))).text_color(th.muted).child(SharedString::from(sub))),
                 )
-                .child(self.menu_item(cx, next(), "play", "Lire maintenant".into(), MenuAct::PlayNow, false))
-                .child(self.menu_item(cx, next(), "next", "Lire ensuite".into(), MenuAct::PlayNext, false))
+                .child(self.menu_item(cx, next(), "play", "Play now".into(), MenuAct::PlayNow, false))
+                .child(self.menu_item(cx, next(), "next", "Play next".into(), MenuAct::PlayNext, false))
                 .child(self.menu_item(cx, next(), "queue", "Add to the queue".into(), MenuAct::Enqueue, false))
                 .child(sep())
                 .child(self.menu_item(cx, next(), "playlist", "Add to a playlist".into(), MenuAct::OpenLists, true));
             if m.playlist.is_some() {
-                menu = menu.child(self.menu_item(cx, next(), "close", "Retirer de cette playlist".into(), MenuAct::RemoveFromPl, false));
+                menu = menu.child(self.menu_item(cx, next(), "close", "Remove from this playlist".into(), MenuAct::RemoveFromPl, false));
             }
             if m.queue_at.is_some_and(|k| Some(k) != self.current_pos()) {
-                menu = menu.child(self.menu_item(cx, next(), "close", "Retirer de la file".into(), MenuAct::Unqueue, false));
+                menu = menu.child(self.menu_item(cx, next(), "close", "Remove from queue".into(), MenuAct::Unqueue, false));
             }
-            menu = menu.child(sep()).child(self.menu_item(cx, next(), "heart", if self.is_favorite(&it.id) { "Retirer des favoris" } else { "Ajouter aux favoris" }.into(), MenuAct::Love, false));
+            menu = menu.child(sep()).child(self.menu_item(cx, next(), "heart", if self.is_favorite(&it.id) { "Remove from favorites" } else { "Add to favorites" }.into(), MenuAct::Love, false));
             // Artistes du morceau (featurings compris) et album : chacun mène à sa page.
             let mut seen = std::collections::HashSet::new();
             let mut people: Vec<(String, bool)> = Vec::new();
@@ -561,13 +561,13 @@ impl Echo {
                 menu = menu.child(sep());
             }
             if album {
-                menu = menu.child(self.menu_item(cx, next(), "album", format!("Album : {}", it.album), MenuAct::Album, false));
+                menu = menu.child(self.menu_item(cx, next(), "album", format!("Album: {}", it.album), MenuAct::Album, false));
             }
             for (name, guest) in people {
                 let label = if guest { format!("Featured: {name}") } else { name.clone() };
                 menu = menu.child(self.menu_item(cx, next(), "user", label, MenuAct::Artist(artist_key(&name)), false));
             }
-            menu = menu.child(sep()).child(self.menu_item(cx, next(), "sliders", "Modifier le morceau…".into(), MenuAct::Edit, false)).child(self.menu_item(cx, next(), "search", "Chercher une pochette en ligne…".into(), MenuAct::Cover, false));
+            menu = menu.child(sep()).child(self.menu_item(cx, next(), "sliders", "Edit song…".into(), MenuAct::Edit, false)).child(self.menu_item(cx, next(), "search", "Find artwork online…".into(), MenuAct::Cover, false));
         }
         // Le menu reste dans la fenêtre, même ouvert près d'un bord.
         let est_h = 40.0 * n as f32 + 90.0;

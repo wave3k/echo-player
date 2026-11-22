@@ -116,7 +116,7 @@ impl Echo {
             .flex()
             .items_center()
             .gap_of(if compact { 0.0 } else { 12.0 })
-            .when(compact, |d| d.justify_center().p(px(9.0)))
+            .when(compact, |d| d.justify_center().p(px(11.0)))
             .when(!compact, |d| d.pad_xy(12.0, 9.0))
             .rounded(px(th.soft))
             .cursor_pointer()
@@ -417,8 +417,12 @@ impl Echo {
                         cx.notify();
                     })),
             )
-            .child(ctl(&th, "queue-btn", "queue", 17.0, self.queue_open).on_click(cx.listener(|this, _ev, _window, cx| {
-                this.queue_open = !this.queue_open;
+            .child(ctl(&th, "queue-btn", "queue", 17.0, self.queue_open && self.right_tab == 0).on_click(cx.listener(|this, _ev, _window, cx| {
+                // Le bouton annonce la file : si le tiroir est déjà ouvert sur la file, il le
+                // referme ; sinon il l'ouvre sur la file, quel que soit l'onglet précédent.
+                let on_queue = this.queue_open && this.right_tab == 0;
+                this.queue_open = !on_queue;
+                this.right_tab = 0;
                 this.settings.queue_open = this.queue_open;
                 echo_core::store::save_settings(&this.dirs.config, &this.settings);
                 cx.notify();
@@ -509,7 +513,7 @@ impl Echo {
             .rounded_full()
             .opacity(0.35)
             .child(icon("arrow_right", 17.0, th.muted2));
-        let search_w = (vw * 0.38).clamp(240.0, 560.0);
+        let search_w = (vw * 0.34).clamp(300.0, 440.0);
         div()
             .flex()
             .items_center()
@@ -518,14 +522,14 @@ impl Echo {
             .flex_none()
             .pad4(24.0, 0.0, 24.0, 0.0)
             .child(div().flex().items_center().gap_of(2.0).child(back).child(fwd))
-            .child(div().flex_1().min_w_0().flex().justify_center().child(self.search_box(cx, search_w, Some("Search songs, artists, albums…"))))
+            .child(div().flex_1().min_w_0().flex().child(self.search_box(cx, search_w, Some("Search songs, artists, albums…"))))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_of(16.0)
                     .child(div().text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child("LOCAL LIBRARY"))
-                    .child(primary_btn(&th, "import-music", Some("plus"), "Import music").on_click(cx.listener(|this, _e, _w, cx| this.add_folders(cx)))),
+                    .child(primary_btn(&th, "add-folder", Some("plus"), "Add folder").on_click(cx.listener(|this, _e, _w, cx| this.add_folders(cx)))),
             )
     }
 
@@ -757,13 +761,13 @@ impl Echo {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .size(px(20.0))
+                    .size(px(24.0))
                     .flex_none()
                     .rounded_full()
                     .border_1()
                     .border_color(if self.help_open { alpha(th.accent, 0.6) } else { th.line2 })
                     .text_color(if self.help_open { th.accent } else { th.muted2 })
-                    .text_size(px(th.rem(0.72)))
+                    .text_size(px(th.rem(0.8)))
                     .cursor_pointer()
                     .child(self.help_spot.marker())
                     .child("?")
@@ -787,9 +791,9 @@ impl Echo {
                 .flex_col()
                 .justify_end()
                 .gap_of(6.0)
-                .pb(px(9.0))
-                .mr(px(40.0))
-                .h(px(40.0))
+                .pb(px(8.0))
+                .mr(px(28.0))
+                .h(px(34.0))
                 .px(px(2.0))
                 .cursor_pointer()
                 .text_size(px(th.rem(1.0)))

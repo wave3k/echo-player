@@ -12,7 +12,7 @@ use gpui::{
 
 pub const SECTIONS: [(&str, &str); 6] = [("Appearance", "palette"), ("Playback", "headphones"), ("Library", "library"), ("System", "settings"), ("Data", "history"), ("About", "dashboard")];
 
-const FORMAT_NAMES: [(&str, &str); 1] = [("autres", "Autres")];
+const FORMAT_NAMES: [(&str, &str); 1] = [("autres", "Other")];
 
 fn card(th: &Theme, rows: Vec<AnyElement>) -> Div {
     let n = rows.len();
@@ -225,7 +225,7 @@ impl Echo {
                     set_row(&th, "Look up lyrics online", "On LRCLIB, an open database, when the file has none. Only artist, title and duration are sent.", self.sw(cx, "lyr-online", s.lyrics_online, |s, v| s.lyrics_online = v)).into_any_element(),
                     set_row(&th, "Look up artwork online", "For songs without artwork or with a clip still: MusicBrainz and Cover Art Archive (open databases), Deezer as a fallback. Only artist, title and album are sent.", self.sw(cx, "cov-online", s.covers_online, |s, v| s.covers_online = v)).into_any_element(),
                     set_row(&th, "Artist photos online", "For the Artists view: the artist photo from Deezer, only when the name matches exactly. Only the artist name is sent.", self.sw(cx, "art-photos", s.artist_photos, |s, v| s.artist_photos = v)).into_any_element(),
-                    set_row(&th, "Preferred artwork", "Auto : celle de l'album s'il est dans les tags du fichier, sinon celle du single", prefer).into_any_element(),
+                    set_row(&th, "Preferred artwork", "Auto: the album artwork when it is in the file tags, otherwise the single's", prefer).into_any_element(),
                 ],
             ))
     }
@@ -261,7 +261,7 @@ impl Echo {
             path_row(
                 &th,
                 vec![
-                    primary_btn(&th, "set-add-folder", Some("plus"), "Ajouter un dossier").on_click(cx.listener(|this, _e, _w, cx| this.add_folders(cx))).into_any_element(),
+                    primary_btn(&th, "set-add-folder", Some("plus"), "Add folder").on_click(cx.listener(|this, _e, _w, cx| this.add_folders(cx))).into_any_element(),
                     div().text_size(px(th.rem(0.78))).text_color(th.muted2).child("Files are read in place, nothing is copied.").into_any_element(),
                 ],
             )
@@ -283,7 +283,7 @@ impl Echo {
                 cx.notify();
             }))
         }));
-        let mo = format!("{} Mo sur le disque", format!("{:.1}", self.cache_bytes() as f64 / 1_048_576.0).replace('.', ","));
+        let mo = format!("{} MB on disk", format!("{:.1}", self.cache_bytes() as f64 / 1_048_576.0).replace('.', ","));
         div()
             .flex()
             .flex_col()
@@ -299,16 +299,16 @@ impl Echo {
                 ],
             ))
             .child(heading(&th, "Duplicates", false))
-            .child(card(&th, vec![set_row(&th, "Find duplicates", "The same song in several files (MP3 and FLAC, a clip downloaded twice…): choose which ones to hide", ghost_btn(&th, "dups", Some("search"), "Chercher", false).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(card(&th, vec![set_row(&th, "Find duplicates", "The same song in several files (MP3 and FLAC, a clip downloaded twice…): choose which ones to hide", ghost_btn(&th, "dups", Some("search"), "Find", false).on_click(cx.listener(|this, _e, _w, cx| {
                 this.open_dups();
                 cx.notify();
             }))).into_any_element()]))
             .child(heading(&th, "Cached artwork", false))
-            .child(card(&th, vec![set_row(&th, "Cache (thumbnails and online artwork)", &mo, ghost_btn(&th, "clear-cache", None, "Vider", false).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(card(&th, vec![set_row(&th, "Cache (thumbnails and online artwork)", &mo, ghost_btn(&th, "clear-cache", None, "Clear", false).on_click(cx.listener(|this, _e, _w, cx| {
                 this.clear_cache();
                 cx.notify();
             }))).into_any_element()]))
-            .child(div().mt_of(10.0).child(card(&th, vec![set_row(&th, "Rescan folders", "Utile si tu viens d'ajouter des fichiers", ghost_btn(&th, "set-rescan", Some("refresh"), "Actualiser", false).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(div().mt_of(10.0).child(card(&th, vec![set_row(&th, "Rescan folders", "Useful after adding files", ghost_btn(&th, "set-rescan", Some("refresh"), "Rescan", false).on_click(cx.listener(|this, _e, _w, cx| {
                 this.rescan(cx);
                 cx.notify();
             }))).into_any_element()])))
@@ -335,12 +335,12 @@ impl Echo {
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Media keys", "Les boutons lecture / suivant de ton clavier", self.sw(cx, "mediakeys", s.media_keys, |s, v| s.media_keys = v)).into_any_element(),
+                    set_row(&th, "Media keys", "The play / next keys on your keyboard", self.sw(cx, "mediakeys", s.media_keys, |s, v| s.media_keys = v)).into_any_element(),
                     set_row(&th, "Start with the session", "Groove opens when the computer starts", self.sw(cx, "autostart", s.autostart, |s, v| s.autostart = v)).into_any_element(),
                     set_row(&th, "Tray icon", "Play, next, previous and back to the window, from the tray", self.sw(cx, "tray", s.tray, |s, v| s.tray = v)).into_any_element(),
                     set_row(&th, "Notification on every song", "A small banner when the song changes and Groove is in the background", self.sw(cx, "notify", s.notify, |s, v| s.notify = v)).into_any_element(),
                     set_row(&th, "Discord status", "Shows « Listening to… » with the title, artist and artwork on your Discord profile. The artwork is looked up on Deezer (only artist and title are sent); without a match, the Groove logo.", self.sw(cx, "discord", s.discord, |s, v| s.discord = v)).into_any_element(),
-                    set_row(&th, "When I close the window", "Ce que fait le bouton de fermeture", close).into_any_element(),
+                    set_row(&th, "When I close the window", "What the close button does", close).into_any_element(),
                 ],
             ))
             .child(heading(&th, "Updates", false))

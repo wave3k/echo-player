@@ -256,7 +256,10 @@ impl Echo {
             .px(px(18.0))
             .pb(px(14.0))
             .child(
+                // 340 de large, 2×18 de marge : la pochette carrée fait 304 px.
                 div()
+                    .w_full()
+                    .h(px(304.0))
                     .rounded(px(th.md))
                     .overflow_hidden()
                     .mb(px(14.0))

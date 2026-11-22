@@ -76,7 +76,19 @@ pub fn page_head(th: &crate::theme::Theme, title: &str, subtitle: &str, extra: O
         .children(extra)
 }
 
-/// Le moment d'une écoute, en clair : « Today, 10:42 », « Yesterday », ou une date.
+/// L'heure locale d'un horodatage epoch, sans dépendance de calendrier.
+fn local_tm(seconds: u64) -> Option<(i32, u32, u32, u32, u32)> {
+    let t: libc::time_t = seconds as libc::time_t;
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
+        return None;
+    }
+    Some((tm.tm_year + 1900, (tm.tm_mon + 1) as u32, tm.tm_mday as u32, tm.tm_hour as u32, tm.tm_min as u32))
+}
+
+/// Le moment d'une écoute, en clair : « Today, 10:42 », « Yesterday », puis une date.
+/// (Avant : l'âge de l'écoute était transformé en heure de la journée, ce qui donnait
+/// n'importe quoi — à 10:42, une écoute du jour s'affichait « 13:18 ».)
 pub fn when_label(seconds: u64) -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     if seconds == 0 {
@@ -85,17 +97,28 @@ pub fn when_label(seconds: u64) -> String {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let age = now.saturating_sub(seconds);
     let day = 86_400;
-    let (days, rest) = (age / day, age % day);
+    let days = age / day;
+    let Some((year, month, mday, hour, minute)) = local_tm(seconds) else {
+        return format!("{} days ago", days);
+    };
     if days == 0 {
-        format!("Today, {:02}:{:02}", 24 - rest / 3600, (rest % 3600) / 60)
+        format!("Today, {hour:02}:{minute:02}")
     } else if days == 1 {
         "Yesterday".into()
-    } else if days < 30 {
+    } else if days < 7 {
         format!("{} days ago", days)
-    } else if days < 365 {
-        format!("{} months ago", days / 30)
     } else {
-        format!("{} years ago", days / 365)
+        const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        let mon = MONTHS.get(month.saturating_sub(1) as usize).copied().unwrap_or("—");
+        let (cy, cm) = match local_tm(now) {
+            Some((y, m, _, _, _)) => (y, m),
+            None => (year, month),
+        };
+        if cy == year {
+            format!("{mon} {mday}")
+        } else {
+            format!("{mon} {mday}, {year}")
+        }
     }
 }
 

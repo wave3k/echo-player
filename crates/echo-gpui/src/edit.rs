@@ -59,7 +59,7 @@ impl Echo {
 
     /// Choisit une image de pochette sur le disque.
     pub fn pick_edit_cover(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Choisir une image de pochette".into()) });
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Choose cover art".into()) });
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
                 if let Some(path) = paths.into_iter().next() {
@@ -112,7 +112,7 @@ impl Echo {
                     o.cover = Some(name);
                     o.cover_online = None;
                 }
-                None => self.toast("Image illisible."),
+                None => self.toast("Could not read that image."),
             }
         }
         if self.overrides.get(&e.id).is_some_and(|o| o.is_empty()) {
@@ -148,7 +148,7 @@ impl Echo {
             (None, false) => it.cover.clone(),
         };
         let accent = th.accent;
-        let labels = ["Titre", "Artiste", "Album"];
+        let labels = ["Title", "Artist", "Album"];
         let mut fields = div().flex().flex_col().flex_1().min_w_0().gap_of(12.0);
         for (i, label) in labels.iter().enumerate() {
             let focused = e.focus == i;
@@ -181,7 +181,7 @@ impl Echo {
                     ),
             );
         }
-        fields = fields.child(div().text_size(px(th.rem(0.78))).text_color(th.muted2).child("Seul l'affichage change : le fichier audio reste intact."));
+        fields = fields.child(div().text_size(px(th.rem(0.78))).text_color(th.muted2).child("Display only: the audio file is untouched."));
 
         let cover_btn = div()
             .id("edit-cover")
@@ -208,7 +208,7 @@ impl Echo {
                     .text_size(px(th.rem(0.85)))
                     .opacity(0.0)
                     .group_hover("ecover", |s| s.opacity(1.0))
-                    .child("Changer l'image"),
+                    .child("Change artwork"),
             );
 
         let actions = div()
@@ -216,7 +216,7 @@ impl Echo {
             .items_center()
             .gap_of(10.0)
             .mt_of(18.0)
-            .child(ghost_btn(&th, "edit-online", None, "Pochette en ligne…", false).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(ghost_btn(&th, "edit-online", None, "Artwork online…", false).on_click(cx.listener(|this, _e, _w, cx| {
                 if let Some(Overlay::Edit(e)) = this.overlay.take() {
                     let row = e.row;
                     this.open_cover(row, Some(e), cx);
@@ -228,11 +228,11 @@ impl Echo {
                 cx.notify();
             })))
             .child(div().flex_1())
-            .child(ghost_btn(&th, "edit-cancel", None, "Annuler", false).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(ghost_btn(&th, "edit-cancel", None, "Cancel", false).on_click(cx.listener(|this, _e, _w, cx| {
                 this.overlay = None;
                 cx.notify();
             })))
-            .child(primary_btn(&th, "edit-save", None, "Enregistrer").on_click(cx.listener(|this, _e, _w, cx| {
+            .child(primary_btn(&th, "edit-save", None, "Save").on_click(cx.listener(|this, _e, _w, cx| {
                 this.save_edit();
                 cx.notify();
             })));
@@ -255,7 +255,7 @@ impl Echo {
                     .items_center()
                     .justify_between()
                     .mb_of(14.0)
-                    .child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from("Modifier le morceau")))
+                    .child(div().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from("Edit song")))
                     .child(icon_btn(&th, "edit-close", "close", 16.0, false).on_click(cx.listener(|this, _e, _w, cx| {
                         this.overlay = None;
                         cx.notify();
