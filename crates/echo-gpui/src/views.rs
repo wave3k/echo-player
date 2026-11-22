@@ -196,15 +196,10 @@ impl Echo {
             .when(compact, |d| d.pad4(16.0, 20.0, 12.0, 14.0))
             .when(!compact, |d| d.pad4(20.0, 20.0, 16.0, 14.0))
             .bg(th.bg)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_of(9.0)
-                    .when(compact, |d| d.justify_center())
-                    .child(self.logo_mark(30.0))
-                    .children((!compact).then(|| div().flex_1().text_size(px(th.rem(1.42))).font_weight(FontWeight::BOLD).child("groove")))
-                    .child(
+            .when(compact, |d| {
+                // Rail : logo centré, puis le chevron seul dessous, centré lui aussi.
+                d.child(div().flex().justify_center().child(self.logo_mark(30.0))).child(
+                    div().flex().justify_center().mt_of(6.0).child(
                         div()
                             .id("side-toggle")
                             .flex()
@@ -215,15 +210,45 @@ impl Echo {
                             .rounded(px(th.soft))
                             .cursor_pointer()
                             .hover(|s| s.bg(th.line))
-                            .child(icon("arrow_left", 15.0, th.muted2))
+                            .child(icon("arrow_right", 15.0, th.muted2))
                             .on_click(cx.listener(|this, _e, _w, cx| {
-                                this.sidebar_compact = !this.sidebar_compact;
-                                this.settings.sidebar_compact = this.sidebar_compact;
+                                this.sidebar_compact = false;
+                                this.settings.sidebar_compact = false;
                                 echo_core::store::save_settings(&this.dirs.config, &this.settings);
                                 cx.notify();
                             })),
                     ),
-            )
+                )
+            })
+            .when(!compact, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_of(9.0)
+                        .child(self.logo_mark(30.0))
+                        .child(div().flex_1().text_size(px(th.rem(1.42))).font_weight(FontWeight::BOLD).child("groove"))
+                        .child(
+                            div()
+                                .id("side-toggle")
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .size(px(28.0))
+                                .flex_none()
+                                .rounded(px(th.soft))
+                                .cursor_pointer()
+                                .hover(|s| s.bg(th.line))
+                                .child(icon("arrow_left", 15.0, th.muted2))
+                                .on_click(cx.listener(|this, _e, _w, cx| {
+                                    this.sidebar_compact = true;
+                                    this.settings.sidebar_compact = true;
+                                    echo_core::store::save_settings(&this.dirs.config, &this.settings);
+                                    cx.notify();
+                                })),
+                        ),
+                )
+            })
             .children((!compact).then(|| div().mt_of(10.0).text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child("YOUR MUSIC. YOUR SPACE.")))
             .children((!compact).then(|| label("COLLECTION").mt_of(26.0)))
             .children(compact.then(|| div().h(px(22.0))))
