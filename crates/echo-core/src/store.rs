@@ -518,6 +518,18 @@ mod tests {
     use super::*;
     use crate::library::tests::TempDir;
 
+    #[test]
+    fn un_favori_sans_date_en_recoit_une() {
+        let mut st = Stats::default();
+        st.favorites = vec!["a".into(), "b".into(), "c".into()];
+        st.favorites_at.insert("b".into(), 1_000);
+        st.fill_favorite_dates(1_000_000);
+        assert_eq!(st.favorites_at.get("b"), Some(&1_000), "une date connue est gardée");
+        assert!(st.favorites_at.get("a").copied().unwrap_or(0) > 0, "le premier est le plus récent");
+        let (a, c) = (st.favorites_at["a"], st.favorites_at["c"]);
+        assert!(a > c, "l'ordre de la liste fait foi");
+    }
+
     /// Bug de l'audit : opus et aac étaient retirés des réglages.
     #[test]
     fn sanitize_garde_les_formats_du_catalogue() {
@@ -695,6 +707,21 @@ pub struct Stats {
 }
 
 impl Stats {
+    /// Les favoris d'avant `favorites_at` n'ont pas de date. L'ordre de `favorites`
+    /// fait foi (le plus récent en premier) : on leur en donne une, une fois, pour que
+    /// la colonne « Date added » ne montre pas un tiret. Une date déjà connue est gardée.
+    pub fn fill_favorite_dates(&mut self, now: u64) {
+        // Un jour d'écart par rang : c'est faux à l'heure près, mais l'ordre est juste.
+        let day = 86_400;
+        for (rank, id) in self.favorites.iter().enumerate() {
+            let missing = self.favorites_at.get(id).copied().unwrap_or(0) == 0;
+            if missing {
+                let at = now.saturating_sub(rank as u64 * day);
+                self.favorites_at.insert(id.clone(), at);
+            }
+        }
+    }
+
     /// Marque un morceau comme aimé (ou non), en tenant la date à jour.
     pub fn set_favorite(&mut self, id: &str, on: bool, now: u64) {
         if on {

@@ -455,7 +455,10 @@ impl Echo {
         let open_at_start = settings.queue_open;
         let compact_at_start = settings.sidebar_compact;
         let overrides = store::load_overrides(&dirs.config);
-        let stats = store::load_stats(&dirs.config);
+        let mut stats = store::load_stats(&dirs.config);
+        // Les favoris d'avant les dates n'en avaient pas : on leur en donne une,
+        // sinon la colonne « Date added » affiche un tiret pour une ligne qui existe.
+        stats.fill_favorite_dates(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
         let playlists = store::load_playlists(&dirs.config);
         // La bibliothèque de cette version, sinon celle d'Écho (premier lancement).
         let tracks = store::load_cache(&dirs.config).or_else(|| store::load_cache(&dirs.real_config)).map(|c| c.tracks).unwrap_or_default();
