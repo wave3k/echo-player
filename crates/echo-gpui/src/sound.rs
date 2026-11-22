@@ -4,7 +4,7 @@
 use crate::app::Echo;
 use crate::theme::alpha;
 use crate::ui::*;
-use gpui::{deferred, div, prelude::*, px, AnyElement, BoxShadow, Context, Div, FontWeight, MouseButton, MouseDownEvent, MouseMoveEvent, SharedString};
+use gpui::{deferred, div, prelude::*, px, AnyElement, BoxShadow, Context, Div, FontWeight, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, SharedString};
 
 /// Nombre à la française : « 0,85 ».
 fn fr(n: f64, digits: usize) -> String {
@@ -99,7 +99,9 @@ impl Echo {
         self.current_row().and_then(|r| self.overrides.get(&self.items[r].id)).and_then(|o| o.gain_db).unwrap_or(0.0)
     }
 
-    /// Volume propre au morceau en cours : tout de suite pour l'oreille, gardé dans les corrections.
+    /// Volume propre au morceau en cours. Appliqué au moteur à chaque pas (c'est ce qu'on
+    /// entend), mais enregistré au relâchement : sur un glissement, la version d'avant
+    /// clonait toute la bibliothèque et écrivait overrides.json à chaque pixel.
     fn set_gain(&mut self, db: f32) {
         let Some(row) = self.current_row() else { return };
         let id = self.items[row].id.clone();
@@ -109,6 +111,12 @@ impl Echo {
         if let Some(p) = &self.player {
             p.track_gain(id.clone(), db);
         }
+        self.gain_dirty = Some((id, db));
+    }
+
+    /// Fin d'un glissement de gain : la valeur retenue devient la correction du morceau.
+    fn commit_gain(&mut self) {
+        let Some((id, db)) = self.gain_dirty.take() else { return };
         let o = self.overrides.entry(id.clone()).or_default();
         o.gain_db = (db != 0.0).then_some(db);
         if o.is_empty() {
@@ -139,6 +147,10 @@ impl Echo {
                         if ev.pressed_button == Some(MouseButton::Left) {
                             apply(this, b.ratio(ev.position.x), cx);
                         }
+                    }))
+                    .on_mouse_up(MouseButton::Left, cx.listener(|this, _ev: &MouseUpEvent, _w, cx| {
+                        this.commit_gain();
+                        cx.notify();
                     })),
             )
             .into_any_element()

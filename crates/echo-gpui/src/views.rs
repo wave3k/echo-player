@@ -445,6 +445,10 @@ impl Echo {
                             if ev.pressed_button == Some(MouseButton::Left) {
                                 this.set_volume(this.vol_spot.ratio(ev.position.x), cx);
                             }
+                        }))
+                        .on_mouse_up(MouseButton::Left, cx.listener(|this, _ev: &MouseUpEvent, _window, cx| {
+                            this.commit_volume();
+                            cx.notify();
                         })),
                 ),
             );
@@ -492,12 +496,17 @@ impl Echo {
         self.volume = ratio;
         self.muted = false;
         self.apply_volume();
-        let pct = (ratio * 100.0).round() as u32;
+        cx.notify();
+    }
+
+    /// Fin d'un glissement du volume : la valeur devient le réglage, une seule fois.
+    /// (Avant : settings.json était réécrit avec fsync à chaque pixel de souris.)
+    pub fn commit_volume(&mut self) {
+        let pct = (self.volume * 100.0).round() as u32;
         if pct != self.settings.volume {
             self.settings.volume = pct;
             echo_core::store::save_settings(&self.dirs.config, &self.settings);
         }
-        cx.notify();
     }
 
     // ------------------------------------------------------------ barre du haut

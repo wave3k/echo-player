@@ -292,6 +292,8 @@ pub struct Echo {
     pub page_query: String,
     /// Le champ de recherche locale a le focus.
     pub page_focus: bool,
+    /// Gain en cours de glissement : (morceau, dB). Retenu au relâchement seulement.
+    pub gain_dirty: Option<(String, f32)>,
     pub query: String,
     /// Indices dans `items` : la bibliothèque dans l'ordre choisi, filtrée par la recherche.
     pub visible: Vec<usize>,
@@ -491,6 +493,7 @@ impl Echo {
             fav_genre: String::new(),
             page_query: String::new(),
             page_focus: false,
+            gain_dirty: None,
             lyrics_for: None,
             lyrics: None,
             lyrics_busy: None,
