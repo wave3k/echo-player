@@ -323,6 +323,9 @@ pub struct Echo {
     pub pl_menu_open: Option<String>,
     /// La première fermeture de fenêtre a déjà été expliquée (le geste surprend).
     pub quit_prompted_once: Option<std::time::Instant>,
+    /// La fenêtre doit se ranger (fermeture « garde la musique ») : posé par la
+    /// fermeture, relevé au rendu suivant, qui minimise pour de vrai.
+    pub ask_minimize: bool,
     /// La feuille « Find songs to add » est ouverte.
     pub add_songs_open: bool,
     /// Sa recherche.
@@ -539,6 +542,7 @@ impl Echo {
             fav_genre: String::new(),
             pl_menu_open: None,
             quit_prompted_once: None,
+            ask_minimize: false,
             add_songs_open: false,
             add_songs_query: String::new(),
             add_songs_focus: false,

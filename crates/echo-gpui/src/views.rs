@@ -1278,6 +1278,12 @@ impl Render for Echo {
             window.focus(&self.focus);
         }
         self.services.window_active.store(window.is_window_active(), std::sync::atomic::Ordering::Relaxed);
+        // Fermeture « la musique continue » : la fenêtre se range, l'app vit.
+        if self.ask_minimize {
+            self.ask_minimize = false;
+            window.minimize_window();
+            self.raise.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
         if self.raise.swap(false, std::sync::atomic::Ordering::SeqCst) {
             // Une fenêtre rangée revient au premier plan (le tray garde l'app en vie).
             window.activate_window();

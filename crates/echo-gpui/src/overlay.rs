@@ -241,6 +241,8 @@ impl Echo {
                 self.quit_prompted_once = Some(std::time::Instant::now());
                 self.toast("Groove keeps playing. Quit from the tray icon, or turn off “Keep playing when closed” in Settings.");
             }
+            // `false` empêche la fermeture, mais laisse la fenêtre à l'écran : on la range.
+            self.ask_minimize = true;
             self.persist_progress();
             return false;
         }
