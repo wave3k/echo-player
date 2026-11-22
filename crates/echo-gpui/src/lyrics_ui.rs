@@ -4,7 +4,6 @@
 
 use crate::app::{Echo, Now};
 use crate::browse_ui::cover_fill;
-use crate::theme::alpha;
 use crate::ui::*;
 use echo_core::lyrics::{self, Line};
 use gpui::{div, prelude::*, px, rgba, AnyElement, Context, FontWeight, Rgba, SharedString, Styled};

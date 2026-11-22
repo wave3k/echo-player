@@ -10,6 +10,7 @@ mod browse;
 mod browse_ui;
 mod edit;
 mod embedded;
+mod favorites_ui;
 mod field;
 mod sound;
 mod help;

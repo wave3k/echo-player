@@ -4,7 +4,6 @@
 
 use crate::app::{Echo, Now};
 use crate::pages::quality_badge;
-use crate::theme::alpha;
 use crate::ui::*;
 use echo_core::lyrics::{self, Line};
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, MouseButton, SharedString};

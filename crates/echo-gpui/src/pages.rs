@@ -1,9 +1,8 @@
 //! Les pages Favorites, Recently played et Local folders : mêmes briques que la
 //! bibliothèque (en-tête éditorial, cartes, tableaux), avec leurs propres données.
 
-use crate::app::{Echo, Item, View};
+use crate::app::{Echo, Item};
 use crate::browse::count_label;
-use crate::theme::alpha;
 use crate::ui::*;
 use echo_core::store::Plays;
 use gpui::{div, prelude::*, px, uniform_list, AnyElement, Context, MouseButton, FontWeight, SharedString};
@@ -172,127 +171,6 @@ pub fn quality_badge(track: &echo_core::library::Track) -> Option<String> {
 
 impl Echo {
     // ------------------------------------------------------------- Favorites
-
-    pub fn favorites_view(&self, cx: &mut Context<Self>, vw: f32) -> AnyElement {
-        let th = self.th;
-        let rows = self.favorite_rows();
-        if rows.is_empty() {
-            return div()
-                .flex()
-                .flex_col()
-                .size_full()
-                .child(page_head(&th, "Favorites", "The songs you always come back to.", None))
-                .child(div().mt_of(30.0).text_size(px(th.meta())).text_color(th.muted2).child("No favorites yet. Tap the heart next to a song."))
-                .into_any_element();
-        }
-
-        let albums: Vec<String> = rows.iter().filter_map(|&r| Some(self.items[r].album.to_string())).filter(|a| !a.is_empty()).fold(Vec::new(), |mut acc, a| {
-            if !acc.contains(&a) {
-                acc.push(a);
-            }
-            acc
-        });
-        let artists: usize = rows.iter().map(|&r| self.items[r].artist.to_string()).fold(Vec::new(), |mut acc: Vec<String>, a| {
-            if !a.is_empty() && !acc.contains(&a) {
-                acc.push(a);
-            }
-            acc
-        }).len();
-        let stat = div()
-            .flex()
-            .gap_of(12.0)
-            .flex_none()
-            .child(stat_card(&th, "heart", &thousands(rows.len() as u64), "songs", 150.0))
-            .child(stat_card(&th, "album", &thousands(albums.len() as u64), "albums", 150.0))
-            .child(stat_card(&th, "user", &thousands(artists as u64), "artists", 150.0));
-        let play_rows = rows.clone();
-        let extra = div()
-            .flex()
-            .items_center()
-            .gap_of(10.0)
-            .child(primary_btn(&th, "fav-play", Some("play_fill"), "Play favorites").on_click(cx.listener(move |this, _e, _w, cx| {
-                this.play_rows(&play_rows, None, false);
-                cx.notify();
-            })))
-            .into_any_element();
-
-        let list_head = table_head(&th, "TITLE", "ALBUM", "TIME");
-        let all = std::rc::Rc::new(rows.clone());
-        let list = uniform_list(
-            "fav-songs",
-            rows.len(),
-            cx.processor(move |this, range: std::ops::Range<usize>, _w, cx| {
-                let th = this.th;
-                let cur = this.current_row();
-                range
-                    .map(|k| {
-                        let row = rows[k];
-                        let it = &this.items[row];
-                        let is_cur = cur == Some(row);
-                        let hover = th.hover;
-                        let list = all.clone();
-                        let id = it.id.clone();
-                        let rowd = div()
-                            .id(("fav-row", k))
-                            .flex()
-                            .items_center()
-                            .gap_of(14.0)
-                            .w_full()
-                            .h(px(56.0))
-                            .pad_xy(10.0, 0.0)
-                            .rounded(px(th.soft))
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _e, _w, cx| {
-                                this.play_rows(&list, Some(row), false);
-                                cx.notify();
-                            }))
-                            .on_mouse_down(MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _w, cx| {
-                                this.open_menu(row, ev.position, None, None);
-                                cx.notify();
-                            }))
-                            .child(div().w(px(34.0)).flex_none().text_center().text_size(px(th.mono())).text_color(if is_cur { th.accent } else { th.muted2 }).child(format!("{:02}", k + 1)))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .flex()
-                                    .items_center()
-                                    .gap_of(12.0)
-                                    .child(div().size(px(38.0)).flex_none().rounded(px(th.soft)).overflow_hidden().bg(th.line).flex().items_center().justify_center().children(it.thumb.as_ref().map(|p| div().size_full().child(fit_img(p, th.soft)))))
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .child(div().truncate().text_size(px(th.body())).text_color(if is_cur { th.accent } else { th.text }).child(it.title.clone()))
-                                            .child(div().truncate().text_size(px(th.meta())).text_color(th.muted).child(it.artist.clone())),
-                                    ),
-                            )
-                            .child(div().flex_1().min_w_0().truncate().text_size(px(th.meta())).text_color(th.muted2).child(it.album.clone()))
-                            .child(div().w(px(90.0)).flex_none().text_right().text_size(px(th.mono())).text_color(th.muted2).child(it.duration.clone()))
-                            .child(
-                                ctl(&th, ("fav-heart", k), "heart_fill", 17.0, true).on_click(cx.listener(move |this, _e, _w, cx| {
-                                    cx.stop_propagation();
-                                    this.toggle_favorite(&id);
-                                    cx.notify();
-                                })),
-                            );
-                        if is_cur { rowd.bg(th.highlight) } else { rowd.hover(move |s| s.bg(hover)) }
-                    })
-                    .collect()
-            }),
-        )
-        .flex_1()
-        .min_h_0();
-
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .child(page_head(&th, "Favorites", "The songs you always come back to.", Some(stat.into_any_element())))
-            .child(div().flex().items_center().gap_of(12.0).mb_of(8.0).child(extra))
-            .child(list_head)
-            .child(list)
-            .into_any_element()
-    }
 
     // ------------------------------------------------------- Recently played
 

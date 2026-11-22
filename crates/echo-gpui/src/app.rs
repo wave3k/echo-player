@@ -282,6 +282,10 @@ pub struct Echo {
     pub browse: Browse,
     /// Identifiant de la playlist ouverte (une des siennes, ou « auto:… » / « artist:… »).
     pub pl_open: String,
+    /// Onglet de la page Favorites : 0 morceaux, 1 albums, 2 artistes.
+    pub fav_tab: usize,
+    /// Filtre par genre de la page Favorites (vide : tous).
+    pub fav_genre: String,
     pub query: String,
     /// Indices dans `items` : la bibliothèque dans l'ordre choisi, filtrée par la recherche.
     pub visible: Vec<usize>,
@@ -476,6 +480,8 @@ impl Echo {
             toast: None,
             sort_open: false,
             visual_on: false,
+            fav_tab: 0,
+            fav_genre: String::new(),
             lyrics_for: None,
             lyrics: None,
             lyrics_busy: None,
