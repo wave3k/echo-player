@@ -992,21 +992,21 @@ impl Echo {
             Some(div().absolute().right_0().top(px(-6.0)).opacity(0.55).child(art).into_any_element())
         };
         let head = div()
-            .relative()
             .flex()
-            .items_start()
+            .items_center()
             .justify_between()
             .gap_of(20.0)
             .child(
                 div()
                     .flex()
                     .flex_col()
+                    .flex_1()
                     .min_w_0()
                     .child(div().text_size(px(th.display())).font_weight(FontWeight::SEMIBOLD).child("Your library"))
-                    .child(div().mt_of(4.0).text_size(px(th.meta())).text_color(th.muted).child("A good day starts with your music."))
-                    // Le visualiseur, sous le sous-titre : il ne passe plus sous la carte.
-                    .children(visual((vw * 0.28).clamp(180.0, 340.0), 44.0)),
+                    .child(div().mt_of(4.0).text_size(px(th.meta())).text_color(th.muted).child("A good day starts with your music.")),
             )
+            // Le visualiseur a sa colonne : il ne recouvre ni le titre ni la carte.
+            .children(visual((vw * 0.22).clamp(140.0, 260.0), 46.0))
             .child(store);
 
         let tools = div()
