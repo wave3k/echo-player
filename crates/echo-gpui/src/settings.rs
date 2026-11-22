@@ -486,7 +486,8 @@ impl Echo {
             .size_full()
             .gap_of(24.0)
             .child(div().w(px(196.0)).flex_none().child(self.settings_nav(cx)))
-            .child(body.into_any_element())
+            // Le contenu se centre dans la place restante au lieu de laisser un vide.
+            .child(div().flex().flex_1().min_w_0().justify_center().child(body.into_any_element()))
             .into_any_element()
     }
 
