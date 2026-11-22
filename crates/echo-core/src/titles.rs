@@ -123,7 +123,8 @@ fn is_noise(inner: &str) -> bool {
         matches!(
             *w,
             "official" | "officiel" | "officielle" | "video" | "vidéo" | "clip" | "audio" | "lyrics" | "lyric"
-                | "visualizer" | "hd" | "hq" | "4k" | "exclu" | "mv" | "explicit"
+                | "visualizer" | "visualiser" | "visuals" | "paroles" | "parole" | "hd" | "hq" | "4k" | "exclu" | "mv" | "explicit"
+                | "audiovisualizer" | "lyriced" | "subtitle" | "subtitles"
         )
     }) || lower.contains("closed captioned");
     has_strong && noisy * 2 >= words.len()
@@ -305,8 +306,13 @@ fn split_names(text: &str, solo: &dyn Fn(&str) -> bool) -> Vec<String> {
         return vec![tidy(text)];
     }
     // « x » entre deux espaces : la convention des collaborations, toujours coupée.
+    // Minuscule seulement : sinon « X Ambassadors » se coupe au milieu de son nom.
     let mut parts: Vec<String> = vec![text.to_string()];
-    for sep in [" x ", ";", " / ", " vs. ", " vs "] {
+    for sep in [", ", " & ", " et ", " and "] {
+        parts = parts.iter().flat_map(|p| split_ci(p, sep)).collect();
+    }
+    parts = parts.iter().flat_map(|p| split_ci(p, " x ")).collect();
+    for sep in [";", " / ", " vs. ", " vs "] {
         parts = parts
             .iter()
             .flat_map(|p| split_ci(p, sep))
@@ -379,9 +385,13 @@ pub fn credits(artist: &str, title: &str, solo: &dyn Fn(&str) -> bool) -> (Vec<S
     let main = split_names(&main_part, solo);
     let key = |n: &str| n.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
     let mut featured: Vec<String> = Vec::new();
-    for raw in guests_raw {
+    // Un « ft » dans la liste des invités ouvre un second niveau : on l'aplatit.
+    let mut queue: Vec<String> = guests_raw;
+    while let Some(raw) = queue.pop() {
+        let (head, nested) = take_feat(&raw);
+        queue.extend(nested.into_iter().flat_map(|n| split_ci(&n, " & ")));
         // Les invités se séparent librement : une liste d'invités n'est jamais un nom de groupe.
-        for name in split_names(&raw, &|_| true) {
+        for name in split_names(&head, &|_| true) {
             if !main.iter().chain(featured.iter()).any(|m| key(m) == key(&name)) {
                 featured.push(name);
             }
@@ -418,10 +428,28 @@ mod tests {
     }
 
     #[test]
+    fn les_artistes_de_la_vraie_bibliotheque() {
+        // Relevé dans library.json de l'utilisateur (115 clips).
+        let c = |a: &str| super::credits(a, "", &|_| false).0;
+        assert_eq!(c("Ninho, Niska & Koba LaD"), vec!["Ninho".to_string(), "Niska".into(), "Koba LaD".into()]);
+        assert_eq!(c("Kendrick Lamar, SZA"), vec!["Kendrick Lamar".to_string(), "SZA".into()]);
+        assert_eq!(c("Babydaiz & Tiakola"), vec!["Babydaiz".to_string(), "Tiakola".into()]);
+        assert_eq!(c("Quavo & Takeoff"), vec!["Quavo".to_string(), "Takeoff".into()]);
+        assert_eq!(c("Y2K, bbno$"), vec!["Y2K".to_string(), "bbno$".into()]);
+        assert_eq!(c("Metro Boomin, Don Toliver, Future"), vec!["Metro Boomin".to_string(), "Don Toliver".into(), "Future".into()]);
+        // Les titres de l'utilisateur, tels quels.
+        assert_eq!(super::clean_title("10.03.2023 (Freestyle)"), "10.03.2023 (Freestyle)");
+        assert_eq!(super::clean_title("446 ft. FREEZE CORLEONE (OFFICIAL MUSIC VIDEO)"), "446 (feat. FREEZE CORLEONE)");
+    }
+
+    #[test]
     fn les_titres_sont_nettoyes() {
         assert_eq!(super::clean_title("911 (Clip officiel)"), "911");
         assert_eq!(super::clean_title("All Eyez On Me (Official Video) [HD]"), "All Eyez On Me");
         assert_eq!(super::clean_title("Meridian (Visualizer)"), "Meridian");
+        assert_eq!(super::clean_title("Meridian (Visualiser)"), "Meridian");
+        assert_eq!(super::clean_title("Fille à Papa (Visualiser) (feat. La Rvfleuze)"), "Fille à Papa (feat. La Rvfleuze)");
+        assert_eq!(super::clean_title("All Eyez On Me (Paroles)"), "All Eyez On Me");
         assert_eq!(super::clean_title("Putana (Official Music Video)"), "Putana");
         // Le featuring reste : c'est une information, pas du bruit.
         assert_eq!(super::clean_title("3 singes (feat. Ninho) [Clip officiel]"), "3 singes (feat. Ninho)");
