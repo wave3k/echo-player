@@ -246,12 +246,19 @@ impl Echo {
             cx.notify();
             return false;
         }
+        // Deuxième appui rapproché : on a compris, on quitte pour de bon.
+        if let Some(at) = self.quit_prompted_once {
+            if at.elapsed() < std::time::Duration::from_secs(4) {
+                self.persist_progress();
+                return true;
+            }
+        }
         // « Close to tray » : fermer ne coupe pas la musique, la fenêtre se range.
         if !self.settings.stop_on_close {
-            if self.settings.ask_before_quit && self.quit_prompted_once.is_none() {
-                // La première fois, on le dit : le geste surprend.
+            let first = self.quit_prompted_once.map(|at| at.elapsed() > std::time::Duration::from_secs(4)).unwrap_or(true);
+            if first {
                 self.quit_prompted_once = Some(std::time::Instant::now());
-                self.toast("Groove keeps playing. Ctrl+Q quits, the tray icon brings it back. Turn off “Keep playing when closed” to quit with the window.");
+                self.toast("Groove keeps playing. Close again to quit, or Ctrl+Shift+Q.");
             }
             // `false` empêche la fermeture, mais laisse la fenêtre à l'écran : on la range.
             self.ask_minimize = true;

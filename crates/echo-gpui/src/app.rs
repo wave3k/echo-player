@@ -807,8 +807,9 @@ impl Echo {
             return;
         }
         // Sortie explicite : elle ne dépend pas de la fermeture de fenêtre, donc elle
-        // marche encore quand « garder la musique » intercepte la croix (et Super+W).
-        if (k.modifiers.control || k.modifiers.platform) && k.key == "q" {
+        // marche encore quand « garder la musique » intercepte Super+W / Super+Q.
+        // Ctrl+Maj+Q plutôt que Ctrl+Q, déjà pris par Omarchy (« Close window »).
+        if (k.modifiers.control || k.modifiers.platform) && k.modifiers.shift && k.key == "q" {
             self.persist_progress();
             self.quit.store(true, std::sync::atomic::Ordering::SeqCst);
             cx.notify();

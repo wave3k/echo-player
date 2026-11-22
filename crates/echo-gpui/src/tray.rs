@@ -59,7 +59,7 @@ impl Tray for EchoTray {
             control("Next", "next"),
             control("Previous", "previous"),
             MenuItem::Separator,
-            StandardItem { label: "Quit (Ctrl+Q)".into(), activate: Box::new(|t: &mut EchoTray| t.quit.store(true, Ordering::SeqCst)), ..Default::default() }.into(),
+            StandardItem { label: "Quit (Ctrl+Shift+Q)".into(), activate: Box::new(|t: &mut EchoTray| t.quit.store(true, Ordering::SeqCst)), ..Default::default() }.into(),
         ]
     }
 }
