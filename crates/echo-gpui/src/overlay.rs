@@ -226,9 +226,25 @@ impl Echo {
         });
     }
 
-    /// Le bouton de fermeture de la fenêtre : vrai pour fermer, faux pour rester (on demande d'abord).
+    /// Le bouton de fermeture de la fenêtre.
+    /// `true` : la fenêtre se ferme (et l'app avec). `false` : elle reste, on minimise.
+    /// La musique continue tant que l'app vit, et elle vit tant qu'on ne l'a pas quittée.
     pub fn close_requested(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.quit.load(std::sync::atomic::Ordering::SeqCst) || !self.settings.ask_before_quit {
+        if self.quit.load(std::sync::atomic::Ordering::SeqCst) {
+            self.persist_progress();
+            return true;
+        }
+        // « Close to tray » : fermer ne coupe pas la musique, la fenêtre se range.
+        if !self.settings.stop_on_close {
+            if self.settings.ask_before_quit && self.quit_prompted_once.is_none() {
+                // La première fois, on le dit : le geste surprend.
+                self.quit_prompted_once = Some(std::time::Instant::now());
+                self.toast("Groove keeps playing. Quit from the tray icon, or turn off “Keep playing when closed” in Settings.");
+            }
+            self.persist_progress();
+            return false;
+        }
+        if !self.settings.ask_before_quit {
             self.persist_progress();
             return true;
         }

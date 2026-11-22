@@ -1276,6 +1276,7 @@ impl Render for Echo {
         }
         self.services.window_active.store(window.is_window_active(), std::sync::atomic::Ordering::Relaxed);
         if self.raise.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            // Une fenêtre rangée revient au premier plan (le tray garde l'app en vie).
             window.activate_window();
         }
 

@@ -326,6 +326,7 @@ impl Echo {
         let close_val = if s.ask_before_quit { "ask" } else { "quit" };
         let close_opts: &'static [(&'static str, &'static str)] = &[("quit", "Quit"), ("ask", "Ask")];
         let close = self.seg_row(cx, "close", close_opts, close_val.to_string(), |s, v| s.ask_before_quit = v == "ask");
+        let keep = self.sw(cx, "keep-on-close", !s.stop_on_close, |s, v| s.stop_on_close = !v);
         let updates = self.seg_row(cx, "updates", &[("auto", "Automatic"), ("notify", "Notify me"), ("off", "Never")], s.updates.clone(), |s, v| s.updates = v.into());
         let (status, check_label) = match &self.update_note {
             Some(t) => (t.clone(), "Check now"),
@@ -350,6 +351,7 @@ impl Echo {
             .child(card(
                 &th,
                 vec![
+                    set_row(&th, "Keep playing when closed", "The window goes away, the music stays. Come back from the tray icon. “Quit” in the tray stops it.", keep).into_any_element(),
                     set_row(&th, "Updates", "Signed releases: a file that does not come from Groove is refused", updates).into_any_element(),
                     set_row(&th, "Installed version", &status, ghost_btn(&th, "check-update", Some("refresh"), check_label, false).on_click(cx.listener(|this, _e, _w, cx| this.check_update(cx)))).into_any_element(),
                 ],
@@ -448,7 +450,9 @@ impl Echo {
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            .size_full()
+            .flex_1()
+            .min_w_0()
+            .h_full()
             .max_w(px(width))
             .pb(px(40.0))
             .child(div().text_size(px(th.display())).font_weight(FontWeight::SEMIBOLD).child("Make it sound like you."))

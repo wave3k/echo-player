@@ -321,6 +321,8 @@ pub struct Echo {
     pub fav_genre: String,
     /// La playlist dont le menu « … » est ouvert (par son id).
     pub pl_menu_open: Option<String>,
+    /// La première fermeture de fenêtre a déjà été expliquée (le geste surprend).
+    pub quit_prompted_once: Option<std::time::Instant>,
     /// La feuille « Find songs to add » est ouverte.
     pub add_songs_open: bool,
     /// Sa recherche.
@@ -536,6 +538,7 @@ impl Echo {
             fav_tab: 0,
             fav_genre: String::new(),
             pl_menu_open: None,
+            quit_prompted_once: None,
             add_songs_open: false,
             add_songs_query: String::new(),
             add_songs_focus: false,
