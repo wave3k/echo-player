@@ -136,7 +136,7 @@ impl Echo {
     }
 
     /// Ajoute le morceau à la playlist, ou l'en retire s'il y est.
-    fn toggle_in_playlist(&mut self, pl_id: &str, track_id: &str) {
+    pub fn toggle_in_playlist(&mut self, pl_id: &str, track_id: &str) {
         let Some(pl) = self.playlists.iter_mut().find(|p| p.id == pl_id) else { return };
         let had = pl.tracks.iter().any(|t| t == track_id);
         if had {

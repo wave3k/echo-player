@@ -480,15 +480,9 @@ impl Echo {
                             .gap_of(10.0)
                             .cursor_pointer()
                             .hover(|s| s.text_color(th.accent))
-                            .on_click(cx.listener(|this, _e, _w, cx| {
-                                // La bibliothèque s'ouvre : le clic droit sur un morceau permet
-                                // de l'ajouter à cette playlist, sans en créer une autre.
-                                this.go(View::Library);
-                                this.toast("Right-click a song → Add to this playlist.");
-                                cx.notify();
-                            }))
+                            .on_click(cx.listener(|this, _e, _w, cx| this.open_add_songs(cx)))
                             .child(icon("plus", 15.0, th.accent))
-                            .child(div().text_size(px(th.body())).child("Find songs to add"));
+                            .child(div().text_size(px(th.body())).child("Add songs"));
                         act
                     })
                     .child(

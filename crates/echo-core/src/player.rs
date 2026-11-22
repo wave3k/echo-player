@@ -1541,7 +1541,9 @@ impl Engine {
             self.last_second = second;
             fx.push(Effect::Emit(self.status_at(false, Some(pos))));
         }
-        if self.last_push.elapsed() > Duration::from_secs(5) {
+        if self.last_push.elapsed() > Duration::from_secs(1) {
+            // Chaque seconde : les barres de progression du bureau (MPRIS) et Discord
+            // n'avancent plus par paliers de cinq.
             self.last_push = Instant::now();
             fx.push(Effect::Playback(true, pos));
         }

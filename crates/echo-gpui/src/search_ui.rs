@@ -191,7 +191,7 @@ impl Echo {
                         .child(
                             div()
                                 .child(div().text_size(px(th.body())).child(SharedString::from(name)))
-                                .child(div().text_size(px(th.meta())).text_color(th.muted).child(format!("{} songs", count))),
+                                .child(div().text_size(px(th.meta())).text_color(th.muted).child(if count == 1 { "1 song".to_string() } else { format!("{count} songs") })),
                         ),
                 );
             }

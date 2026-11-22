@@ -80,8 +80,14 @@ impl Services {
     /// Un morceau démarre : touches média, Discord et notification.
     pub fn track_started(self: &std::sync::Arc<Self>, t: &Track) {
         self.notify_track(t);
+        // La pochette locale, si le fichier existe, pour le widget média du bureau.
+        let art = t
+            .cover
+            .as_ref()
+            .and_then(|name| self.cover_dirs.lock().ok().and_then(|d| d.iter().map(|dir| dir.join(name)).find(|p| p.is_file())))
+            .map(|p| format!("file://{}", p.display()));
         if let Ok(mut m) = self.mpris.lock() {
-            m.set_metadata(&t.title, &t.artist, &t.album, None, Some(Duration::from_millis(t.duration_ms)));
+            m.set_metadata(&t.title, &t.artist, &t.album, art, Some(Duration::from_millis(t.duration_ms)));
         }
         let (title, artist, album, duration_ms, video) = (t.title.clone(), t.artist.clone(), t.album.clone(), t.duration_ms, t.video);
         let key = (artist.clone(), title.clone());

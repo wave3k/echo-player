@@ -81,6 +81,11 @@ pub fn logo_sign(th: &Theme, side: f32) -> Div {
         .children([118.0f32, 236.0, 160.0].into_iter().map(|h| div().w(px(bar)).h(px(side * (h / 512.0))).rounded(px(bar)).bg(th.accent_ink)))
 }
 
+/// « 1 album », « 2 albums » : jamais « 1 albums ».
+pub fn plural(n: usize, one: &str, many: &str) -> String {
+    if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
+}
+
 /// Une pochette carrée : l'image rognée, ou le signe de Groove sur un fond uni.
 /// (Avant : un simple aplat lime sans rien dedans, qui ressemblait à une image cassée.)
 pub fn cover_box(th: &Theme, path: Option<&PathBuf>, side: f32, radius: f32) -> Div {
@@ -537,16 +542,6 @@ impl Echo {
             })))
             .when(!can_back, |d| d.opacity(0.35))
             .child(icon("arrow_left", 17.0, if can_back { th.muted } else { th.muted2 }));
-        let fwd = div()
-            .id("nav-fwd")
-            .flex()
-            .items_center()
-            .justify_center()
-            .size(px(30.0))
-            .flex_none()
-            .rounded_full()
-            .opacity(0.35)
-            .child(icon("arrow_right", 17.0, th.muted2));
         let search_w = (vw * 0.34).clamp(300.0, 440.0);
         div()
             .flex()
@@ -555,7 +550,7 @@ impl Echo {
             .h(px(76.0))
             .flex_none()
             .pad4(24.0, 0.0, 24.0, 0.0)
-            .child(div().flex().items_center().gap_of(2.0).child(back).child(fwd))
+            .child(div().flex().items_center().gap_of(2.0).child(back))
             .child(div().flex_1().min_w_0().flex().child(self.search_box(cx, search_w, Some("Search songs, artists, albums…"))))
             .child(
                 div()
@@ -699,6 +694,21 @@ impl Echo {
     }
 
     /// Le visualiseur : une barre par bande, dégradé de la palette, haut arrondi.
+    /// Le mode « Wave » : les mêmes bandes, reliées en une ligne continue.
+    pub fn wave(&self, width: f32, height: f32) -> Div {
+        let th = self.th;
+        let n = self.shown.len().max(2);
+        let step = width / (n as f32 - 1.0);
+        // Une barre verticale par bande, jointes par un trait : lisible et bon marché.
+        let mut row = div().relative().w(px(width)).h(px(height));
+        for (i, v) in self.shown.iter().enumerate() {
+            let x = i as f32 * step;
+            let h = (v * height * 0.9).max(2.0);
+            row = row.child(div().absolute().left(px(x)).bottom(px(0.0)).w(px((step * 0.55).max(2.0))).h(px(h)).rounded(px(1.5)).bg(alpha(th.accent, 0.55)));
+        }
+        row
+    }
+
     pub fn spectrum(&self, width: f32, height: f32) -> Div {
         let th = self.th;
         let n = self.shown.len();
@@ -963,14 +973,31 @@ impl Echo {
                 div()
                     .text_size(px(th.meta()))
                     .text_color(th.muted)
-                    .child(format!("{} albums / {} artists / {}", self.browse.albums.len(), self.browse.artists.len(), size_label(self.core.values().map(|t| t.size).sum()))),
+                    .child(format!(
+                        "{} / {} / {}",
+                        plural(self.browse.albums.len(), "album", "albums"),
+                        plural(self.browse.artists.len(), "artist", "artists"),
+                        size_label(self.core.values().map(|t| t.size).sum())
+                    )),
             );
 
+        // Le visualiseur de la maquette : les bandes du morceau en cours, en filigrane
+        // derrière le titre. Il était calculé sans jamais être dessiné.
+        let visual = |w: f32, h: f32| -> Option<AnyElement> {
+            let on = self.settings.visualizer != "off" && self.now.lock().unwrap().playing;
+            if !on {
+                return None;
+            }
+            let art = if self.settings.visualizer == "wave" { self.wave(w, h) } else { self.spectrum(w, h) };
+            Some(div().absolute().right_0().top(px(-6.0)).opacity(0.55).child(art).into_any_element())
+        };
         let head = div()
+            .relative()
             .flex()
             .items_start()
             .justify_between()
             .gap_of(20.0)
+            .min_h(px(96.0))
             .child(
                 div()
                     .flex()
@@ -978,6 +1005,7 @@ impl Echo {
                     .child(div().text_size(px(th.display())).font_weight(FontWeight::SEMIBOLD).child("Your library"))
                     .child(div().mt_of(4.0).text_size(px(th.meta())).text_color(th.muted).child("A good day starts with your music.")),
             )
+            .children(visual((vw * 0.30).clamp(180.0, 380.0), 78.0))
             .child(store);
 
         let tools = div()
@@ -1038,7 +1066,7 @@ impl Echo {
                         cx.notify();
                     }))
                     .child(div().truncate().text_size(px(th.rem(1.1))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(label)))
-                    .child(div().text_size(px(th.meta())).text_color(th.muted).child(format!("{} songs", count)))
+                    .child(div().text_size(px(th.meta())).text_color(th.muted).child(if count == 1 { "1 song".to_string() } else { format!("{count} songs") }))
             }))
             .child(div().w(px(0.0)).flex_none().h(px(cols as f32 * 0.0)))
             .into_any_element()
@@ -1300,6 +1328,7 @@ impl Render for Echo {
             .children(self.scan_pill())
             .children(self.sound_layer(cx, vw, vh))
             .children(self.help_layer(cx, vw, vh))
+            .children(self.add_songs_layer(cx, vh))
             .children(self.overlay_layer(cx, vw, vh))
             .into_any_element()
     }

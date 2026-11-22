@@ -453,7 +453,13 @@ impl Echo {
         for s in sections {
             body = body.child(div().mt_of(30.0).child(s));
         }
-        body.into_any_element()
+        div()
+            .flex()
+            .size_full()
+            .gap_of(24.0)
+            .child(div().w(px(196.0)).flex_none().child(self.settings_nav(cx)))
+            .child(body.into_any_element())
+            .into_any_element()
     }
 
     /// Les rubriques des réglages, sous le menu (barre latérale, disposition normale).

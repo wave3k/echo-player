@@ -21,8 +21,9 @@ fn black(a: f32) -> Rgba {
 /// Hauteur fixe d'une ligne (deux rangées au plus) : c'est ce qui empêche les lignes
 /// de se chevaucher quand le texte passe sur deux lignes.
 const LINE_H: f32 = 108.0;
-/// Hauteur du bloc au-dessus du texte, pour que la ligne chantée arrive au centre.
-const TOP_PAD: f32 = 200.0;
+/// Marge haute et basse du bloc des paroles : le texte qui sort de l'écran s'efface
+/// dans le fondu au lieu d'être coupé par le bord.
+const TOP_PAD: f32 = 120.0;
 
 impl Echo {
     pub fn lyrics_view(&mut self, cx: &mut Context<Self>, now: &Now, vh: f32) -> AnyElement {
@@ -170,8 +171,11 @@ impl Echo {
                 // La ligne chantée vient au milieu : on remonte le bloc de tout ce qui la
                 // précède, moins la moitié de la hauteur visible.
                 let shift = match cur {
+                    // La ligne chantée vient au milieu ; la marge haute laisse respirer
+                    // celles du dessus.
                     Some(c) => (c as f32) * LINE_H + LINE_H / 2.0 - vh * 0.45,
-                    None => 0.0,
+                    // Rien encore chanté : le bloc démarre après la marge, sous la croix.
+                    None => -TOP_PAD,
                 };
                 self.lyrics_active = cur;
                 if anim {
@@ -187,7 +191,7 @@ impl Echo {
                 }
                 let mut list = div().id("lyrics-body").flex_1().min_h_0().overflow_hidden().flex().flex_col().items_center();
                 // Un bloc intérieur décalé : c'est lui qui « défile », en douceur.
-                let mut inner = div().flex().flex_col().w_full().items_center();
+                let mut inner = div().flex().flex_col().w_full().items_center().pt(px(TOP_PAD));
                 inner = inner.child(
                     div()
                         .w_full()

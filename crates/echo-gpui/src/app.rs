@@ -321,6 +321,12 @@ pub struct Echo {
     pub fav_genre: String,
     /// La playlist dont le menu « … » est ouvert (par son id).
     pub pl_menu_open: Option<String>,
+    /// La feuille « Find songs to add » est ouverte.
+    pub add_songs_open: bool,
+    /// Sa recherche.
+    pub add_songs_query: String,
+    /// Son champ a le focus.
+    pub add_songs_focus: bool,
     /// Recherche locale à une page (album, playlist) : ne quitte jamais la page.
     pub page_query: String,
     /// Le champ de recherche locale a le focus.
@@ -527,6 +533,9 @@ impl Echo {
             fav_tab: 0,
             fav_genre: String::new(),
             pl_menu_open: None,
+            add_songs_open: false,
+            add_songs_query: String::new(),
+            add_songs_focus: false,
             page_query: String::new(),
             page_focus: false,
             lyrics_seq: 0,
@@ -713,6 +722,21 @@ impl Echo {
             return;
         }
         let k = &ev.keystroke;
+        if self.add_songs_focus {
+            let mut f = crate::field::Field { text: self.add_songs_query.clone(), cur: self.add_songs_query.chars().count() };
+            match f.key(ev) {
+                crate::field::Edit::Escape => {
+                    self.add_songs_open = false;
+                    self.add_songs_focus = false;
+                    f.clear();
+                }
+                crate::field::Edit::Enter => {}
+                _ => {}
+            }
+            self.add_songs_query = f.text;
+            cx.notify();
+            return;
+        }
         if self.page_focus {
             let mut f = crate::field::Field { text: self.page_query.clone(), cur: self.page_query.chars().count() };
             match f.key(ev) {
@@ -790,6 +814,12 @@ impl Echo {
             "escape" => {
                 if self.lyrics_open {
                     self.lyrics_open = false;
+                    cx.notify();
+                    return;
+                }
+                if self.add_songs_open {
+                    self.add_songs_open = false;
+                    self.add_songs_focus = false;
                     cx.notify();
                     return;
                 }

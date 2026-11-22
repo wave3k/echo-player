@@ -32,12 +32,13 @@ fn shadow(a: f32, dy: f32, blur: f32) -> Vec<BoxShadow> {
     vec![BoxShadow { color: hsla(0.0, 0.0, 0.0, a), offset: gpui::point(px(0.0), px(dy)), blur_radius: px(blur), spread_radius: px(0.0) }]
 }
 
-/// Une pochette qui remplit sa case : l'image rognée, ou `fallback`.
+/// Une pochette qui remplit sa case : l'image rognée, ou une note sur fond uni.
+/// (Avant : un rectangle gris nu, qui ressemblait à une image cassée.)
 pub fn cover_fill(th: &Theme, path: Option<&PathBuf>, radius: f32) -> Div {
     let base = div().size_full().rounded(px(radius)).bg(th.cover_bg).overflow_hidden();
     match path {
         Some(p) => base.child(fit_img(p, radius)),
-        None => base,
+        None => base.flex().items_center().justify_center().child(icon("note", 26.0, th.muted2)),
     }
 }
 
