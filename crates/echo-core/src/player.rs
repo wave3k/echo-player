@@ -35,7 +35,7 @@ use crate::library::Track;
 
 /// Ce que le lecteur demande à l'application qui l'héberge : l'état à lire, les
 /// événements à envoyer, et les services à prévenir (Discord, touches média, progression).
-/// Tauri l'implémente pour la page ; une autre interface (GPUI) fait de même.
+/// L'application (GPUI) l'implémente : messages, morceau courant, réglages.
 pub trait Host: Send + Sync + 'static {
     /// Événement vers l'interface : `player` (statut), `player-error`, `spectrum`.
     fn emit(&self, event: &str, payload: serde_json::Value);

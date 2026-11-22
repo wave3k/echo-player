@@ -112,7 +112,7 @@ impl Echo {
                 let lines: &Vec<Line> = l.synced.as_ref().unwrap();
                 let t = lyrics::lyric_time(&self.lyrics_anchors, now.pos());
                 // `t` négatif = avant la première ligne chantée (intro d'un clip) :
-                // aucune ligne n'est active, comme dans la version Tauri.
+                // aucune ligne n'est active.
                 let cur = if t < 0 { None } else { lines.iter().rposition(|line| (line.ms as i64) <= t) };
                 let from = cur.unwrap_or(0).saturating_sub(2);
                 let to = (cur.unwrap_or(0) + 6).min(lines.len());

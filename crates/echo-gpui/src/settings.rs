@@ -1,5 +1,5 @@
 //! La page Réglages : six rubriques (Apparence, Lecture, Bibliothèque, Système, Données,
-//! À propos), comme dans la version Tauri. Styles : § 7 de styles.css.
+//! À propos).
 
 use crate::app::Echo;
 use crate::theme::{alpha, Theme};

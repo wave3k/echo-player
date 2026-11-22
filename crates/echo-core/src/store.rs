@@ -366,7 +366,7 @@ pub fn save_cache(dir: &Path, cache: &Cache) {
 /// Reprend les dossiers de l'ancienne version (MusicApp) au premier lancement d'Echo.
 /// Reprend les données d'Écho au premier lancement de Groove : réglages, favoris, playlists,
 /// corrections, cache et pochettes. Les deux dossiers d'Écho sont regardés : celui de la
-/// version GPUI (`com.echo.player-gpui`, le plus récent) puis celui de la version Tauri
+/// version GPUI (`com.echo.player-gpui`, le plus récent) puis ceux des anciennes versions
 /// (`com.echo.player`). Le premier fichier trouvé gagne ; l'ancien dossier reste intact.
 pub fn migrate_from_echo(config_dir: &Path, cache_dir: &Path) {
     if settings_file(config_dir).exists() {

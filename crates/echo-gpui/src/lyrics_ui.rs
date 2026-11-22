@@ -1,4 +1,4 @@
-//! L'écran des paroles, comme dans la version Tauri : la pochette du morceau en fond,
+//! L'écran des paroles : la pochette du morceau en fond,
 //! floutée et assombrie, les lignes en grand, la ligne chantée au centre, et le calage
 //! à la main pour les clips plus longs que le son.
 
@@ -163,7 +163,7 @@ impl Echo {
                 // Le temps des paroles, calages compris.
                 let t = lyrics::lyric_time(&self.lyrics_anchors, now.pos());
                 // `t` négatif = avant la première ligne chantée (intro d'un clip) :
-                // aucune ligne n'est active, comme dans la version Tauri.
+                // aucune ligne n'est active.
                 let cur = if t < 0 { None } else { lines.iter().rposition(|line| (line.ms as i64) <= t) };
                 // La ligne chantée vient au centre : on décale le bloc de TOP_PAD + n × LINE_H,
                 // la moitié de la hauteur d'écran étant compensée par le centrage vertical.
@@ -315,7 +315,7 @@ impl Echo {
         };
 
         // Le fond flouté : une image réduite à 48 px puis agrandie par le moteur, lissée.
-        // Sous elle, un voile sombre et un dégradé vertical, comme la version Tauri.
+        // Sous elle, un voile sombre et un dégradé vertical, pour que le texte reste lisible.
         let mut page = div()
             .id("lyrics-page")
             .absolute()
@@ -353,9 +353,9 @@ impl Echo {
                 );
             }
         }
-        // L'assombrissement de la version Tauri : un dégradé léger, plus dense en haut et en bas,
+        // L'assombrissement de l'écran : un dégradé léger, plus dense en haut et en bas,
         // pour que le texte reste lisible sans éteindre les couleurs de la pochette.
-        // Le dégradé de la version Tauri, en trois bandes contiguës (GPUI ne prend que deux
+        // Le dégradé, en trois bandes contiguës (GPUI ne prend que deux
         // arrêts par dégradé) : .45 → .15 → .25 → .6, sans couture visible.
         let band = |top: f32, h: f32, a: f32, b: f32| {
             div()

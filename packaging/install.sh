@@ -32,8 +32,7 @@ install -m 644 "$ROOT/packaging/icons/groove.svg" "$ICON_DIR/scalable/apps/groov
 
 sed "s|@BIN@|$BIN_DIR/groove|" "$ROOT/packaging/groove.desktop.in" > "$APP_DIR/groove.desktop"
 
-# Anciennes versions : Écho (Tauri puis GPUI) et MusicApp. On ne retire que leurs fichiers.
-# Anciennes versions (Écho Tauri, Écho GPUI, MusicApp) : on ne retire que leurs fichiers.
+# Anciennes versions (Écho, MusicApp) : on ne retire que leurs fichiers.
 removed=0
 for old in \
   "$BIN_DIR/echo-player" "$BIN_DIR/echo-gpui" \

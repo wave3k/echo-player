@@ -1,6 +1,6 @@
 //! Moteur d'Écho, sans interface : bibliothèque, tags, titres, pochettes, paroles,
-//! Discord, miniatures. Partagé entre l'application Tauri et le prototype GPUI.
-//! Rien ici ne dépend de Tauri ni d'un moteur d'affichage.
+//! Discord, miniatures. Aucune dépendance à l'interface : l'application (GPUI) et les
+//! tests s'en servent tels quels.
 
 #[cfg(target_os = "linux")]
 pub mod audio_only;
