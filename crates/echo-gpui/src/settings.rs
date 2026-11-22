@@ -311,7 +311,7 @@ impl Echo {
             }))).into_any_element()]))
             .child(heading(&th, "Cached artwork", false))
             .child(card(&th, vec![set_row(&th, "Cache (thumbnails and online artwork)", &mo, ghost_btn(&th, "clear-cache", None, "Clear", false).on_click(cx.listener(|this, _e, _w, cx| {
-                this.clear_cache();
+                this.clear_cache(cx);
                 cx.notify();
             }))).into_any_element()]))
             .child(div().mt_of(10.0).child(card(&th, vec![set_row(&th, "Rescan folders", "Useful after adding files", ghost_btn(&th, "set-rescan", Some("refresh"), "Rescan", false).on_click(cx.listener(|this, _e, _w, cx| {

@@ -265,7 +265,8 @@ impl Echo {
             .child(div().flex_1().min_w_0().text_size(px(th.label())).text_color(th.muted2).child("TITLE"))
             .child(div().flex_1().min_w_0().text_size(px(th.label())).text_color(th.muted2).child("ALBUM"))
             .child(div().w(px(118.0)).flex_none().text_size(px(th.label())).text_color(th.muted2).child("DATE ADDED"))
-            .child(div().w(px(70.0)).flex_none().text_right().text_size(px(th.label())).text_color(th.muted2).child("TIME"));
+            .child(div().w(px(70.0)).flex_none().text_right().text_size(px(th.label())).text_color(th.muted2).child("TIME"))
+            .child(div().w(px(36.0)).flex_none());
 
         if shown.is_empty() {
             return div()
@@ -330,7 +331,7 @@ impl Echo {
                                     ),
                             )
                             .child(div().flex_1().min_w_0().truncate().text_size(px(th.meta())).text_color(th.muted2).child(it.album.clone()))
-                            .child(div().w(px(118.0)).flex_none().truncate().text_size(px(th.meta())).text_color(th.muted2).child(when_label(at)))
+                            .child(div().w(px(118.0)).flex_none().truncate().text_size(px(th.meta())).text_color(th.muted2).child(if at == 0 { "—".to_string() } else { when_label(at) }))
                             .child(div().w(px(70.0)).flex_none().text_right().text_size(px(th.mono())).text_color(th.muted2).child(it.duration.clone()))
                             .child(
                                 ctl(&th, ("fav-heart", k), "heart_fill", 16.0, true).on_click(cx.listener(move |this, _e, _w, cx| {

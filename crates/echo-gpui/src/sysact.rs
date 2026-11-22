@@ -19,12 +19,15 @@ impl Echo {
     }
 
     /// Vide ce qui se refait tout seul (les pochettes d'origine restent).
-    pub fn clear_cache(&mut self) {
+    pub fn clear_cache(&mut self, cx: &mut Context<Self>) {
         let covers = self.dirs.covers();
         for d in [echo_core::thumbs::dir(&covers), covers.join("candidates"), covers.join("artists")] {
             let _ = std::fs::remove_dir_all(d);
         }
-        self.toast("Cache cleared: thumbnails will be rebuilt.");
+        // Les vignettes sont refaites par le scan : sans lui, les listes gardent les
+        // grandes pochettes décodées jusqu'au prochain redémarrage.
+        self.rescan(cx);
+        self.toast("Cache cleared: thumbnails are being rebuilt.");
     }
 
     pub fn open_path(&self, path: PathBuf) {
