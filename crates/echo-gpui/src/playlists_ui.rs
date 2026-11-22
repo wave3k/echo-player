@@ -178,6 +178,19 @@ impl Echo {
             }
             page = page.child(cards);
             page = page.child(section(&th, "Smart lists"));
+            if generated.is_empty() {
+                page = page.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_of(12.0)
+                        .p(px(18.0))
+                        .rounded(px(th.md))
+                        .bg(th.surface)
+                        .child(icon("sparkles", 20.0, th.muted2))
+                        .child(div().text_size(px(th.meta())).text_color(th.muted).child("A smart playlist is a saved search that fills itself. Create one with “Smart playlist”.")),
+                );
+            }
             let mut cards = div().flex().flex_wrap().gap_of(12.0);
             for (i, e) in generated.iter().enumerate() {
                 cards = cards.child(self.playlist_card(cx, 1000 + i, e, true));
@@ -227,6 +240,7 @@ impl Echo {
         let name = e.name.clone();
         let rows = self.list_rows(&id);
         let covers: Vec<Option<&PathBuf>> = rows.iter().filter_map(|&r| self.items[r].cover.as_ref()).take(4).map(Some).collect();
+        let empty = covers.is_empty();
         let side = 34.0;
         let mut mosaic = div().flex().flex_wrap().gap_of(2.0).w(px(side * 2.0 + 2.0)).h(px(side * 2.0 + 2.0)).rounded(px(th.soft)).overflow_hidden().bg(th.surface2);
         for k in 0..4 {
@@ -249,7 +263,11 @@ impl Echo {
                 this.pl_open = id.clone();
                 cx.notify();
             }))
-            .child(mosaic)
+            .child(if empty {
+                div().size(px(side * 2.0 + 2.0)).flex_none().rounded(px(th.soft)).bg(th.surface2).flex().items_center().justify_center().child(crate::views::logo_sign(&th, side)).into_any_element()
+            } else {
+                mosaic.into_any_element()
+            })
             .child(
                 div()
                     .min_w_0()
@@ -259,7 +277,7 @@ impl Echo {
                             .flex()
                             .items_center()
                             .gap_of(6.0)
-                            .child(div().text_size(px(th.meta())).text_color(th.muted).child(format!("{} songs", rows.len())))
+                            .child(div().text_size(px(th.meta())).text_color(th.muted).child(if rows.len() == 1 { "1 song".to_string() } else { format!("{} songs", rows.len()) }))
                             .children(smart.then(|| icon("sparkles", 12.0, th.accent))),
                     ),
             )
@@ -300,6 +318,7 @@ impl Echo {
 
         // La mosaïque de quatre pochettes de la maquette.
         let covers: Vec<Option<&PathBuf>> = rows.iter().filter_map(|&r| self.items[r].cover.as_ref()).take(4).map(Some).collect();
+        let empty = covers.is_empty();
         let side = 78.0;
         let mosaic = div()
             .flex()
@@ -420,7 +439,11 @@ impl Echo {
             .mb_of(18.0)
             .rounded(px(th.md))
             .bg(th.highlight)
-            .child(mosaic)
+            .child(if empty {
+                div().size(px(side * 2.0 + 2.0)).flex_none().rounded(px(th.soft)).bg(th.surface2).flex().items_center().justify_center().child(crate::views::logo_sign(&th, side)).into_any_element()
+            } else {
+                mosaic.into_any_element()
+            })
             .child(info);
 
         // La recherche interne et les actions de la colonne de droite.
