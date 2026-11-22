@@ -758,7 +758,7 @@ impl Echo {
             .flex_1()
             .min_w_0()
             .child(tabs)
-            .child(table_head(&th, "TITLE", "ALBUM", "TIME"))
+            .child(table_head(&th, "TITLE", "QUALITY", "TIME"))
             .child(div().id("art-tracks").flex_1().min_h_0().overflow_y_scroll().child(tracks));
 
         let _ = vw;

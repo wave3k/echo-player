@@ -609,7 +609,7 @@ impl Echo {
             .min_w_0()
             .child(head)
             .child(tools)
-            .child(table_head(&th, "TITLE", "ALBUM", "TIME"))
+            .child(if rows.iter().any(|&r| !self.items[r].album.is_empty()) { table_head(&th, "TITLE", "ALBUM", "TIME") } else { table_head(&th, "TITLE", "", "TIME") })
             .child(div().id("pl-tracks").flex_1().min_h_0().overflow_y_scroll().child(tracks));
 
         // La file reste sur la page Album : ici, la colonne de droite est « Make it your own ».
