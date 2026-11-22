@@ -7,7 +7,7 @@ use crate::theme::{alpha, Theme};
 use crate::ui::*;
 use gpui::{
     deferred, div, Div, Stateful, linear_color_stop, linear_gradient, prelude::*, px, uniform_list, AnyElement, BoxShadow, Context,
-    FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Render, SharedString, Window,
+    FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render, SharedString, Window,
 };
 use std::path::PathBuf;
 
@@ -391,12 +391,13 @@ impl Echo {
                     .child(time_label(&th, mmss(now.position_ms)))
                     .child(
                         slider_track(&th, "seek", ratio, &self.seek_spot)
-                            .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _window, _cx| this.seek_to(this.seek_spot.ratio(ev.position.x))))
+                            .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _window, _cx| this.seek_preview(this.seek_spot.ratio(ev.position.x))))
                             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _window, _cx| {
                                 if ev.pressed_button == Some(MouseButton::Left) {
-                                    this.seek_to(this.seek_spot.ratio(ev.position.x));
+                                    this.seek_preview(this.seek_spot.ratio(ev.position.x));
                                 }
-                            })),
+                            }))
+                            .on_mouse_up(MouseButton::Left, cx.listener(|this, _ev: &MouseUpEvent, _window, _cx| this.seek_commit())),
                     )
                     .child(time_label(&th, mmss(now.duration_ms))),
             );
@@ -461,6 +462,23 @@ impl Echo {
             .child(left)
             .child(center)
             .child(right)
+    }
+
+    /// Pendant un glissement du curseur : on retient la cible, sans rien envoyer au moteur.
+    /// (Avant : un SEEK_FLUSH par pixel déplacé, d'où des trous audio et un curseur qui
+    /// combattait la souris.)
+    pub fn seek_preview(&mut self, ratio: f32) {
+        let dur = self.now.lock().unwrap().duration_ms;
+        if dur > 0 {
+            self.seek_target = Some((ratio.clamp(0.0, 1.0) as f64 * dur as f64) as u64);
+        }
+    }
+
+    /// Relâchement du curseur : un seul seek, à la position visée.
+    pub fn seek_commit(&mut self) {
+        if let (Some(p), Some(ms)) = (&self.player, self.seek_target.take()) {
+            p.seek(ms);
+        }
     }
 
     pub fn seek_to(&mut self, ratio: f32) {

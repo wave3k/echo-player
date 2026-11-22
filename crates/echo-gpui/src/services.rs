@@ -23,11 +23,14 @@ pub struct Services {
     /// Dossiers où chercher la pochette d'un morceau (pour l'icône de la notification).
     pub cover_dirs: Mutex<Vec<PathBuf>>,
     pub tray: Mutex<Option<ksni::blocking::Handle<crate::tray::EchoTray>>>,
+    /// Message du moteur à montrer à l'utilisateur (erreur de lecture, fichier disparu).
+    /// Le lecteur vit dans son propre fil : il dépose ici, l'interface relève.
+    pub pending_toast: Mutex<Option<String>>,
 }
 
 impl Services {
     pub fn new(mpris: Mpris, discord_on: bool) -> Self {
-        Services { mpris: Mutex::new(mpris), discord: Discord::start(discord_on), now: Mutex::new(None), covers: Mutex::new(HashMap::new()), discord_on: Mutex::new(discord_on), notify: AtomicBool::new(false), window_active: AtomicBool::new(true), cover_dirs: Mutex::new(Vec::new()), tray: Mutex::new(None) }
+        Services { mpris: Mutex::new(mpris), discord: Discord::start(discord_on), now: Mutex::new(None), covers: Mutex::new(HashMap::new()), discord_on: Mutex::new(discord_on), notify: AtomicBool::new(false), window_active: AtomicBool::new(true), cover_dirs: Mutex::new(Vec::new()), tray: Mutex::new(None), pending_toast: Mutex::new(None) }
     }
 
     /// L'icône dans la barre du système suit le réglage.

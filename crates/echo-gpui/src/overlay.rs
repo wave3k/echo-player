@@ -104,6 +104,12 @@ impl Echo {
     }
 
     pub fn expire_toast(&mut self) -> bool {
+        // Ce que le moteur a signalé (fichier disparu, format illisible) arrive par ici.
+        let pending = self.services.pending_toast.lock().ok().and_then(|mut slot| slot.take());
+        if let Some(msg) = pending {
+            self.toast(msg);
+            return true;
+        }
         if let Some((t, at)) = &self.toast {
             if at.elapsed() > Duration::from_millis((t.chars().count() as u64 * 55).max(3200)) {
                 self.toast = None;

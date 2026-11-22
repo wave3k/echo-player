@@ -185,7 +185,15 @@ impl Host for AppHost {
                     self.now.lock().unwrap().bands = list.iter().filter_map(|v| v.as_u64().map(|n| n.min(255) as u8)).collect();
                 }
             }
-            "player-error" => eprintln!("lecteur : {payload}"),
+            "player-error" => {
+                // Fichier supprimé, greffon manquant, vidéo sans son : l'utilisateur doit le voir.
+                // Le lecteur vit dans son fil : on dépose, l'interface relève.
+                let msg = payload.as_str().unwrap_or("Playback failed.").to_string();
+                eprintln!("lecteur : {msg}");
+                if let Ok(mut slot) = self.services.pending_toast.lock() {
+                    *slot = Some(msg);
+                }
+            }
             _ => {}
         }
     }
@@ -295,6 +303,9 @@ pub struct Echo {
     pub gain_spot: Spot,
     pub update_note: Option<String>,
     pub seek_spot: Spot,
+    /// Position visée par un glissement du curseur, en ms : rien n'est envoyé au moteur
+    /// avant le relâchement de la souris.
+    pub seek_target: Option<u64>,
     pub vol_spot: Spot,
     pub lyrics_open: bool,
     pub search_focus: bool,
@@ -456,6 +467,7 @@ impl Echo {
             gain_spot: Spot::default(),
             update_note: None,
             seek_spot: Spot::default(),
+            seek_target: None,
             vol_spot: Spot::default(),
             lyrics_open: false,
             search_focus: false,
@@ -773,14 +785,29 @@ impl Echo {
     /// La bibliothèque relue : morceaux, albums et artistes refaits, le lecteur prévenu.
     pub fn apply_scan(&mut self, tracks: Vec<CoreTrack>) {
         self.scanning = false;
+        // La file garde ses MORCEAUX, pas ses positions : le scan peut trier autrement.
+        // (Avant : `queue.retain(|r| r < items.len())` — après un tri différent, les rangs
+        // désignaient d'autres morceaux, et le lecteur jouait ou affichait la mauvaise piste.)
+        let ids = self.queue_ids();
+        let playing = self.now.lock().unwrap().id.clone();
         self.items = build_items(&tracks, &self.overrides, &self.dirs);
         self.index_of = self.items.iter().enumerate().map(|(i, it)| (it.id.clone(), i)).collect();
         self.core = Arc::new(with_gains(tracks, &self.overrides).into_iter().map(|t| (t.id.clone(), t)).collect());
         *self.shared.write().unwrap() = self.core.clone();
-        // La file et la recherche repartent des morceaux qui existent encore.
-        self.queue.retain(|&r| r < self.items.len());
+        self.queue = ids.iter().filter_map(|id| self.index_of.get(id).copied()).collect();
         self.refilter();
         self.rebuild_browse();
+        // Le moteur doit connaître la nouvelle correspondance : même morceau, nouvelle place.
+        if let Some(pos) = playing.as_ref().and_then(|id| self.queue.iter().position(|&r| self.items[r].id == *id)) {
+            if let Some(p) = &self.player {
+                p.queue(self.queue_ids(), pos, self.shuffle, self.repeat.clone());
+            }
+        } else if playing.is_some() {
+            // Le morceau qui jouait a disparu du disque : la lecture s'arrête proprement.
+            if let Some(p) = &self.player {
+                p.set_playing(false);
+            }
+        }
         self.start_watch();
     }
 
@@ -1062,9 +1089,16 @@ impl Echo {
     pub fn queue_changed(&self, hint: usize) {
         let Some(player) = &self.player else { return };
         let ids = self.queue_ids();
+        // La file a changé sous les pieds du moteur : on la lui redonne telle quelle.
+        // Ne JAMAIS démarrer la lecture ici — c'est une synchronisation, pas une action.
         match self.current_pos() {
             Some(cur) => player.queue(ids, cur, self.shuffle, self.repeat.clone()),
-            None if !ids.is_empty() => player.play(ids.clone(), hint.min(ids.len() - 1), true, None, self.shuffle, self.repeat.clone()),
+            None if !ids.is_empty() => {
+                // Plus rien ne joue : on garde la file prête, sans autoplay.
+                let pos = hint.min(ids.len().saturating_sub(1));
+                player.queue(ids, pos, self.shuffle, self.repeat.clone());
+                player.set_playing(false);
+            }
             None => player.set_playing(false),
         }
     }
