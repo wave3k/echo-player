@@ -234,12 +234,24 @@ impl Echo {
             self.persist_progress();
             return true;
         }
+        // Rien ne joue : il n'y a rien à garder, on quitte vraiment. Sinon « garder la
+        // musique » rendrait Super+W et la croix inertes alors qu'aucun son ne sort.
+        let playing = self.now.lock().map(|n| n.playing).unwrap_or(false);
+        if !playing {
+            if !self.settings.ask_before_quit {
+                self.persist_progress();
+                return true;
+            }
+            self.ask_quit();
+            cx.notify();
+            return false;
+        }
         // « Close to tray » : fermer ne coupe pas la musique, la fenêtre se range.
         if !self.settings.stop_on_close {
             if self.settings.ask_before_quit && self.quit_prompted_once.is_none() {
                 // La première fois, on le dit : le geste surprend.
                 self.quit_prompted_once = Some(std::time::Instant::now());
-                self.toast("Groove keeps playing. Quit from the tray icon, or turn off “Keep playing when closed” in Settings.");
+                self.toast("Groove keeps playing. Ctrl+Q quits, the tray icon brings it back. Turn off “Keep playing when closed” to quit with the window.");
             }
             // `false` empêche la fermeture, mais laisse la fenêtre à l'écran : on la range.
             self.ask_minimize = true;

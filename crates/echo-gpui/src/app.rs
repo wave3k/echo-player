@@ -806,6 +806,14 @@ impl Echo {
             cx.notify();
             return;
         }
+        // Sortie explicite : elle ne dépend pas de la fermeture de fenêtre, donc elle
+        // marche encore quand « garder la musique » intercepte la croix (et Super+W).
+        if (k.modifiers.control || k.modifiers.platform) && k.key == "q" {
+            self.persist_progress();
+            self.quit.store(true, std::sync::atomic::Ordering::SeqCst);
+            cx.notify();
+            return;
+        }
         if k.modifiers.control || k.modifiers.platform || k.modifiers.alt {
             return;
         }
