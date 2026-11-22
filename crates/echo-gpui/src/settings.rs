@@ -29,6 +29,11 @@ fn heading(th: &Theme, text: &'static str, first: bool) -> Div {
 
 /// `.set-row` : libellé et description à gauche, le contrôle à droite.
 fn set_row(th: &Theme, label: &str, desc: &str, control: impl IntoElement) -> Div {
+    row_with_icon(th, None, label, desc, control)
+}
+
+/// Une ligne de réglage, avec l'icône de sa famille à gauche.
+fn row_with_icon(th: &Theme, ic: Option<&'static str>, label: &str, desc: &str, control: impl IntoElement) -> Div {
     div()
         .flex()
         .items_center()
@@ -37,10 +42,19 @@ fn set_row(th: &Theme, label: &str, desc: &str, control: impl IntoElement) -> Di
         .pad_xy(0.0, 12.0)
         .child(
             div()
+                .flex()
+                .items_center()
+                .gap_of(12.0)
                 .flex_1()
                 .min_w_0()
-                .child(div().text_size(px(th.rem(0.9))).child(SharedString::from(label.to_string())))
-                .child(div().mt_of(2.0).text_size(px(th.rem(0.8))).text_color(th.muted).line_height(gpui::relative(1.45)).child(SharedString::from(desc.to_string()))),
+                .children(ic.map(|ic| div().size(px(30.0)).flex_none().flex().items_center().justify_center().rounded(px(th.soft)).bg(th.surface2).child(icon(ic, 15.0, th.muted))))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().text_size(px(th.rem(0.9))).child(SharedString::from(label.to_string())))
+                        .child(div().mt_of(2.0).text_size(px(th.rem(0.8))).text_color(th.muted).line_height(gpui::relative(1.45)).child(SharedString::from(desc.to_string()))),
+                ),
         )
         .child(div().flex().items_center().gap_of(8.0).flex_none().child(control))
 }
@@ -155,19 +169,19 @@ impl Echo {
             .flex()
             .flex_col()
             .child(heading(&th, "Appearance", true))
-            .child(card(&th, vec![set_row(&th, "Theme", "Follow the system, or force light / dark", theme).into_any_element()]))
+            .child(card(&th, vec![row_with_icon(&th, Some("palette"), "Theme", "Follow the system, or force light / dark", theme).into_any_element()]))
             .child(heading(&th, "Palette", false))
             .child(swatches)
             .child(heading(&th, "Display", false))
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Animations", "Soft transitions when a page opens", self.sw(cx, "animations", s.animations, |s, v| s.animations = v)).into_any_element(),
-                    set_row(&th, "Show covers", "Otherwise a note stands in for the artwork", self.sw(cx, "show_covers", s.show_covers, |s, v| s.show_covers = v)).into_any_element(),
-                    set_row(&th, "Rounded corners", "Shape of cards and artwork", radius).into_any_element(),
-                    set_row(&th, "Text size", "Applies to the whole app", size).into_any_element(),
-                    set_row(&th, "Zoom", "Scale of the whole interface", zoom).into_any_element(),
-                    set_row(&th, "Typeface", "Geist, or the font of your system", font).into_any_element(),
+                    row_with_icon(&th, Some("sparkles"), "Animations", "Soft transitions when a page opens", self.sw(cx, "animations", s.animations, |s, v| s.animations = v)).into_any_element(),
+                    row_with_icon(&th, Some("album"), "Show covers", "Otherwise a note stands in for the artwork", self.sw(cx, "show_covers", s.show_covers, |s, v| s.show_covers = v)).into_any_element(),
+                    row_with_icon(&th, Some("grid"), "Rounded corners", "Shape of cards and artwork", radius).into_any_element(),
+                    row_with_icon(&th, Some("note"), "Text size", "Applies to the whole app", size).into_any_element(),
+                    row_with_icon(&th, Some("expand"), "Zoom", "Scale of the whole interface", zoom).into_any_element(),
+                    row_with_icon(&th, Some("palette"), "Typeface", "Geist, or the font of your system", font).into_any_element(),
                 ],
             ))
     }
@@ -196,36 +210,36 @@ impl Echo {
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Resume the last song", "On open, playback resumes where you left it", self.sw(cx, "resume", s.resume_last, |s, v| s.resume_last = v)).into_any_element(),
-                    set_row(&th, "Remember the position", "Even in the middle of a song", self.sw(cx, "rempos", s.remember_position, |s, v| s.remember_position = v)).into_any_element(),
-                    set_row(&th, "Shuffle on startup", "Start in shuffle mode", self.sw(cx, "shufdef", s.shuffle_default, |s, v| s.shuffle_default = v)).into_any_element(),
-                    set_row(&th, "Skip to the next one on error", "If a file cannot be read, carry on", self.sw(cx, "onerror", s.next_on_error, |s, v| s.next_on_error = v)).into_any_element(),
-                    set_row(&th, "Default repeat", "What Groove does at the end of a song", repeat).into_any_element(),
-                    set_row(&th, "Seek step", "Length of the buttons and arrow keys", skip).into_any_element(),
-                    set_row(&th, "Crossfade", "The next song starts softly as the other fades out", xfade).into_any_element(),
+                    row_with_icon(&th, Some("history"), "Resume the last song", "On open, playback resumes where you left it", self.sw(cx, "resume", s.resume_last, |s, v| s.resume_last = v)).into_any_element(),
+                    row_with_icon(&th, Some("clock"), "Remember the position", "Even in the middle of a song", self.sw(cx, "rempos", s.remember_position, |s, v| s.remember_position = v)).into_any_element(),
+                    row_with_icon(&th, Some("shuffle"), "Shuffle on startup", "Start in shuffle mode", self.sw(cx, "shufdef", s.shuffle_default, |s, v| s.shuffle_default = v)).into_any_element(),
+                    row_with_icon(&th, Some("next"), "Skip to the next one on error", "If a file cannot be read, carry on", self.sw(cx, "onerror", s.next_on_error, |s, v| s.next_on_error = v)).into_any_element(),
+                    row_with_icon(&th, Some("repeat"), "Default repeat", "What Groove does at the end of a song", repeat).into_any_element(),
+                    row_with_icon(&th, Some("prev"), "Seek step", "Length of the buttons and arrow keys", skip).into_any_element(),
+                    row_with_icon(&th, Some("waveform"), "Crossfade", "The next song starts softly as the other fades out", xfade).into_any_element(),
                 ],
             ))
             .child(heading(&th, "Sound", false))
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Volume normalisation", "Evens out level differences between songs, without ever clipping", self.sw(cx, "loudness", s.loudness, |s, v| s.loudness = v)).into_any_element(),
-                    set_row(&th, "Speed & effects", "Speed, pitch, « slowed + reverb », and the per-song volume. Also on the button next to the lyrics.", ghost_btn(&th, "set-sound", Some("gauge"), "Adjust", false).on_click(cx.listener(|this, _e, _w, cx| {
+                    row_with_icon(&th, Some("volume_high"), "Volume normalisation", "Evens out level differences between songs, without ever clipping", self.sw(cx, "loudness", s.loudness, |s, v| s.loudness = v)).into_any_element(),
+                    row_with_icon(&th, Some("gauge"), "Speed & effects", "Speed, pitch, « slowed + reverb », and the per-song volume. Also on the button next to the lyrics.", ghost_btn(&th, "set-sound", Some("gauge"), "Adjust", false).on_click(cx.listener(|this, _e, _w, cx| {
                         this.sound_open = true;
                         cx.notify();
                     }))).into_any_element(),
-                    set_row(&th, "Visualizer", "The sound made visible under the current song and behind the lyrics", visual).into_any_element(),
-                    set_row(&th, "Equalizer", "Sound colour, applied to every song", eq).into_any_element(),
+                    row_with_icon(&th, Some("waveform"), "Visualizer", "The sound made visible under the current song and behind the lyrics", visual).into_any_element(),
+                    row_with_icon(&th, Some("sliders"), "Equalizer", "Sound colour, applied to every song", eq).into_any_element(),
                 ],
             ))
             .child(heading(&th, "Lyrics, artwork and photos", false))
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Look up lyrics online", "On LRCLIB, an open database, when the file has none. Only artist, title and duration are sent.", self.sw(cx, "lyr-online", s.lyrics_online, |s, v| s.lyrics_online = v)).into_any_element(),
-                    set_row(&th, "Look up artwork online", "For songs without artwork or with a clip still: MusicBrainz and Cover Art Archive (open databases), Deezer as a fallback. Only artist, title and album are sent.", self.sw(cx, "cov-online", s.covers_online, |s, v| s.covers_online = v)).into_any_element(),
-                    set_row(&th, "Artist photos online", "For the Artists view: the artist photo from Deezer, only when the name matches exactly. Only the artist name is sent.", self.sw(cx, "art-photos", s.artist_photos, |s, v| s.artist_photos = v)).into_any_element(),
-                    set_row(&th, "Preferred artwork", "Auto: the album artwork when it is in the file tags, otherwise the single's", prefer).into_any_element(),
+                    row_with_icon(&th, Some("mic"), "Look up lyrics online", "On LRCLIB, an open database, when the file has none. Only artist, title and duration are sent.", self.sw(cx, "lyr-online", s.lyrics_online, |s, v| s.lyrics_online = v)).into_any_element(),
+                    row_with_icon(&th, Some("album"), "Look up artwork online", "For songs without artwork or with a clip still: MusicBrainz and Cover Art Archive (open databases), Deezer as a fallback. Only artist, title and album are sent.", self.sw(cx, "cov-online", s.covers_online, |s, v| s.covers_online = v)).into_any_element(),
+                    row_with_icon(&th, Some("user"), "Artist photos online", "For the Artists view: the artist photo from Deezer, only when the name matches exactly. Only the artist name is sent.", self.sw(cx, "art-photos", s.artist_photos, |s, v| s.artist_photos = v)).into_any_element(),
+                    row_with_icon(&th, Some("album"), "Preferred artwork", "Auto: the album artwork when it is in the file tags, otherwise the single's", prefer).into_any_element(),
                 ],
             ))
     }
@@ -299,22 +313,22 @@ impl Echo {
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Extensions the library reads", "Uncheck what you would rather not see", formats).into_any_element(),
-                    set_row(&th, "Refresh on startup", "Checks the library on every open", self.sw(cx, "refresh", s.refresh_on_start, |s, v| s.refresh_on_start = v)).into_any_element(),
-                    set_row(&th, "Add new songs automatically", "A file added, moved or removed in your folders is picked up on its own", self.sw(cx, "watch", s.watch, |s, v| s.watch = v)).into_any_element(),
+                    row_with_icon(&th, Some("list"), "Extensions the library reads", "Uncheck what you would rather not see", formats).into_any_element(),
+                    row_with_icon(&th, Some("refresh"), "Refresh on startup", "Checks the library on every open", self.sw(cx, "refresh", s.refresh_on_start, |s, v| s.refresh_on_start = v)).into_any_element(),
+                    row_with_icon(&th, Some("folder"), "Add new songs automatically", "A file added, moved or removed in your folders is picked up on its own", self.sw(cx, "watch", s.watch, |s, v| s.watch = v)).into_any_element(),
                 ],
             ))
             .child(heading(&th, "Duplicates", false))
-            .child(card(&th, vec![set_row(&th, "Find duplicates", "The same song in several files (MP3 and FLAC, a clip downloaded twice…): choose which ones to hide", ghost_btn(&th, "dups", Some("search"), "Find", false).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(card(&th, vec![row_with_icon(&th, Some("search"), "Find duplicates", "The same song in several files (MP3 and FLAC, a clip downloaded twice…): choose which ones to hide", ghost_btn(&th, "dups", Some("search"), "Find", false).on_click(cx.listener(|this, _e, _w, cx| {
                 this.open_dups();
                 cx.notify();
             }))).into_any_element()]))
             .child(heading(&th, "Cached artwork", false))
-            .child(card(&th, vec![set_row(&th, "Cache (thumbnails and online artwork)", &mo, ghost_btn(&th, "clear-cache", None, "Clear", false).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(card(&th, vec![row_with_icon(&th, Some("trash"), "Cache (thumbnails and online artwork)", &mo, ghost_btn(&th, "clear-cache", None, "Clear", false).on_click(cx.listener(|this, _e, _w, cx| {
                 this.clear_cache(cx);
                 cx.notify();
             }))).into_any_element()]))
-            .child(div().mt_of(10.0).child(card(&th, vec![set_row(&th, "Rescan folders", "Useful after adding files", ghost_btn(&th, "set-rescan", Some("refresh"), "Rescan", false).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(div().mt_of(10.0).child(card(&th, vec![row_with_icon(&th, Some("refresh"), "Rescan folders", "Useful after adding files", ghost_btn(&th, "set-rescan", Some("refresh"), "Rescan", false).on_click(cx.listener(|this, _e, _w, cx| {
                 this.rescan(cx);
                 cx.notify();
             }))).into_any_element()])))
@@ -339,8 +353,8 @@ impl Echo {
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Media keys", "The play / next keys on your keyboard", self.sw(cx, "mediakeys", s.media_keys, |s, v| s.media_keys = v)).into_any_element(),
-                    set_row(&th, "Start with the session", "Groove opens when the computer starts", self.sw(cx, "autostart", s.autostart, |s, v| s.autostart = v)).into_any_element(),
+                    row_with_icon(&th, Some("headphones"), "Media keys", "The play / next keys on your keyboard", self.sw(cx, "mediakeys", s.media_keys, |s, v| s.media_keys = v)).into_any_element(),
+                    row_with_icon(&th, Some("dashboard"), "Start with the session", "Groove opens when the computer starts", self.sw(cx, "autostart", s.autostart, |s, v| s.autostart = v)).into_any_element(),
                     set_row(&th, "Tray icon", "Play, next, previous and back to the window, from the tray", self.sw(cx, "tray", s.tray, |s, v| s.tray = v)).into_any_element(),
                     set_row(&th, "Notification on every song", "A small banner when the song changes and Groove is in the background", self.sw(cx, "notify", s.notify, |s, v| s.notify = v)).into_any_element(),
                     set_row(&th, "Discord status", "Shows « Listening to… » with the title, artist and artwork on your Discord profile. The artwork is looked up on Deezer (only artist and title are sent); without a match, the Groove logo.", self.sw(cx, "discord", s.discord, |s, v| s.discord = v)).into_any_element(),
@@ -351,8 +365,8 @@ impl Echo {
             .child(card(
                 &th,
                 vec![
-                    set_row(&th, "Keep playing when closed", "The window goes away, the music stays. Come back from the tray icon. “Quit” in the tray stops it.", keep).into_any_element(),
-                    set_row(&th, "Updates", "Signed releases: a file that does not come from Groove is refused", updates).into_any_element(),
+                    row_with_icon(&th, Some("stop"), "Keep playing when closed", "The window goes away, the music stays. Come back from the tray icon. “Quit” in the tray stops it.", keep).into_any_element(),
+                    row_with_icon(&th, Some("download"), "Updates", "Signed releases: a file that does not come from Groove is refused", updates).into_any_element(),
                     set_row(&th, "Installed version", &status, ghost_btn(&th, "check-update", Some("refresh"), check_label, false).on_click(cx.listener(|this, _e, _w, cx| this.check_update(cx)))).into_any_element(),
                 ],
             ))
@@ -457,8 +471,15 @@ impl Echo {
             .pb(px(40.0))
             .child(div().text_size(px(th.display())).font_weight(FontWeight::SEMIBOLD).child("Make it sound like you."))
             .child(div().mt_of(6.0).text_size(px(th.meta())).text_color(th.muted).child("Your music stays local. Your listening stays personal."));
-        for s in sections {
-            body = body.child(div().mt_of(30.0).child(s));
+        let on = self.settings.animations;
+        for (i, s) in sections.into_iter().enumerate() {
+            // La rubrique active arrive en glissant, les autres restent posées.
+            let section = if self.settings_section == i {
+                crate::motion::rise(div().w_full().child(s), SharedString::from(format!("settings-sec-{i}")), on)
+            } else {
+                div().w_full().child(s).into_any_element()
+            };
+            body = body.child(div().mt_of(30.0).child(section));
         }
         div()
             .flex()

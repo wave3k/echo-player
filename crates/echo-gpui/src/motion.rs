@@ -46,3 +46,41 @@ pub fn fade(el: impl Styled + IntoElement + 'static, id: impl Into<ElementId>, o
 pub fn slide_in(el: impl Styled + IntoElement + 'static, id: impl Into<ElementId>, _vh: f32) -> gpui::AnimationElement<impl Styled + IntoElement + 'static> {
     el.with_animation(id, animation(220, true), |el, delta| el.mr(px(-28.0 * (1.0 - delta))).opacity(0.4 + 0.6 * delta))
 }
+
+/// Une ligne de liste qui entre en glissant sur la droite, décalée selon son rang :
+/// les premières arrivent d'abord, ce qui donne un « train » plutôt qu'un bloc.
+pub fn stagger(el: impl Styled + IntoElement + 'static, id: impl Into<ElementId>, rank: usize, on: bool) -> AnyElement {
+    if !on {
+        return el.into_any_element();
+    }
+    // 14 ms d'écart : visible comme un léger décalage, jamais comme une attente.
+    let delay = (rank.min(12) * 14) as u64;
+    el.with_animation(
+        id,
+        Animation::new(std::time::Duration::from_millis(POP_MS + delay)).with_easing(|t| ease_out_quint()(t)),
+        |el, delta| el.opacity(delta).ml(px(10.0 * (1.0 - delta))),
+    )
+    .into_any_element()
+}
+
+/// Un avion qui glisse latéralement : la liste s'ouvre vers la gauche.
+pub fn slide_x(el: impl Styled + IntoElement + 'static, id: impl Into<ElementId>, from: f32, on: bool) -> AnyElement {
+    if !on {
+        return el.into_any_element();
+    }
+    let from = from;
+    el.with_animation(id, animation(PAGE_MS, on), move |el, delta| el.ml(px(from * (1.0 - delta))).opacity(delta)).into_any_element()
+}
+
+/// Un petit « pop » : pour une carte, une pastille. (GPUI 0.2.2 n'a pas d'échelle
+/// dans les transformations ; on joue sur l'opacité et une marge rentrante.)
+pub fn scale(el: impl Styled + IntoElement + 'static, id: impl Into<ElementId>, on: bool) -> AnyElement {
+    if !on {
+        return el.into_any_element();
+    }
+    el.with_animation(id, animation(POP_MS, on), |el, delta| {
+        let k = 2.0 * (1.0 - delta);
+        el.opacity(0.6 + 0.4 * delta).m(px(k))
+    })
+    .into_any_element()
+}

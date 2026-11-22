@@ -1100,6 +1100,7 @@ impl Echo {
 
     fn songs_list(&self, cx: &mut Context<Self>, vw: f32) -> AnyElement {
         let th = self.th;
+        let on = self.settings.animations;
         let results = if self.query.is_empty() {
             None
         } else {
@@ -1208,6 +1209,8 @@ impl Echo {
                         .children(show_album.then(|| div().flex_1().min_w_0().truncate().text_size(px(th.meta())).text_color(th.muted2).child(it.album.clone())))
                         .child(div().w(px(62.0)).flex_none().text_right().text_size(px(th.mono())).text_color(th.muted2).child(it.duration.clone()))
                     })
+                    .enumerate()
+                    .map(|(rank, row)| crate::motion::stagger(row, SharedString::from(format!("song-in-{rank}")), rank, on))
                     .collect()
             }),
         )

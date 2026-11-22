@@ -214,6 +214,7 @@ impl Echo {
             cx.processor(move |this, range: std::ops::Range<usize>, _w, cx| {
                 range
                     .map(|r| {
+                        let on = this.settings.animations;
                         let mut line = div().id(("grid-row", r)).flex().gap_of(16.0).pad4(0.0, 0.0, 0.0, 18.0);
                         for k in r * cols..((r + 1) * cols).min(order.len()) {
                             let idx = order[k];
@@ -225,7 +226,7 @@ impl Echo {
                                 line.child(this.artist_card(cx, k, a, colw))
                             };
                         }
-                        line
+                        crate::motion::stagger(line, SharedString::from(format!("{id}-in-{r}")), r, on)
                     })
                     .collect()
             }),
