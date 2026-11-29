@@ -138,21 +138,18 @@ impl Echo {
         if disabled {
             return div().flex().opacity(0.45).child(s).into_any_element();
         }
-        let (a, b) = (spot.clone(), spot.clone());
         div()
             .flex()
-            .child(
-                s.on_mouse_down(MouseButton::Left, cx.listener(move |this, ev: &MouseDownEvent, _w, cx| apply(this, a.ratio(ev.position.x), cx)))
-                    .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _w, cx| {
-                        if ev.pressed_button == Some(MouseButton::Left) {
-                            apply(this, b.ratio(ev.position.x), cx);
-                        }
-                    }))
-                    .on_mouse_up(MouseButton::Left, cx.listener(|this, _ev: &MouseUpEvent, _w, cx| {
-                        this.commit_gain();
-                        cx.notify();
-                    })),
-            )
+            .child(self.draggable(
+                cx,
+                s,
+                spot,
+                move |this, r, cx| apply(this, r, cx),
+                |this, cx| {
+                    this.commit_gain();
+                    cx.notify();
+                },
+            ))
             .into_any_element()
     }
 
@@ -310,10 +307,13 @@ impl Echo {
         let anchored = bw > 0.0;
         let right = if anchored { (vw - (bx + bw)).clamp(8.0, (vw - width - 8.0).max(8.0)) } else { 16.0 };
         let panel = div().occlude()
+            .id("sound-panel")
             .absolute()
             .right(px(right))
             .w(px(width))
             .max_h(px(vh - 16.0))
+            // Un panneau plus haut que la fenêtre défile au lieu de sortir par le bas.
+            .overflow_y_scroll()
             .pad4(16.0, 12.0, 16.0, 14.0)
             .rounded(px(th.md))
             .bg(th.surface)

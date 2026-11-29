@@ -1,13 +1,13 @@
 //! Statut Discord (Rich Presence) : « Écoute <titre> », avec l'artiste et la
 //! progression. Tourne dans son propre fil et se reconnecte si Discord est lancé
-//! après Écho ; désactivé, il ne fait rien et ne garde aucune connexion ouverte.
+//! après Groove ; désactivé, il ne fait rien et ne garde aucune connexion ouverte.
 
 use discord_rich_presence::activity::{Activity, ActivityType, Assets, StatusDisplayType, Timestamps};
 use discord_rich_presence::{DiscordIpc, DiscordIpcClient};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Identifiant de l'application Discord « Écho », créée sur le portail développeur
+/// Identifiant de l'application Discord de Groove, créée sur le portail développeur
 /// de Discord (discord.com/developers/applications). Le nom de l'application est
 /// celui que Discord affiche. Vide : le statut Discord reste inactif.
 /// La variable d'environnement ECHO_DISCORD_APP_ID le remplace (pour essayer).
@@ -19,10 +19,16 @@ pub fn app_id() -> Option<String> {
     (!id.is_empty() && id.chars().all(|c| c.is_ascii_digit())).then_some(id)
 }
 
-/// Image affichée à côté du statut (Discord accepte une adresse https).
-const ICON_URL: &str = "https://raw.githubusercontent.com/wave3k/echo-player/main/packaging/icons/groove.png";
+/// Le logo de Groove (l'icône de l'application Discord), en https.
+///
+/// Discord n'affiche **pas** les `data:` URI en image : l'activité est acceptée par
+/// l'IPC puis ignorée en silence (vérifié à l'écran). Il faut une vraie adresse.
+const ICON_URL: &str = "https://cdn.discordapp.com/app-icons/1560984989225586780/8058c020abc43f58851e77e99e1331a2.png";
 
-#[derive(Clone, Debug, PartialEq)]
+/// Le nom du statut : « Écoute Groove ».
+const APP_NAME: &str = "Groove";
+
+#[derive(Clone, Debug)]
 pub struct NowPlaying {
     pub title: String,
     pub artist: String,
@@ -32,6 +38,20 @@ pub struct NowPlaying {
     pub playing: bool,
     /// Pochette en ligne (Discord n'affiche que des adresses https) ; sinon le logo.
     pub cover_url: Option<String>,
+}
+
+impl NowPlaying {
+    /// Ce qui change l'affichage Discord. La position avance chaque seconde : la
+    /// comparer renverrait l'activité en boucle, et Discord ignore alors les mises à
+    /// jour trop rapprochées (la présence ne s'affichait jamais).
+    fn same_presence(&self, other: &Self) -> bool {
+        self.title == other.title
+            && self.artist == other.artist
+            && self.album == other.album
+            && self.duration_ms == other.duration_ms
+            && self.playing == other.playing
+            && self.cover_url == other.cover_url
+    }
 }
 
 enum Command {
@@ -61,7 +81,14 @@ impl Discord {
                             dirty = true;
                         }
                         Ok(Command::Update(now)) => {
-                            if now != current {
+                            // La position change chaque seconde ; seul un vrai changement
+                            // d'affichage mérite un nouvel envoi.
+                            let changed = match (&now, &current) {
+                                (Some(a), Some(b)) => !a.same_presence(b),
+                                (None, None) => false,
+                                _ => true,
+                            };
+                            if changed {
                                 current = now;
                                 dirty = true;
                             }
@@ -130,15 +157,16 @@ fn activity(now: &NowPlaying) -> Activity<'_> {
         times = times.end(start + now.duration_ms as i64);
     }
     let artist = if now.artist.is_empty() { "Unknown artist" } else { now.artist.as_str() };
-    // La pochette en grand et le logo d'Écho en petit ; sans pochette, le logo seul.
+    // La pochette en grand et le logo de Groove en petit ; sans pochette, le logo seul.
     let mut assets = match now.cover_url.as_deref() {
-        Some(url) => Assets::new().large_image(url).small_image(ICON_URL).small_text("Groove"),
+        Some(url) => Assets::new().large_image(url).small_image(ICON_URL).small_text(APP_NAME),
         None => Assets::new().large_image(ICON_URL),
     };
     if !now.album.is_empty() {
         assets = assets.large_text(now.album.as_str());
     }
     Activity::new()
+        .name(APP_NAME)
         .activity_type(ActivityType::Listening)
         .status_display_type(StatusDisplayType::Details)
         .details(clip(&now.title))

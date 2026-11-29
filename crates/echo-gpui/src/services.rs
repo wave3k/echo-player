@@ -125,6 +125,9 @@ impl Services {
         if let Ok(mut m) = self.mpris.lock() {
             m.set_playback(playing, Some(Duration::from_millis(position_ms)));
         }
+        // L'état de lecture compte pour Discord : `Started` arrive *avant* `Playback`,
+        // donc au moment du morceau `playing` est encore faux. Sans repousser l'info ici,
+        // l'activité restait vide jusqu'au morceau suivant.
         self.push_discord(|now| {
             if let Some(n) = now {
                 n.playing = playing;

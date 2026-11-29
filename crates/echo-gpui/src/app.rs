@@ -9,7 +9,7 @@ use echo_core::library::Track as CoreTrack;
 use echo_core::lyrics::{Lyrics, Query};
 use echo_core::player::{Host, Player};
 use echo_core::store::{self, Overrides, Playlist, Settings, Stats};
-use gpui::{Context, FocusHandle, SharedString};
+use gpui::{AppContext, Context, Entity, FocusHandle, SharedString};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +17,14 @@ use std::sync::{Arc, Mutex, RwLock};
 
 /// Les morceaux connus du moteur, partagés avec le lecteur : remplacés à chaque relecture.
 pub type Shared = Arc<RwLock<Arc<HashMap<String, CoreTrack>>>>;
+
+/// Un curseur saisi : où il est à l'écran, ce qu'il fait quand la souris bouge, et ce qu'il fait au relâchement.
+#[derive(Clone)]
+pub struct SliderDrag {
+    pub spot: Spot,
+    pub apply: std::rc::Rc<dyn Fn(&mut Echo, f32, &mut Context<Echo>)>,
+    pub commit: std::rc::Rc<dyn Fn(&mut Echo, &mut Context<Echo>)>,
+}
 
 /// Où l'application lit et écrit. La bibliothèque et ses pochettes viennent d'Écho (en
 /// lecture seule) ; les réglages, favoris et playlists de cette version ont leur dossier,
@@ -326,6 +334,8 @@ pub struct Echo {
     /// La fenêtre doit se ranger (fermeture « garde la musique ») : posé par la
     /// fermeture, relevé au rendu suivant, qui minimise pour de vrai.
     pub ask_minimize: bool,
+    /// La fenêtre est rangée hors de vue (« garder la musique ») : le tray ou un relancement la ramène.
+    pub hidden: bool,
     /// La feuille « Find songs to add » est ouverte.
     pub add_songs_open: bool,
     /// Sa recherche.
@@ -334,6 +344,14 @@ pub struct Echo {
     pub add_songs_focus: bool,
     /// Recherche locale à une page (album, playlist) : ne quitte jamais la page.
     pub page_query: String,
+    /// Position du curseur dans ce champ.
+    pub page_cur: usize,
+    /// La page à laquelle `page_query` appartient : la changer vide le filtre.
+    pub page_seen: String,
+    /// Le dossier ouvert dans Local folders (les fichiers du dossier courant).
+    pub folder_open: Option<String>,
+    /// Position du curseur dans la recherche d'« Add songs ».
+    pub add_songs_cur: usize,
     /// Le champ de recherche locale a le focus.
     pub page_focus: bool,
     /// Numéro de la recherche de paroles en cours : une réponse plus ancienne est ignorée.
@@ -361,6 +379,10 @@ pub struct Echo {
     pub gain_spot: Spot,
     pub update_note: Option<String>,
     pub seek_spot: Spot,
+    /// La page Playlists montre dix artistes ; ce drapeau les montre tous.
+    pub pl_all_artists: bool,
+    /// Le curseur en cours de glissement : la fenêtre entière suit la souris jusqu'au relâchement.
+    pub drag: Option<SliderDrag>,
     /// Position visée par un glissement du curseur, en ms : rien n'est envoyé au moteur
     /// avant le relâchement de la souris.
     pub seek_target: Option<u64>,
@@ -390,7 +412,7 @@ pub struct Echo {
     pub lyrics_scroll_y: f32,
     pub lyrics_active: Option<usize>,
     /// Spectre lissé, de 0 à 1 par bande (montée vive, descente lente).
-    pub shown: Vec<f32>,
+    pub visual: Entity<crate::visual::Visual>,
     pub focus: FocusHandle,
     /// Une autre instance demande la fenêtre au premier plan.
     pub raise: Arc<AtomicBool>,
@@ -479,6 +501,7 @@ impl Echo {
         let (settings_shuffle, settings_repeat) = (settings.shuffle_default, settings.repeat_default.clone());
         services.notify.store(settings.notify, Ordering::Relaxed);
         *services.cover_dirs.lock().unwrap() = vec![dirs.my_covers(), dirs.covers()];
+        let visual = cx.new(|_| crate::visual::Visual::new(now.clone(), th));
         let mut me = Echo {
             th,
             settings,
@@ -530,6 +553,8 @@ impl Echo {
             update_note: None,
             seek_spot: Spot::default(),
             seek_target: None,
+            pl_all_artists: false,
+            drag: None,
             vol_spot: Spot::default(),
             lyrics_open: false,
             search_focus: false,
@@ -543,10 +568,15 @@ impl Echo {
             pl_menu_open: None,
             quit_prompted_once: None,
             ask_minimize: false,
+            hidden: false,
             add_songs_open: false,
             add_songs_query: String::new(),
+            add_songs_cur: 0,
             add_songs_focus: false,
             page_query: String::new(),
+            page_cur: 0,
+            page_seen: String::new(),
+            folder_open: None,
             page_focus: false,
             lyrics_seq: 0,
             gain_dirty: None,
@@ -559,7 +589,7 @@ impl Echo {
             lyrics_scroll: gpui::ScrollHandle::new(),
             lyrics_scroll_y: 0.0,
             lyrics_active: None,
-            shown: vec![0.0; 32],
+            visual,
             focus: cx.focus_handle(),
             raise,
             persist: std::env::var("ECHO_NORESUME").is_err(),
@@ -732,55 +762,62 @@ impl Echo {
             return;
         }
         let k = &ev.keystroke;
+        let paste = (k.modifiers.control || k.modifiers.platform) && k.key == "v";
+        let clip = if paste { cx.read_from_clipboard().and_then(|c| c.text()).map(|t| t.lines().next().unwrap_or("").to_string()) } else { None };
         if self.add_songs_focus {
-            let mut f = crate::field::Field { text: self.add_songs_query.clone(), cur: self.add_songs_query.chars().count() };
-            match f.key(ev) {
-                crate::field::Edit::Escape => {
-                    self.add_songs_open = false;
-                    self.add_songs_focus = false;
-                    f.clear();
+            // Le curseur est gardé dans l'état : recréer le champ à chaque frappe avec
+            // `cur = len` cassait les flèches (elles repartaient de la fin).
+            let mut f = crate::field::Field { text: self.add_songs_query.clone(), cur: self.add_songs_cur.min(self.add_songs_query.chars().count()) };
+            if let Some(t) = &clip {
+                f.insert(t);
+            } else {
+                match f.key(ev) {
+                    crate::field::Edit::Escape => {
+                        self.add_songs_open = false;
+                        self.add_songs_focus = false;
+                        f.clear();
+                    }
+                    crate::field::Edit::Enter => {}
+                    _ => {}
                 }
-                crate::field::Edit::Enter => {}
-                _ => {}
             }
             self.add_songs_query = f.text;
+            self.add_songs_cur = f.cur;
             cx.notify();
             return;
         }
         if self.page_focus {
-            let mut f = crate::field::Field { text: self.page_query.clone(), cur: self.page_query.chars().count() };
-            match f.key(ev) {
-                crate::field::Edit::Escape => {
-                    self.page_focus = false;
-                    f.clear();
+            let mut f = crate::field::Field { text: self.page_query.clone(), cur: self.page_cur.min(self.page_query.chars().count()) };
+            if let Some(t) = &clip {
+                f.insert(t);
+            } else {
+                match f.key(ev) {
+                    crate::field::Edit::Escape => {
+                        self.page_focus = false;
+                        f.clear();
+                    }
+                    crate::field::Edit::Enter => self.page_focus = false,
+                    _ => {}
                 }
-                crate::field::Edit::Enter => self.page_focus = false,
-                _ => {}
             }
             self.page_query = f.text;
+            self.page_cur = f.cur;
             cx.notify();
             return;
         }
         if self.search_focus {
-            if k.modifiers.control && k.key == "v" {
-                if let Some(t) = cx.read_from_clipboard().and_then(|c| c.text()) {
-                    let mut f = crate::field::Field { text: self.query.clone(), cur: self.query_cur.min(self.query.chars().count()) };
-                    f.insert(t.lines().next().unwrap_or(""));
-                    self.query = f.text;
-                    self.query_cur = f.cur;
-                    self.refilter();
-                    cx.notify();
-                }
-                return;
-            }
             let mut f = crate::field::Field { text: self.query.clone(), cur: self.query_cur.min(self.query.chars().count()) };
-            match f.key(ev) {
-                crate::field::Edit::Escape => {
-                    self.search_focus = false;
-                    f.clear();
+            if let Some(t) = &clip {
+                f.insert(t);
+            } else {
+                match f.key(ev) {
+                    crate::field::Edit::Escape => {
+                        self.search_focus = false;
+                        f.clear();
+                    }
+                    crate::field::Edit::Enter => self.search_focus = false,
+                    _ => {}
                 }
-                crate::field::Edit::Enter => self.search_focus = false,
-                _ => {}
             }
             let changed = f.text != self.query;
             let was_empty = self.query.trim().is_empty();
@@ -1090,6 +1127,8 @@ impl Echo {
             self.history.clear();
             self.view = view;
             self.lib_open = None;
+            self.page_query.clear();
+            self.page_focus = false;
         }
     }
 
@@ -1446,47 +1485,44 @@ impl Echo {
         self.save_lyrics_anchors();
         self.lyrics_active = None;
     }
-
-    /// Spectre lissé : montée franche mais amortie, descente lente (comme dans drawVisual).
-    pub fn smooth_spectrum(&mut self) {
-        let target = self.now.lock().unwrap().bands.clone();
-        for (i, v) in self.shown.iter_mut().enumerate() {
-            let t = target.get(i).copied().unwrap_or(0) as f32 / 255.0;
-            *v += (t - *v) * if t > *v { 0.35 } else { 0.1 };
-        }
-    }
 }
 
 /// Le bureau préfère-t-il le sombre ? (portail XDG `org.freedesktop.appearance`)
 /// Rend `None` quand personne ne répond : on garde alors le sombre de la marque.
+///
+/// La réponse est gardée : `gdbus` est un processus, et l'appeler à chaque `restyle()`
+/// (donc à chaque réglage touché) bloquait le fil de l'interface.
 fn system_prefers_dark() -> Option<bool> {
-    let out = std::process::Command::new("gdbus")
-        .args([
-            "call",
-            "--session",
-            "--dest",
-            "org.freedesktop.portal.Desktop",
-            "--object-path",
-            "/org/freedesktop/portal/desktop",
-            "--method",
-            "org.freedesktop.portal.Settings.Read",
-            "org.freedesktop.appearance",
-            "color-scheme",
-        ])
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    // Réponse : « (<<uint32 1>>,) ». 1 = sombre, 2 = clair, 0 = pas de préférence.
-    let text = String::from_utf8(out.stdout).ok()?;
-    let n = text.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).next().and_then(|s| s.parse::<u8>().ok());
-    match n {
-        Some(0) => None,
-        Some(1) => Some(true),
-        Some(2) => Some(false),
-        _ => None,
-    }
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<Option<bool>> = OnceLock::new();
+    *CACHE.get_or_init(|| {
+        let out = std::process::Command::new("gdbus")
+            .args([
+                "call",
+                "--session",
+                "--dest",
+                "org.freedesktop.portal.Desktop",
+                "--object-path",
+                "/org/freedesktop/portal/desktop",
+                "--method",
+                "org.freedesktop.portal.Settings.Read",
+                "org.freedesktop.appearance",
+                "color-scheme",
+            ])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        // Réponse : « (<<uint32 1>>,) ». 1 = sombre, 2 = clair, 0 = pas de préférence.
+        let text = String::from_utf8(out.stdout).ok()?;
+        let n = text.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).next().and_then(|s| s.parse::<u8>().ok());
+        match n {
+            Some(1) => Some(true),
+            Some(2) => Some(false),
+            _ => None,
+        }
+    })
 }
 
 /// Clair ou sombre : le réglage, ou la préférence du bureau quand il dit « Système ».

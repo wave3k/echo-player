@@ -6,7 +6,7 @@ use crate::theme::{alpha, Theme};
 use crate::ui::*;
 use echo_core::store::Settings;
 use gpui::{
-    div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, Div, FontWeight, MouseButton, MouseDownEvent, MouseMoveEvent, SharedString,
+    div, prelude::*, px, AnyElement, Context, Div, FontWeight, MouseButton, MouseDownEvent, MouseMoveEvent, SharedString,
     Stateful,
 };
 
@@ -36,6 +36,9 @@ fn set_row(th: &Theme, label: &str, desc: &str, control: impl IntoElement) -> Di
 fn row_with_icon(th: &Theme, ic: Option<&'static str>, label: &str, desc: &str, control: impl IntoElement) -> Div {
     div()
         .flex()
+        // Si la place manque, le contrôle passe sous le libellé au lieu de l'écraser
+        // en colonne d'une lettre.
+        .flex_wrap()
         .items_center()
         .justify_between()
         .gap_of(16.0)
@@ -146,13 +149,13 @@ impl Echo {
             .gap_of(10.0)
             .w(px(190.0))
             .child(
-                slider_track(&th, "radius", s.radius as f32 / 20.0, &self.radius_spot)
-                    .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _w, cx| this.set_radius(this.radius_spot.ratio(ev.position.x), cx)))
-                    .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _w, cx| {
-                        if ev.pressed_button == Some(MouseButton::Left) {
-                            this.set_radius(this.radius_spot.ratio(ev.position.x), cx);
-                        }
-                    })),
+                self.draggable(
+                    cx,
+                    slider_track(&th, "radius", s.radius as f32 / 20.0, &self.radius_spot),
+                    &self.radius_spot,
+                    |this, r, cx| this.set_radius(r, cx),
+                    |this, cx| this.settings_changed(cx),
+                ),
             )
             .child(div().text_size(px(th.rem(0.78))).text_color(th.muted2).child(format!("{} px", s.radius)));
         let size = self.seg_row(cx, "tsize", &[("petit", "Small"), ("normal", "Normal"), ("grand", "Large")], s.text_size.clone(), |s, v| s.text_size = v.into());
@@ -189,8 +192,10 @@ impl Echo {
     fn set_radius(&mut self, ratio: f32, cx: &mut Context<Self>) {
         let r = (ratio * 20.0).round() as u32;
         if r != self.settings.radius {
+            // Aperçu en direct ; le disque n'est écrit qu'au relâchement (settings_changed).
             self.settings.radius = r;
-            self.settings_changed(cx);
+            self.restyle();
+            cx.notify();
         }
     }
 
@@ -340,7 +345,7 @@ impl Echo {
         let close_val = if s.ask_before_quit { "ask" } else { "quit" };
         let close_opts: &'static [(&'static str, &'static str)] = &[("quit", "Quit"), ("ask", "Ask")];
         let close = self.seg_row(cx, "close", close_opts, close_val.to_string(), |s, v| s.ask_before_quit = v == "ask");
-        let keep = self.sw(cx, "keep-on-close", !s.stop_on_close, |s, v| s.stop_on_close = !v);
+        let keep = self.sw(cx, "keep-on-close", s.keep_on_close, |s, v| s.keep_on_close = v);
         let updates = self.seg_row(cx, "updates", &[("auto", "Automatic"), ("notify", "Notify me"), ("off", "Never")], s.updates.clone(), |s, v| s.updates = v.into());
         let (status, check_label) = match &self.update_note {
             Some(t) => (t.clone(), "Check now"),
@@ -359,13 +364,13 @@ impl Echo {
                     set_row(&th, "Notification on every song", "A small banner when the song changes and Groove is in the background", self.sw(cx, "notify", s.notify, |s, v| s.notify = v)).into_any_element(),
                     set_row(&th, "Discord status", "Shows « Listening to… » with the title, artist and artwork on your Discord profile. The artwork is looked up on Deezer (only artist and title are sent); without a match, the Groove logo.", self.sw(cx, "discord", s.discord, |s, v| s.discord = v)).into_any_element(),
                     set_row(&th, "When I close the window", "What the close button does", close).into_any_element(),
+                    set_row(&th, "Keep playing when closed", "While music plays, closing minimizes the window instead of quitting. “Quit” in the tray stops it.", keep).into_any_element(),
                 ],
             ))
             .child(heading(&th, "Updates", false))
             .child(card(
                 &th,
                 vec![
-                    row_with_icon(&th, Some("stop"), "Keep playing when closed", "The window goes away, the music stays. Come back from the tray icon. “Quit” in the tray stops it.", keep).into_any_element(),
                     row_with_icon(&th, Some("download"), "Updates", "Signed releases: a file that does not come from Groove is refused", updates).into_any_element(),
                     set_row(&th, "Installed version", &status, ghost_btn(&th, "check-update", Some("refresh"), check_label, false).on_click(cx.listener(|this, _e, _w, cx| this.check_update(cx)))).into_any_element(),
                 ],
@@ -447,9 +452,12 @@ impl Echo {
     pub fn settings_view(&self, cx: &mut Context<Self>, vw: f32, _in_sheet: bool) -> AnyElement {
         let th = self.th;
         // Le tiroir de droite prend sa place : on ne compte pas que la fenêtre.
-        let drawer = if self.queue_open { crate::drawer::WIDTH } else { 0.0 };
-        let side = if self.sidebar_compact { 74.0 } else { 216.0 };
-        let width = (vw - side - drawer - 48.0 - 24.0 - 196.0 - 24.0).clamp(300.0, 900.0);
+        // La colonne des rubriques (196 px) et l'écart de 24 px sont retirés aussi.
+        let width = (self.content_width(vw) - 196.0 - 24.0).clamp(280.0, 900.0);
+        // La rubrique allumée suit le défilement : celle dont le titre est passé en haut.
+        // (Avant, elle restait sur « Appearance » jusqu'au prochain clic.)
+        let top = self.settings_scroll.top_item();
+        let active = top.saturating_sub(2).min(SECTIONS.len().saturating_sub(1));
         let sections: Vec<AnyElement> = vec![
             self.sec_apparence(cx, width).into_any_element(),
             self.sec_lecture(cx).into_any_element(),
@@ -467,36 +475,32 @@ impl Echo {
             .flex_1()
             .min_w_0()
             .h_full()
-            .max_w(px(width))
+            .w_full()
             .pb(px(40.0))
             .child(div().text_size(px(th.display())).font_weight(FontWeight::SEMIBOLD).child("Make it sound like you."))
             .child(div().mt_of(6.0).text_size(px(th.meta())).text_color(th.muted).child("Your music stays local. Your listening stays personal."));
-        let on = self.settings.animations;
-        for (i, s) in sections.into_iter().enumerate() {
-            // La rubrique active arrive en glissant, les autres restent posées.
-            let section = if self.settings_section == i {
-                crate::motion::rise(div().w_full().child(s), SharedString::from(format!("settings-sec-{i}")), on)
-            } else {
-                div().w_full().child(s).into_any_element()
-            };
-            body = body.child(div().mt_of(30.0).child(section));
+        for (_i, s) in sections.into_iter().enumerate() {
+            // Toutes les rubriques ont la même largeur : une animation sur la seule
+            // rubrique active créait un conteneur plus étroit, d'où deux largeurs
+            // visibles en même temps et le chevauchement au scroll.
+            body = body.child(div().mt_of(30.0).w_full().child(div().w_full().child(s)));
         }
         div()
             .flex()
             .size_full()
             .gap_of(24.0)
-            .child(div().w(px(196.0)).flex_none().child(self.settings_nav(cx)))
-            // Le contenu se centre dans la place restante au lieu de laisser un vide.
-            .child(div().flex().flex_1().min_w_0().justify_center().child(body.into_any_element()))
+            .child(div().w(px(196.0)).flex_none().child(self.settings_nav(cx, active)))
+            // Le contenu garde une largeur de lecture confortable, centré dans la place.
+            .child(div().flex().flex_1().min_w_0().justify_center().child(div().w_full().max_w(px(width)).child(body.into_any_element())))
             .into_any_element()
     }
 
     /// Les rubriques des réglages, sous le menu (barre latérale, disposition normale).
-    pub fn settings_nav(&self, cx: &mut Context<Self>) -> Div {
+    pub fn settings_nav(&self, cx: &mut Context<Self>, active: usize) -> Div {
         let th = self.th;
         let mut nav = div().flex().flex_col().gap_of(2.0).flex_1().pt(px(6.0)).pad4(0.0, 10.0, 0.0, 0.0);
         for (i, (name, ic)) in SECTIONS.iter().enumerate() {
-            let on = self.settings_section == i;
+            let on = active == i;
             let (text, line) = (th.text, th.line);
             let b = div()
                 .id(("set-nav", i))

@@ -6,7 +6,7 @@ use crate::app::Echo;
 use crate::theme::alpha;
 use crate::ui::*;
 use echo_core::lyrics::fold;
-use gpui::{div, prelude::*, px, uniform_list, AnyElement, Context, FontWeight, MouseButton, SharedString};
+use gpui::{div, prelude::*, px, uniform_list, AnyElement, Context, FontWeight, MouseButton, MouseDownEvent, SharedString};
 
 impl Echo {
     /// Ouvre la feuille de sélection pour la playlist courante.
@@ -21,6 +21,7 @@ impl Echo {
         }
         self.add_songs_open = true;
         self.add_songs_query.clear();
+        self.add_songs_cur = 0;
         self.add_songs_focus = true;
         self.search_focus = false;
         self.page_focus = false;
@@ -43,8 +44,7 @@ impl Echo {
     }
 
     /// La feuille, posée par-dessus la page comme les boîtes de dialogue.
-    pub fn add_songs_layer(&self, cx: &mut Context<Self>, vh: f32) -> Option<AnyElement> {
-        if !self.add_songs_open {
+    pub fn add_songs_layer(&self, cx: &mut Context<Self>, vh: f32) -> Option<AnyElement> {        if !self.add_songs_open {
             return None;
         }
         let th = self.th;
@@ -105,7 +105,7 @@ impl Echo {
                     .text_color(th.text)
                     .child(crate::field::render(
                         &th,
-                        &crate::field::Field { text: self.add_songs_query.clone(), cur: self.add_songs_query.chars().count() },
+                        &crate::field::Field { text: self.add_songs_query.clone(), cur: self.add_songs_cur.min(self.add_songs_query.chars().count()) },
                         self.add_songs_focus,
                         "Search songs, artists, albums…",
                     )),
@@ -119,6 +119,7 @@ impl Echo {
                     .child(icon("close", 13.0, th.muted2))
                     .on_click(cx.listener(|this, _e, _w, cx| {
                         this.add_songs_query.clear();
+                        this.add_songs_cur = 0;
                         cx.notify();
                     }))
             }));
@@ -184,16 +185,20 @@ impl Echo {
 
         let panel = div()
             .id("add-songs")
-            .absolute()
-            .inset_0()
+            .relative()
+            .size_full()
             .occlude()
             .flex()
             .items_center()
             .justify_center()
             .p(px(16.0))
             .bg(alpha(th.bg, 0.7))
-            .on_mouse_down(MouseButton::Left, cx.listener(|_t, _e, _w, cx| cx.stop_propagation()))
-            .on_mouse_down(MouseButton::Right, cx.listener(|_t, _e, _w, cx| cx.stop_propagation()))
+            // Cliquer sur le fond sombre ferme la feuille ; la boîte, elle, garde le clic.
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _e: &MouseDownEvent, _w, cx| {
+                this.add_songs_open = false;
+                this.add_songs_focus = false;
+                cx.notify();
+            }))
             .child(
                 div()
                     .flex()
@@ -205,6 +210,7 @@ impl Echo {
                     .bg(th.surface)
                     .border_1()
                     .border_color(th.line)
+                    .on_mouse_down(MouseButton::Left, cx.listener(|_t, _e: &MouseDownEvent, _w, cx| cx.stop_propagation()))
                     .child(head)
                     .child(search)
                     .child(list),

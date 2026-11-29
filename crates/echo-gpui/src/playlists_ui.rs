@@ -1,13 +1,13 @@
 //! La page Playlists : mes playlists, les listes automatiques et celles des artistes.
 //! Styles : § 13 et § 20 de styles.css.
 
-use crate::app::{Echo, View};
+use crate::app::Echo;
 use crate::browse::count_label;
-use crate::browse_ui::{cover_fill, RowRemove};
+use crate::browse_ui::{cover_fill, PlMid, RowRemove};
 use crate::pages::table_head;
 use crate::theme::{alpha, mix, Theme};
 use crate::ui::*;
-use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, BoxShadow, Context, Div, FontWeight, SharedString, Stateful};
+use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, Div, FontWeight, MouseButton, MouseDownEvent, SharedString, Stateful};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -157,7 +157,7 @@ impl Echo {
         if grid {
             // La bibliothèque de playlists : les siennes puis les listes intelligentes,
             // en cartes avec une mosaïque de pochettes.
-            let mut page = div().id("pl-grid-page").overflow_y_scroll().flex().flex_col().size_full().child(head);
+            let mut page = div().id("pl-grid-page").overflow_y_scroll().flex().flex_col().size_full().pb(px(28.0)).child(head);
             page = page.child(section(&th, "Your playlists"));
             if mine.is_empty() {
                 page = page.child(
@@ -195,13 +195,24 @@ impl Echo {
             for (i, e) in generated.iter().enumerate() {
                 cards = cards.child(self.playlist_card(cx, 1000 + i, e, true));
             }
+            page = page.child(cards);
             if !artists.is_empty() {
+                // Trente cartes d'artistes noyaient la page : dix d'abord, le reste à la demande.
+                const FIRST: usize = 10;
+                let all = self.pl_all_artists || artists.len() <= FIRST + 2;
                 page = page.child(section(&th, "Artists"));
                 let mut cards = div().flex().flex_wrap().gap_of(12.0);
-                for (i, e) in artists.iter().enumerate() {
+                for (i, e) in artists.iter().enumerate().take(if all { usize::MAX } else { FIRST }) {
                     cards = cards.child(self.playlist_card(cx, 2000 + i, e, true));
                 }
                 page = page.child(cards);
+                if artists.len() > FIRST + 2 {
+                    let label = if all { "Show fewer artists".to_string() } else { format!("Show all {} artists", artists.len()) };
+                    page = page.child(div().mt_of(12.0).flex().child(ghost_btn(&th, "pl-artists-toggle", None, &label, false).on_click(cx.listener(|this, _e, _w, cx| {
+                        this.pl_all_artists = !this.pl_all_artists;
+                        cx.notify();
+                    }))));
+                }
             }
             return page.into_any_element();
         }
@@ -245,7 +256,9 @@ impl Echo {
         let mut mosaic = div().flex().flex_wrap().gap_of(2.0).w(px(side * 2.0 + 2.0)).h(px(side * 2.0 + 2.0)).rounded(px(th.soft)).overflow_hidden().bg(th.surface2);
         for k in 0..4 {
             let c = covers.get(k).copied().flatten();
-            mosaic = mosaic.child(div().size(px(side)).bg(th.surface2).children(c.map(|p| gpui::img(p.clone()).size_full().object_fit(gpui::ObjectFit::Cover))));
+            // Chaque tuile est arrondie elle-même : GPUI ne rogne pas toujours les
+            // images aux coins du conteneur, la mosaïque sortait carrée.
+            mosaic = mosaic.child(div().size(px(side)).bg(th.surface2).children(c.map(|p| fit_img(p, th.soft * 0.6))));
         }
         div()
             .id(("pl-card", i))
@@ -270,6 +283,7 @@ impl Echo {
             })
             .child(
                 div()
+                    .flex_1()
                     .min_w_0()
                     .child(div().truncate().text_size(px(th.body())).font_weight(FontWeight::MEDIUM).child(SharedString::from(name)))
                     .child(
@@ -277,7 +291,7 @@ impl Echo {
                             .flex()
                             .items_center()
                             .gap_of(6.0)
-                            .child(div().text_size(px(th.meta())).text_color(th.muted).child(if rows.len() == 1 { "1 song".to_string() } else { format!("{} songs", rows.len()) }))
+                            .child(div().truncate().text_size(px(th.meta())).text_color(th.muted).child(if rows.len() == 1 { "1 song".to_string() } else { format!("{} songs", rows.len()) }))
                             .children(smart.then(|| icon("sparkles", 12.0, th.accent))),
                     ),
             )
@@ -299,7 +313,17 @@ impl Echo {
         let manual = auto.is_none();
         let editable = manual && !smart;
         let favorites = id == "auto:favorites";
-        let rows = self.list_rows(&id);
+        let mut rows = self.list_rows(&id);
+        let total_rows = rows.len();
+        // La recherche interne de la page filtre ses propres morceaux : elle ne touche
+        // jamais à la recherche globale et ne quitte jamais la playlist.
+        let needle = crate::browse::norm(&self.page_query);
+        if !needle.is_empty() {
+            rows.retain(|&r| {
+                let it = &self.items[r];
+                [&it.title, &it.artist, &it.album].iter().any(|f| crate::browse::norm(f).contains(&needle))
+            });
+        }
         let total: u64 = rows.iter().map(|&r| self.items[r].duration_ms).sum();
         let kicker = if is_artist { "ARTIST" } else if auto.is_some() { "SMART PLAYLIST" } else if smart { "SMART PLAYLIST" } else { "YOUR PLAYLIST" };
         let mut meta: Vec<String> = Vec::new();
@@ -308,8 +332,8 @@ impl Echo {
         } else {
             meta.push("Made by you".into());
         }
-        meta.push(count_label(rows.len()));
-        if total > 0 {
+        meta.push(count_label(total_rows));
+        if total > 0 && rows.len() == total_rows {
             meta.push(mmss(total));
         }
         if !desc.is_empty() {
@@ -387,8 +411,11 @@ impl Echo {
                     .bg(th.surface)
                     .border_1()
                     .border_color(th.line)
-                    .occlude();
-                if pl.is_some() {
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e: &MouseDownEvent, _w, cx| cx.stop_propagation()));
+                // Un menu vide (liste automatique, artiste) n'a rien à montrer : le « … »
+                // n'y ouvre pas de boîte de 190 px sans contenu.
+                if manual {
                     menu = menu
                         .child(item("edit", "Rename", PlMenu::Rename))
                         .children(smart.then(|| item("search", "Edit the search", PlMenu::EditQuery)))
@@ -399,19 +426,25 @@ impl Echo {
                     .child(
                         icon_btn(&th, "pl-more", "more", 17.0, open)
                             .tooltip(hint(&th, "Rename, edit or delete this playlist"))
+                            .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e: &MouseDownEvent, _w, cx| cx.stop_propagation()))
                             .on_click(cx.listener(move |this, _e, _w, cx| {
+                                if !manual {
+                                    return;
+                                }
                                 this.pl_menu_open = this.pl_menu_open.take().or(Some(for_menu.clone()));
                                 cx.notify();
                             })),
                     )
-                    .children(open.then_some(menu))
+                    .children((open && manual).then_some(menu))
             });
 
         let info = div()
             .flex()
             .flex_col()
             .flex_1()
-            .min_w_0()
+            // Un titre de playlist ne descend pas sous ~240 px : avec l'en-tête en
+            // `flex_wrap`, il passe sous la mosaïque au lieu de s'écraser en colonne.
+            .min_w(px(240.0))
             .child(div().text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted).child(kicker))
             .child(div().mt_of(4.0).truncate().text_size(px(th.rem(2.6))).font_weight(FontWeight::BOLD).child(SharedString::from(name.clone())))
             .child(div().mt_of(6.0).text_size(px(th.meta())).text_color(th.muted).child(SharedString::from(meta.join(" · "))))
@@ -433,6 +466,7 @@ impl Echo {
 
         let head = div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap_of(22.0)
             .p(px(20.0))
@@ -447,7 +481,7 @@ impl Echo {
             .child(info);
 
         // La recherche interne et les actions de la colonne de droite.
-        let search = self.search_box(cx, 320.0, Some("Find a song in this playlist"));
+        let search = self.page_search_box(cx, 320.0, "Find a song in this playlist");
         let tools = div()
             .flex()
             .items_center()
@@ -473,17 +507,31 @@ impl Echo {
                     .child(div().text_size(px(th.rem(1.15))).font_weight(FontWeight::SEMIBOLD).child("Make it your own"))
                     .child(div().text_size(px(th.meta())).text_color(th.muted).child("A little organization goes a long way."))
                     .child({
-                        let act = div()
-                            .id("pl-add-songs")
-                            .flex()
-                            .items_center()
-                            .gap_of(10.0)
-                            .cursor_pointer()
-                            .hover(|s| s.text_color(th.accent))
-                            .on_click(cx.listener(|this, _e, _w, cx| this.open_add_songs(cx)))
-                            .child(icon("plus", 15.0, th.accent))
-                            .child(div().text_size(px(th.body())).child("Add songs"));
-                        act
+                        // « Add songs » n'a de sens que sur une playlist qu'on remplit à la
+                        // main : les listes automatiques et intelligentes se remplissent seules.
+                        if editable {
+                            let act = div()
+                                .id("pl-add-songs")
+                                .flex()
+                                .items_center()
+                                .gap_of(10.0)
+                                .cursor_pointer()
+                                .hover(|s| s.text_color(th.accent))
+                                .on_click(cx.listener(|this, _e, _w, cx| this.open_add_songs(cx)))
+                                .child(icon("plus", 15.0, th.accent))
+                                .child(div().text_size(px(th.body())).child("Add songs"));
+                            act.into_any_element()
+                        } else {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_of(10.0)
+                                .text_size(px(th.body()))
+                                .text_color(th.muted)
+                                .child(icon("sparkles", 15.0, th.muted))
+                                .child(div().child(if smart { "Fills itself from its search" } else { "From your library" }))
+                                .into_any_element()
+                        }
                     })
                     .child(
                         div()
@@ -597,11 +645,14 @@ impl Echo {
             };
             tracks = tracks.child(div().p(px(10.0)).text_size(px(th.meta())).text_color(th.muted2).child(msg));
         }
+        let has_album = rows.iter().any(|&r| !self.items[r].album.is_empty());
         for (k, &r) in rows.iter().enumerate() {
             let remove = if editable { Some(RowRemove::Playlist(id.clone())) } else if favorites { Some(RowRemove::Favorite) } else { None };
-            tracks = tracks.child(self.pl_row(cx, ("pl-row", k), r, format!("{:02}", k + 1), guests.contains(&r), false, list.clone(), remove));
+            let mid = if has_album { PlMid::Album } else { PlMid::None };
+            tracks = tracks.child(self.pl_row(cx, ("pl-row", k), r, format!("{:02}", k + 1), guests.contains(&r), mid, list.clone(), remove));
         }
 
+        let mid_head = has_album.then_some("ALBUM");
         let main = div()
             .flex()
             .flex_col()
@@ -609,7 +660,7 @@ impl Echo {
             .min_w_0()
             .child(head)
             .child(tools)
-            .child(if rows.iter().any(|&r| !self.items[r].album.is_empty()) { table_head(&th, "TITLE", "ALBUM", "TIME") } else { table_head(&th, "TITLE", "", "TIME") })
+            .child(table_head(&th, "TITLE", mid_head, "TIME"))
             .child(div().id("pl-tracks").flex_1().min_h_0().overflow_y_scroll().child(tracks));
 
         // La file reste sur la page Album : ici, la colonne de droite est « Make it your own ».

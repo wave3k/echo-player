@@ -6,7 +6,7 @@ use crate::app::{Echo, Now};
 use crate::browse_ui::cover_fill;
 use crate::ui::*;
 use echo_core::lyrics::{self, Line};
-use gpui::{div, prelude::*, px, rgba, AnyElement, Context, FontWeight, Rgba, SharedString, Styled};
+use gpui::{deferred, div, prelude::*, px, rgba, AnyElement, Context, FontWeight, Rgba, SharedString, Styled};
 
 /// Un blanc translucide (l'écran des paroles est toujours sur fond sombre).
 fn white(a: f32) -> Rgba {
@@ -49,58 +49,60 @@ impl Echo {
         // ---------------------------------------------------------------- en-tête
         // La croix flotte seule : le titre, l'artiste et la pochette défilent avec les
         // paroles (comme dans la première version), ils ne mangent plus le haut de l'écran.
-        let close = div()
-            .absolute()
-            .top_0()
-            .right_0()
-            .p(px(18.0))
-            .child(
-                div()
-                    .id("lyr-close")
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(36.0))
-                    .rounded(px(th.soft))
-                    .text_color(rgba(0xffffffff))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(white(0.12)))
-                    .child(icon("close", 19.0, rgba(0xffffffff)))
-                    .on_click(cx.listener(|this, _e, _w, cx| {
-                        this.lyrics_open = false;
-                        cx.notify();
-                    })),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_of(10.0)
-                    .mt(px(8.0))
-                    .children(synced.then(|| {
-                        let on = self.lyrics_calibrating;
-                        div()
-                            .id("lyr-calibrate")
-                            .flex()
-                            .items_center()
-                            .gap_of(6.0)
-                            .pad_xy(13.0, 7.0)
-                            .rounded_full()
-                            .border_1()
-                            .border_color(white(0.25))
-                            .bg(if on { rgba(0xffffffff) } else { white(0.09) })
-                            .text_color(if on { rgba(0x000000ff) } else { rgba(0xffffffff) })
-                            .text_size(px(th.rem(0.86)))
-                            .cursor_pointer()
-                            .child(icon("clock", 14.0, if on { rgba(0x000000ff) } else { rgba(0xffffffff) }))
-                            .child(if on { "Done" } else { "Sync" })
-                            .on_click(cx.listener(|this, _e, _w, cx| {
-                                this.lyrics_calibrating = !this.lyrics_calibrating;
-                                cx.notify();
-                            }))
-                    }))
-                    .children((!source.is_empty()).then(|| div().text_size(px(th.rem(0.8))).text_color(white(0.55)).child(source))),
-            );
+        // La croix et « Sync » flottent au-dessus des paroles : ils sont posés en
+        // `deferred` pour que le texte qui défile ne passe pas devant et n'intercepte
+        // pas leurs clics. La rangée est horizontale, sinon les deux se empilaient.
+        let close = deferred(
+            div()
+                .absolute()
+                .top_0()
+                .right_0()
+                .flex()
+                .items_center()
+                .gap_of(10.0)
+                .p(px(18.0))
+                .child(
+                    div()
+                        .id("lyr-close")
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(36.0))
+                        .rounded(px(th.soft))
+                        .text_color(rgba(0xffffffff))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(white(0.12)))
+                        .child(icon("close", 19.0, rgba(0xffffffff)))
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            this.lyrics_open = false;
+                            cx.notify();
+                        })),
+                )
+                .children(synced.then(|| {
+                    let on = self.lyrics_calibrating;
+                    div()
+                        .id("lyr-calibrate")
+                        .flex()
+                        .items_center()
+                        .gap_of(6.0)
+                        .pad_xy(13.0, 7.0)
+                        .rounded_full()
+                        .border_1()
+                        .border_color(white(0.25))
+                        .bg(if on { rgba(0xffffffff) } else { white(0.09) })
+                        .text_color(if on { rgba(0x000000ff) } else { rgba(0xffffffff) })
+                        .text_size(px(th.rem(0.86)))
+                        .cursor_pointer()
+                        .child(icon("clock", 14.0, if on { rgba(0x000000ff) } else { rgba(0xffffffff) }))
+                        .child(if on { "Done" } else { "Sync" })
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            this.lyrics_calibrating = !this.lyrics_calibrating;
+                            cx.notify();
+                        }))
+                }))
+                .children((!source.is_empty()).then(|| div().text_size(px(th.rem(0.8))).text_color(white(0.55)).child(source))),
+        )
+        .with_priority(2);
 
         // ------------------------------------------------------- barre de calage
         let bar: Option<AnyElement> = if synced && self.lyrics_calibrating {
@@ -109,6 +111,7 @@ impl Echo {
                 div()
                     .relative()
                     .mx(px(26.0))
+                    .mt(px(64.0))
                     .mb(px(4.0))
                     .p(px(11.0))
                     .rounded(px(th.md))
@@ -189,7 +192,7 @@ impl Echo {
                 } else {
                     self.lyrics_scroll_y = shift;
                 }
-                let mut list = div().id("lyrics-body").flex_1().min_h_0().overflow_hidden().flex().flex_col().items_center();
+                let list = div().id("lyrics-body").flex_1().min_h_0().overflow_hidden().flex().flex_col().items_center();
                 // Un bloc intérieur décalé : c'est lui qui « défile », en douceur.
                 let mut inner = div().flex().flex_col().w_full().items_center().pt(px(TOP_PAD));
                 inner = inner.child(

@@ -37,13 +37,13 @@ pub fn size_label(bytes: u64) -> String {
 }
 
 /// Une carte de statistique : une valeur, un libellé, une icône.
-pub fn stat_card(th: &crate::theme::Theme, icon_name: &str, value: &str, label: &str, side: f32) -> gpui::Div {
+pub fn stat_card(th: &crate::theme::Theme, icon_name: &str, value: &str, label: &str) -> gpui::Div {
     div()
         .flex()
         .items_center()
         .gap_of(14.0)
-        .w(px(side))
-        .flex_none()
+        .flex_1()
+        .min_w(px(180.0))
         .p(px(18.0))
         .rounded(px(th.md))
         .bg(th.surface)
@@ -109,7 +109,7 @@ pub fn when_label(seconds: u64) -> String {
     } else {
         const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         let mon = MONTHS.get(month.saturating_sub(1) as usize).copied().unwrap_or("—");
-        let (cy, cm) = match local_tm(now) {
+        let (cy, _cm) = match local_tm(now) {
             Some((y, m, _, _, _)) => (y, m),
             None => (year, month),
         };
@@ -121,22 +121,34 @@ pub fn when_label(seconds: u64) -> String {
     }
 }
 
-/// Un en-tête de tableau : les colonnes d'une liste de morceaux.
-pub fn table_head(th: &crate::theme::Theme, first: &str, mid: &str, last: &str) -> gpui::Div {
+/// Les largeurs d'une liste de morceaux. L'en-tête et les lignes les partagent :
+/// c'est ce qui empêche les colonnes de se décaler.
+pub const ROW_NUM_W: f32 = 34.0;
+pub const ROW_THUMB_W: f32 = 38.0;
+pub const ROW_TIME_W: f32 = 64.0;
+pub const ROW_ACTION_W: f32 = 30.0;
+pub const ROW_GAP: f32 = 12.0;
+
+/// Un en-tête de tableau : les colonnes d'une liste de morceaux, au gabarit de `pl_row`.
+/// `mid` vide retire la colonne, comme la ligne qui n'a rien à y mettre.
+pub fn table_head(th: &crate::theme::Theme, first: &str, mid: Option<&str>, last: &str) -> gpui::Div {
+    let head = |label: &str| div().flex_1().min_w_0().child(SharedString::from(label.to_string()));
     div()
         .flex()
         .items_center()
-        .gap_of(14.0)
-        .pad4(10.0, 0.0, 10.0, 8.0)
+        .gap_of(ROW_GAP)
+        .pad4(8.0, 0.0, 8.0, 8.0)
         .border_b_1()
         .border_color(th.line)
         .text_size(px(th.label()))
         .font_weight(FontWeight::MEDIUM)
         .text_color(th.muted2)
-        .child(div().w(px(34.0)).flex_none())
-        .child(div().flex_1().min_w_0().child(SharedString::from(first.to_string())))
-        .child(div().flex_1().min_w_0().child(SharedString::from(mid.to_string())))
-        .child(div().w(px(90.0)).flex_none().text_right().child(SharedString::from(last.to_string())))
+        .child(div().w(px(ROW_NUM_W)).flex_none())
+        .child(div().w(px(ROW_THUMB_W)).flex_none())
+        .child(head(first))
+        .children(mid.map(head))
+        .child(div().w(px(ROW_TIME_W)).flex_none().text_right().child(SharedString::from(last.to_string())))
+        .child(div().w(px(ROW_ACTION_W)).flex_none())
 }
 
 /// Un badge de format (« FLAC ») sur fond `chip`.
@@ -174,8 +186,7 @@ impl Echo {
 
     // ------------------------------------------------------- Recently played
 
-    pub fn recent_view(&self, cx: &mut Context<Self>, _vw: f32) -> AnyElement {
-        let th = self.th;
+    pub fn recent_view(&self, cx: &mut Context<Self>, _vw: f32) -> AnyElement {        let th = self.th;
         let mut played: Vec<(usize, &Plays)> = self
             .stats
             .plays
@@ -254,12 +265,29 @@ impl Echo {
         .flex_1()
         .min_h_0();
 
+        // L'en-tête reprend les largeurs exactes des lignes ci-dessous (quand, titre+album, durée).
+        let when_w = 92.0;
+        let head = div()
+            .flex()
+            .items_center()
+            .gap_of(14.0)
+            .pad4(10.0, 0.0, 10.0, 10.0)
+            .border_b_1()
+            .border_color(th.line)
+            .text_size(px(th.label()))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(th.muted2)
+            .child(div().w(px(when_w)).flex_none().child("WHEN"))
+            .child(div().flex_1().min_w_0().child("TITLE"))
+            .child(div().flex_1().min_w_0().child("ALBUM"))
+            .child(div().w(px(90.0)).flex_none().text_right().child("TIME"));
+
         div()
             .flex()
             .flex_col()
             .size_full()
             .child(page_head(&th, "Recently played", "What you have been listening to.", None))
-            .child(table_head(&th, "WHEN", "TITLE", "TIME"))
+            .child(head)
             .child(list)
             .into_any_element()
     }
@@ -271,18 +299,24 @@ impl Echo {
         let folders = self.settings.folders.clone();
         let files = self.items.len();
         let bytes: u64 = self.core.values().map(|t| t.size).sum();
+        // Trois cartes qui passent à la ligne quand la place manque (tiroir ouvert,
+        // fenêtre étroite) au lieu de déborder sur la droite.
         let stats = div()
             .flex()
+            .flex_wrap()
             .gap_of(12.0)
             .mb_of(24.0)
-            .child(stat_card(&th, "folder", &format!("{}", folders.len()), "watched folders", 240.0))
-            .child(stat_card(&th, "note", &thousands(files as u64), "audio files", 240.0))
-            .child(stat_card(&th, "library", &size_label(bytes), "on this device", 240.0));
+            .child(stat_card(&th, "folder", &format!("{}", folders.len()), "watched folders"))
+            .child(stat_card(&th, "note", &thousands(files as u64), "audio files"))
+            .child(stat_card(&th, "library", &size_label(bytes), "on this device"));
 
         let mut left = div().flex().flex_col().gap_of(4.0).w(px(280.0)).flex_none().child(
             div().mb_of(8.0).text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child("WATCHED LOCATIONS"),
         );
+        let active = self.folder_open.clone().or_else(|| folders.first().cloned());
         for (i, f) in folders.iter().enumerate() {
+            let on = active.as_deref() == Some(f.as_str());
+            let path = f.clone();
             left = left.child(
                 div()
                     .id(("folder-row", i))
@@ -291,8 +325,14 @@ impl Echo {
                     .gap_of(10.0)
                     .p(px(10.0))
                     .rounded(px(th.soft))
-                    .bg(if i == 0 { th.highlight } else { th.surface })
-                    .child(icon("folder", 16.0, if i == 0 { th.accent } else { th.muted }))
+                    .cursor_pointer()
+                    .bg(if on { th.highlight } else { th.surface })
+                    .hover(|s| s.bg(th.surface2))
+                    .on_click(cx.listener(move |this, _e, _w, cx| {
+                        this.folder_open = Some(path.clone());
+                        cx.notify();
+                    }))
+                    .child(icon("folder", 16.0, if on { th.accent } else { th.muted }))
                     .child(div().flex_1().min_w_0().truncate().text_size(px(th.body())).child(SharedString::from(f.clone()))),
             );
         }
@@ -313,12 +353,16 @@ impl Echo {
                 cx.notify();
             })));
 
+        // Le dossier ouvert d'abord : ses fichiers, dans l'ordre de la bibliothèque.
+        let active = active.unwrap_or_default();
         let names: Vec<(usize, String, String)> = self
             .items
             .iter()
             .enumerate()
+            .filter(|(_, it)| self.core.get(&it.id).is_some_and(|t| t.path.starts_with(&active)))
             .map(|(i, it)| {
-                let ext = it.id.rsplit('.').next().unwrap_or("").to_uppercase();
+                // L'extension vient du chemin du fichier, pas de son identifiant.
+                let ext = self.core.get(&it.id).map(|t| t.path.rsplit('.').next().unwrap_or("").to_uppercase()).unwrap_or_default();
                 (i, it.title.to_string(), ext)
             })
             .collect();
@@ -348,6 +392,10 @@ impl Echo {
                                 this.play_from_list(row);
                                 cx.notify();
                             }))
+                            .on_mouse_down(MouseButton::Right, cx.listener(move |this, ev: &gpui::MouseDownEvent, _w, cx| {
+                                this.open_menu(row, ev.position, None, None);
+                                cx.notify();
+                            }))
                             .child(icon("note", 15.0, th.muted2))
                             .child(div().flex_1().min_w_0().truncate().text_size(px(th.body())).child(SharedString::from(title.clone())))
                             .child(div().w(px(70.0)).flex_none().text_size(px(th.mono())).text_color(th.muted2).child(SharedString::from(ext.clone())))
@@ -367,7 +415,8 @@ impl Echo {
                 &th,
                 "Local folders",
                 "Your collection, exactly where you left it.",
-                Some(primary_btn(&th, "folders-add-top", Some("plus"), "Add folder").on_click(cx.listener(|this, _e, _w, cx| this.add_folders(cx))).into_any_element()),
+                // « Add folder » est déjà dans la barre du haut, et dans la liste juste dessous.
+                None,
             ))
             .child(stats)
             .child(

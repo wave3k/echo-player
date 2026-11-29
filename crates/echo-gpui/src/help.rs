@@ -48,6 +48,12 @@ impl Echo {
                         this.query.push_str(code);
                         this.query_cur = this.query.chars().count();
                         this.search_focus = true;
+                        this.page_focus = false;
+                        // La recherche globale a changé : on montre ses résultats.
+                        if this.view != crate::app::View::Search {
+                            this.remember();
+                            this.view = crate::app::View::Search;
+                        }
                         this.refilter();
                         cx.notify();
                     }))
@@ -58,10 +64,14 @@ impl Echo {
         let hint = |text: &str| div().text_size(px(th.rem(0.74))).text_color(th.muted).line_height(gpui::relative(1.4)).child(SharedString::from(text.to_string()));
         let panel = div()
             .occlude()
+            .id("help-panel")
             .absolute()
             .right(px(right))
             .top(px(top.min(vh - 120.0)))
             .w(px(width))
+            .max_h(px(vh - 24.0))
+            // Une aide plus haute que l'écran défile, elle aussi.
+            .overflow_y_scroll()
             .pad4(16.0, 12.0, 16.0, 14.0)
             .rounded(px(th.md))
             .bg(th.surface)

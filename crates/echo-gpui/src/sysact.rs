@@ -73,13 +73,13 @@ impl Echo {
     }
 
     pub fn ask_reset(&mut self) {
-        self.ask(Prompt {
-            title: "Reset the settings?".into(),
-            text: "Everything goes back to default (appearance, sound, playback). Your folders, playlists and favorites stay.".into(),
-            inputs: Vec::new(),
-            second_label: None,
-            actions: vec![("Cancel", false, PromptAct::Cancel), ("Reset", true, PromptAct::ResetSettings)],
-        });
+        self.ask(Prompt::with_inputs(
+            "Reset the settings?".into(),
+            "Everything goes back to default (appearance, sound, playback). Your folders, playlists and favorites stay.".into(),
+            Vec::new(),
+            None,
+            vec![("Cancel", false, PromptAct::Cancel), ("Reset", true, PromptAct::ResetSettings)],
+        ));
     }
 
     /// Touches média, Discord et démarrage avec la session suivent les réglages.
@@ -133,7 +133,7 @@ impl Echo {
             });
             let Ok(v) = work.await else { return };
             let _ = this.update(cx, |this: &mut Echo, cx| {
-                if !v.is_empty() && v != env!("CARGO_PKG_VERSION") {
+                if is_newer(&v, env!("CARGO_PKG_VERSION")) {
                     this.toast(format!("Groove {v} is available ({} installed).", env!("CARGO_PKG_VERSION")));
                     cx.notify();
                 }
@@ -160,7 +160,7 @@ impl Echo {
                 let current = env!("CARGO_PKG_VERSION");
                 this.update_note = Some(match result {
                     Ok(v) if v.is_empty() => "Could not read the version.".to_string(),
-                    Ok(v) if v != current => format!("Groove {v} is available ({current} installed)."),
+                    Ok(v) if is_newer(&v, current) => format!("Groove {v} is available ({current} installed)."),
                     Ok(_) => format!("Groove is up to date ({current})."),
                     Err(e) => format!("No response: {e}"),
                 });
@@ -168,5 +168,26 @@ impl Echo {
             });
         })
         .detach();
+    }
+}
+
+/// `remote` est strictement plus récente que `local` (x.y.z, comparés nombre par nombre).
+fn is_newer(remote: &str, local: &str) -> bool {
+    let parse = |v: &str| -> Vec<u64> { v.trim_start_matches('v').split('.').map(|p| p.parse().unwrap_or(0)).collect() };
+    let (r, l) = (parse(remote), parse(local));
+    !remote.is_empty() && r > l
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_newer;
+
+    #[test]
+    fn compare_les_versions_sans_alerter_a_tort() {
+        assert!(is_newer("2.1.0", "2.0.0"));
+        assert!(is_newer("2.10.0", "2.9.0"));
+        assert!(!is_newer("1.5.0", "2.0.0"));
+        assert!(!is_newer("2.0.0", "2.0.0"));
+        assert!(!is_newer("", "2.0.0"));
     }
 }

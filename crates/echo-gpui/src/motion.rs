@@ -47,8 +47,21 @@ pub fn slide_in(el: impl Styled + IntoElement + 'static, id: impl Into<ElementId
     el.with_animation(id, animation(220, true), |el, delta| el.mr(px(-28.0 * (1.0 - delta))).opacity(0.4 + 0.6 * delta))
 }
 
+/// Une liste virtuelle ne doit pas rejouer son animation quand on la fait défiler :
+/// dans un `uniform_list`, seuls les éléments visibles existent, donc un rang visible
+/// change à chaque cran de molette. On indexe l'animation sur l'identité du contenu
+/// (`key`), pas sur le rang.
+pub fn stagger_keyed(el: impl Styled + IntoElement + 'static, key: impl Into<ElementId>, on: bool) -> AnyElement {
+    if !on {
+        return el.into_any_element();
+    }
+    el.with_animation(key, animation(POP_MS, on), |el, delta| el.opacity(delta).ml(px(10.0 * (1.0 - delta)))).into_any_element()
+}
+
 /// Une ligne de liste qui entre en glissant sur la droite, décalée selon son rang :
 /// les premières arrivent d'abord, ce qui donne un « train » plutôt qu'un bloc.
+/// À réserver aux listes non virtuelles : dans un `uniform_list`, préférer
+/// `stagger_keyed`, sinon le défilement rejoue l'animation.
 pub fn stagger(el: impl Styled + IntoElement + 'static, id: impl Into<ElementId>, rank: usize, on: bool) -> AnyElement {
     if !on {
         return el.into_any_element();

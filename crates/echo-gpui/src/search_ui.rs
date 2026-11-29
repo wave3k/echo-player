@@ -4,7 +4,7 @@
 use crate::app::{Echo, Tab, View};
 use crate::browse::norm;
 use crate::browse_ui::cover_fill;
-use crate::pages::{page_head, table_head};
+use crate::pages::page_head;
 use crate::theme::alpha;
 use crate::ui::*;
 use gpui::{div, prelude::*, px, uniform_list, AnyElement, Context, FontWeight, MouseButton, SharedString};
@@ -209,8 +209,24 @@ impl Echo {
                     .mb_of(4.0)
                     .child(section_title(&th, "Songs"))
                     .child(div().text_size(px(th.meta())).text_color(th.muted2).child(format!("{} songs · {}", rows.len(), mmss(total)))),
-            )
-            .child(table_head(&th, "TITLE", "ALBUM", "TIME"));
+            );
+        // L'en-tête reprend les largeurs exactes des lignes ci-dessous (numéro, vignette,
+        // titre, album, durée).
+        let head = div()
+            .flex()
+            .items_center()
+            .gap_of(14.0)
+            .pad4(10.0, 0.0, 10.0, 10.0)
+            .border_b_1()
+            .border_color(th.line)
+            .text_size(px(th.label()))
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .text_color(th.muted2)
+            .child(div().w(px(30.0)).flex_none().text_center().child("#"))
+            .child(div().flex_1().min_w_0().child("TITLE"))
+            .child(div().flex_1().min_w_0().child("ALBUM"))
+            .child(div().w(px(90.0)).flex_none().text_right().child("TIME"));
+        page = page.child(head);
 
         let all = std::rc::Rc::new(rows.clone());
         let row_count = rows.len();

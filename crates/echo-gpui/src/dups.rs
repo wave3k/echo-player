@@ -24,17 +24,18 @@ pub struct DupsState {
 }
 
 fn size_label(bytes: u64) -> String {
-    let (mb, gb) = (1024.0 * 1024.0, 1024.0 * 1024.0 * 1024.0);
-    let b = bytes as f64;
-    let fr = |n: f64, d: usize| format!("{:.*}", d, n).replace('.', ",");
-    if b >= gb {
-        format!("{} Go", fr(b / gb, 1))
-    } else if b >= mb {
-        format!("{} Mo", fr(b / mb, if b >= 100.0 * mb { 0 } else { 1 }))
-    } else if b >= 1024.0 {
-        format!("{} Ko", fr(b / 1024.0, 0))
+    // Les mêmes unités que partout dans l'application (pages::size_label).
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = bytes as f64;
+    let mut u = 0;
+    while v >= 1024.0 && u + 1 < UNITS.len() {
+        v /= 1024.0;
+        u += 1;
+    }
+    if u == 0 {
+        format!("{bytes} {}", UNITS[0])
     } else {
-        format!("{bytes} o")
+        format!("{v:.1} {}", UNITS[u])
     }
 }
 
@@ -108,7 +109,7 @@ impl Echo {
         echo_core::store::save_overrides(&self.dirs.config, &self.overrides);
         self.rebuild_library();
         let n = ids.len();
-        self.toast(format!("{}{}", count(n), if hidden { if n > 1 { "hidden" } else { "hidden" } } else if n > 1 { "shown again" } else { "shown again" }));
+        self.toast(format!("{} {}", count(n), if hidden { "hidden" } else { "shown again" }));
         let (groups, hid) = (self.find_dups(), self.hidden_list());
         if let Some(Overlay::Dups(d)) = &mut self.overlay {
             d.groups = groups;
@@ -134,7 +135,7 @@ impl Echo {
                     .gap_of(12.0)
                     .pad_xy(0.0, 10.0)
                     .text_size(px(th.rem(0.88)))
-                    .child(format!("{} en plusieurs exemplaires.", count(d.groups.len())))
+                    .child(if d.groups.len() == 1 { "1 song in several copies.".to_string() } else { format!("{} in several copies.", count(d.groups.len())) })
                     .children((!advised.is_empty()).then(|| {
                         primary_btn(&th, "dups-advised", None, &format!("Hide the {} worse copies", advised.len())).on_click(cx.listener(move |this, _e, _w, cx| {
                             if let Some(Overlay::Dups(d)) = &mut this.overlay {

@@ -253,6 +253,8 @@ impl Echo {
             .border_1()
             .border_color(th.line2)
             .shadow(vec![BoxShadow { color: gpui::hsla(0.0, 0.0, 0.0, 0.4), offset: point(px(0.0), px(14.0)), blur_radius: px(34.0), spread_radius: px(0.0) }])
+            // Cliquer dans la boîte ne doit pas la refermer.
+            .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e: &MouseDownEvent, _w, cx| cx.stop_propagation()))
             .child(
                 div()
                     .flex()
@@ -277,7 +279,10 @@ impl Echo {
             .justify_center()
             .p(px(24.0))
             .bg(alpha(th.bg, 0.72))
-            .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e: &MouseDownEvent, _w, _cx| {}))
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _e: &MouseDownEvent, _w, cx| {
+                this.overlay = None;
+                cx.notify();
+            }))
             .child(boxed)
             .into_any_element()
     }

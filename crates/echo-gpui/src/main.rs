@@ -15,6 +15,7 @@ mod favorites_ui;
 mod field;
 mod sound;
 mod help;
+mod hypr;
 mod dups;
 mod covers_ui;
 mod overlay;
@@ -31,6 +32,7 @@ mod sysact;
 mod theme;
 mod tray;
 mod ui;
+mod visual;
 mod views;
 
 use app::{AppHost, Dirs, Echo};
@@ -70,6 +72,19 @@ fn single_instance() -> Option<Arc<AtomicBool>> {
     Some(raise)
 }
 
+/// Racine de la fenêtre. GPUI refait le rendu de la vue racine à chaque image ; en la mettant
+/// dans une vue en cache, l'interface n'est reconstruite que quand elle se notifie (4 fois par
+/// seconde au plus, ou à chaque clic), et le visualiseur est notifié à part.
+struct Shell {
+    echo: gpui::Entity<Echo>,
+}
+
+impl gpui::Render for Shell {
+    fn render(&mut self, _window: &mut gpui::Window, _cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        gpui::div().size_full().child(gpui::AnyView::from(self.echo.clone()).cached(gpui::StyleRefinement::default().size_full()))
+    }
+}
+
 /// La fenêtre d'Écho. Son bouton de fermeture quitte, demande d'abord, ou range la fenêtre
 /// dans la barre du système (réglage « Quand je ferme la fenêtre »).
 fn open_main(cx: &mut App, root: impl FnOnce(&mut gpui::Window, &mut App) -> gpui::Entity<Echo> + 'static) {
@@ -89,7 +104,7 @@ fn open_main(cx: &mut App, root: impl FnOnce(&mut gpui::Window, &mut App) -> gpu
         let entity = root(window, cx);
         let closing = entity.clone();
         window.on_window_should_close(cx, move |_window, cx| closing.update(cx, |this: &mut Echo, cx| this.close_requested(cx)));
-        entity
+        cx.new(|_| Shell { echo: entity })
     })
     .unwrap();
     cx.activate(true);
@@ -103,11 +118,15 @@ fn main() {
         // Touches média du système : elles pilotent le lecteur, dont la place est remplie plus bas.
         let player_slot: Arc<OnceLock<Arc<Player>>> = Arc::new(OnceLock::new());
         let quit = Arc::new(AtomicBool::new(false));
+        // Le widget du bureau peut demander la fenêtre : `raise` est relevé au rendu,
+        // qui remonte la fenêtre au premier plan (comme la seconde instance).
+        let show_flag: Arc<AtomicBool> = raise.clone();
         let mpris = {
             let (slot, quit) = (player_slot.clone(), quit.clone());
             echo_core::mpris::Mpris::new(move |label| match label.as_str() {
                 "quit" => quit.store(true, std::sync::atomic::Ordering::SeqCst),
-                "raise" => {}
+                // « Afficher » du widget média : la fenêtre revient au premier plan.
+                "raise" => show_flag.store(true, std::sync::atomic::Ordering::SeqCst),
                 action => {
                     if let Some(p) = slot.get() {
                         p.media_control(action);
@@ -129,29 +148,50 @@ fn main() {
                     });
                     // L'état du lecteur vient d'un autre fil : on redessine souvent quand le
                     // visualiseur bouge, rarement sinon.
-                    cx.spawn(async move |this, cx| loop {
-                        let fast = this
-                            .update(cx, |this: &mut Echo, cx| {
-                                this.refresh_lyrics(cx);
-                                this.expire_toast();
-                                this.persist_progress();
-                                this.count_listening();
-                                this.pump_frames(cx);
-                                this.pump_photos(cx);
-                                if this.quit.load(std::sync::atomic::Ordering::SeqCst) {
-                                    cx.quit();
-                                }
-                                if this.dirty.swap(false, std::sync::atomic::Ordering::SeqCst) {
-                                    this.rescan(cx);
-                                }
-                                this.smooth_spectrum();
-                                cx.notify();
-                                // L'écran des paroles interpole son défilement à chaque image.
-                                (this.view == app::View::Library && this.settings.visualizer != "off" && this.now.lock().unwrap().playing)
-                                    || this.lyrics_open
-                            })
-                            .unwrap_or(false);
-                        cx.background_executor().timer(Duration::from_millis(if fast { 33 } else { 250 })).await;
+                    cx.spawn(async move |this, cx| {
+                        let mut last_full = std::time::Instant::now() - Duration::from_secs(1);
+                        loop {
+                            let fast = this
+                                .update(cx, |this: &mut Echo, cx| {
+                                    let lyrics = this.lyrics_open;
+                                    let visual = this.view == app::View::Library
+                                        && this.lib_open.is_none()
+                                        && this.settings.visualizer != "off"
+                                        && this.now.lock().unwrap().playing;
+                                    // Le visualiseur bouge seul, à 20 images/s ; le reste de la fenêtre
+                                    // se refait 4 fois par seconde (les paroles, elles, à chaque image).
+                                    if visual {
+                                        this.visual.update(cx, |v, cx| {
+                                            v.smooth();
+                                            cx.notify();
+                                        });
+                                    }
+                                    // Rappelée (tray, second lancement) alors qu'elle est rangée : on la ramène.
+                                    if this.hidden && this.raise.load(std::sync::atomic::Ordering::SeqCst) {
+                                        this.hidden = false;
+                                        hypr::show();
+                                    }
+                                    if lyrics || last_full.elapsed() >= Duration::from_millis(240) {
+                                        last_full = std::time::Instant::now();
+                                        this.refresh_lyrics(cx);
+                                        this.expire_toast();
+                                        this.persist_progress();
+                                        this.count_listening();
+                                        this.pump_frames(cx);
+                                        this.pump_photos(cx);
+                                        if this.quit.load(std::sync::atomic::Ordering::SeqCst) {
+                                            cx.quit();
+                                        }
+                                        if this.dirty.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                                            this.rescan(cx);
+                                        }
+                                        cx.notify();
+                                    }
+                                    visual || lyrics
+                                })
+                                .unwrap_or(false);
+                            cx.background_executor().timer(Duration::from_millis(if fast { 50 } else { 250 })).await;
+                        }
                     })
                     .detach();
                     // Au démarrage : la bibliothèque est relue (réglage « Actualiser au démarrage ») ou

@@ -39,9 +39,9 @@ pub struct Settings {
     pub refresh_on_start: bool,
     /// true : on demande avant de fermer. false : on ferme tout de suite.
     pub ask_before_quit: bool,
-    /// Fermer la fenêtre arrête la musique. Faux (défaut) : elle continue, la fenêtre
-    /// se range et on revient par l'icône du tray.
-    pub stop_on_close: bool,
+    /// Fermer la fenêtre arrête la musique (défaut). Vrai : tant qu'une musique joue, la
+    /// fenêtre se range à la place et on revient par l'icône du tray.
+    pub keep_on_close: bool,
     /// Extensions lues par la bibliotheque.
     pub formats: Vec<String>,
     /// Les nouveaux fichiers des dossiers apparaissent tout seuls.
@@ -120,7 +120,7 @@ impl Default for Settings {
             autostart: false,
             refresh_on_start: true,
             ask_before_quit: false,
-            stop_on_close: false,
+            keep_on_close: false,
             formats: FORMAT_CATALOG.iter().map(|f| f.to_string()).collect(),
             watch: true,
             tray: false,
@@ -219,7 +219,7 @@ impl Settings {
     /// L'interface peut envoyer une copie périmée, qui ne doit rien effacer.
     pub fn keep_core_from(&mut self, current: &Settings) {
         self.keep_going = current.keep_going;
-        self.stop_on_close = current.stop_on_close;
+        self.keep_on_close = current.keep_on_close;
         self.queue_open = current.queue_open;
         self.sidebar_compact = current.sidebar_compact;
         self.folders = current.folders.clone();

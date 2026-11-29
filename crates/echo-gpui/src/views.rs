@@ -6,7 +6,7 @@ use crate::pages::{size_label, thousands as thousand};
 use crate::theme::{alpha, Theme};
 use crate::ui::*;
 use gpui::{
-    deferred, div, Div, Stateful, linear_color_stop, linear_gradient, prelude::*, px, uniform_list, AnyElement, BoxShadow, Context,
+    canvas, deferred, div, Div, Stateful, prelude::*, px, uniform_list, AnyElement, Context,
     FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render, SharedString, Window,
 };
 use std::path::PathBuf;
@@ -155,10 +155,11 @@ impl Echo {
         let n = self.items.len();
         let label = |text: &'static str| div().pad4(14.0, 0.0, 12.0, 6.0).text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child(text);
 
-        // Les playlists de l'utilisateur, avec leur pastille de couleur.
+        // Les playlists de l'utilisateur, avec leur pastille de couleur. Toutes y sont :
+        // la liste défile au lieu d'en cacher au-delà de six.
         let dots = [th.accent, th.accent2, th.danger, th.muted];
-        let mut lists = div().flex().flex_col().gap_of(1.0);
-        for (i, pl) in self.playlists.iter().take(6).enumerate() {
+        let mut lists = div().id("side-lists").flex().flex_col().gap_of(1.0);
+        for (i, pl) in self.playlists.iter().enumerate() {
             let id = pl.id.clone();
             let name = pl.name.clone();
             let on = self.view == View::Playlists && self.pl_open == id;
@@ -192,7 +193,7 @@ impl Echo {
             .flex_col()
             .w(px(if compact { 74.0 } else { 216.0 }))
             .flex_none()
-            .h_full()
+            .min_h_0()
             .when(compact, |d| d.pad4(16.0, 20.0, 12.0, 14.0))
             .when(!compact, |d| d.pad4(20.0, 20.0, 16.0, 14.0))
             .bg(th.bg)
@@ -250,38 +251,50 @@ impl Echo {
                 )
             })
             .children((!compact).then(|| div().mt_of(10.0).text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child("YOUR MUSIC. YOUR SPACE.")))
-            .children((!compact).then(|| label("COLLECTION").mt_of(26.0)))
-            .children(compact.then(|| div().h(px(22.0))))
+            // Le milieu de la barre défile : avec un grand texte ou un zoom à 125 %, les
+            // playlists ne doivent pas sortir de l'écran ni être coupées en silence.
             .child(
                 div()
+                    .id("side-scroll")
                     .flex()
                     .flex_col()
-                    .gap_of(1.0)
-                    .child(self.nav_item(cx, "library", "Your library", View::Library, Some(n)))
-                    .child(self.nav_item(cx, "heart", "Favorites", View::Favorites, Some(self.favorite_rows().len())))
-                    .child(self.nav_item(cx, "clock", "Recently played", View::Recent, None))
-                    .child(self.nav_item(cx, "folder", "Local folders", View::Folders, None)),
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .children((!compact).then(|| label("COLLECTION").mt_of(26.0)))
+                    .children(compact.then(|| div().h(px(22.0))))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_of(1.0)
+                            .child(self.nav_item(cx, "library", "Your library", View::Library, Some(n)))
+                            .child(self.nav_item(cx, "heart", "Favorites", View::Favorites, Some(self.favorite_rows().len())))
+                            .child(self.nav_item(cx, "clock", "Recently played", View::Recent, None))
+                            .child(self.nav_item(cx, "folder", "Local folders", View::Folders, None)),
+                    )
+                    .children((!compact).then(|| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .mt_of(24.0)
+                            .child(div().pad4(0.0, 0.0, 8.0, 6.0).text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child("PLAYLISTS"))
+                            .child(icon_btn(&th, "side-new-pl", "plus", 15.0, false).on_click(cx.listener(|this, _e, _w, cx| {
+                                this.ask_new_playlist(Vec::new());
+                                cx.notify();
+                            })))
+                    }))
+                    .child(self.nav_item(cx, "playlist", "All playlists", View::Playlists, Some(self.playlists.len())))
+                    .children((!compact).then(|| lists)),
             )
             .children((!compact).then(|| {
                 div()
                     .flex()
-                    .items_center()
-                    .justify_between()
-                    .mt_of(24.0)
-                    .child(div().pad4(0.0, 0.0, 8.0, 6.0).text_size(px(th.label())).font_weight(FontWeight::MEDIUM).text_color(th.muted2).child("PLAYLISTS"))
-                    .child(icon_btn(&th, "side-new-pl", "plus", 15.0, false).on_click(cx.listener(|this, _e, _w, cx| {
-                        this.ask_new_playlist(Vec::new());
-                        cx.notify();
-                    })))
-            }))
-            .child(self.nav_item(cx, "playlist", "All playlists", View::Playlists, Some(self.playlists.len())))
-            .children((!compact).then(|| lists))
-            .child(div().flex_1())
-            .children((!compact).then(|| {
-                div()
-                    .flex()
                     .flex_col()
+                    .flex_none()
                     .gap_of(6.0)
+                    .mt_of(12.0)
                     .p(px(14.0))
                     .rounded(px(th.md))
                     .bg(th.surface)
@@ -326,6 +339,8 @@ impl Echo {
         };
         let fav = current.map(|i| self.is_favorite(&self.items[i].id)).unwrap_or(false);
         let pos_ms = now.pos();
+        // Pendant un glissement, la barre et le temps montrent la cible, pas la lecture.
+        let pos_ms = self.seek_target.unwrap_or(pos_ms);
         let ratio = if now.duration_ms > 0 { (pos_ms as f32 / now.duration_ms as f32).clamp(0.0, 1.0) } else { 0.0 };
         let repeat_on = self.repeat != "off";
 
@@ -425,14 +440,19 @@ impl Echo {
                     .w(px(progress_w))
                     .child(time_label(&th, mmss(pos_ms)))
                     .child(
-                        slider_track(&th, "seek", ratio, &self.seek_spot)
-                            .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _window, _cx| this.seek_preview(this.seek_spot.ratio(ev.position.x))))
-                            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _window, _cx| {
-                                if ev.pressed_button == Some(MouseButton::Left) {
-                                    this.seek_preview(this.seek_spot.ratio(ev.position.x));
-                                }
-                            }))
-                            .on_mouse_up(MouseButton::Left, cx.listener(|this, _ev: &MouseUpEvent, _window, _cx| this.seek_commit())),
+                        self.draggable(
+                            cx,
+                            slider_track(&th, "seek", ratio, &self.seek_spot),
+                            &self.seek_spot,
+                            |this, r, cx| {
+                                this.seek_preview(r);
+                                cx.notify();
+                            },
+                            |this, cx| {
+                                this.seek_commit();
+                                cx.notify();
+                            },
+                        ),
                     )
                     .child(time_label(&th, mmss(now.duration_ms))),
             );
@@ -478,17 +498,16 @@ impl Echo {
             })))
             .child(
                 div().w(px(96.0)).flex().child(
-                    slider_track(&th, "volume", if self.muted { 0.0 } else { self.volume }, &self.vol_spot)
-                        .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _window, cx| this.set_volume(this.vol_spot.ratio(ev.position.x), cx)))
-                        .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _window, cx| {
-                            if ev.pressed_button == Some(MouseButton::Left) {
-                                this.set_volume(this.vol_spot.ratio(ev.position.x), cx);
-                            }
-                        }))
-                        .on_mouse_up(MouseButton::Left, cx.listener(|this, _ev: &MouseUpEvent, _window, cx| {
+                    self.draggable(
+                        cx,
+                        slider_track(&th, "volume", if self.muted { 0.0 } else { self.volume }, &self.vol_spot),
+                        &self.vol_spot,
+                        |this, r, cx| this.set_volume(r, cx),
+                        |this, cx| {
                             this.commit_volume();
                             cx.notify();
-                        })),
+                        },
+                    ),
                 ),
             );
 
@@ -505,6 +524,67 @@ impl Echo {
             .child(left)
             .child(center)
             .child(right)
+    }
+
+    /// Rend un curseur saisissable : le clic pose la valeur, puis la souris la mène où qu'elle aille
+    /// dans la fenêtre (avant, le glissement s'arrêtait dès qu'on sortait de la piste de 18 px).
+    pub fn draggable(
+        &self,
+        cx: &mut Context<Self>,
+        el: Stateful<Div>,
+        spot: &Spot,
+        apply: impl Fn(&mut Echo, f32, &mut Context<Echo>) + 'static,
+        commit: impl Fn(&mut Echo, &mut Context<Echo>) + 'static,
+    ) -> Stateful<Div> {
+        let drag = crate::app::SliderDrag { spot: spot.clone(), apply: std::rc::Rc::new(apply), commit: std::rc::Rc::new(commit) };
+        el.on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, ev: &MouseDownEvent, _w, cx| {
+                let r = drag.spot.ratio(ev.position.x);
+                (drag.apply)(this, r, cx);
+                this.drag = Some(drag.clone());
+                cx.notify();
+            }),
+        )
+    }
+
+    /// Pendant un glissement : des écouteurs de toute la fenêtre, posés au dessin.
+    pub fn drag_listeners(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.drag.as_ref()?;
+        let me = cx.entity();
+        Some(
+            canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    let m = me.clone();
+                    window.on_mouse_event(move |ev: &MouseMoveEvent, phase, _w, cx| {
+                        if phase != gpui::DispatchPhase::Capture {
+                            return;
+                        }
+                        m.update(cx, |this, cx| {
+                            if let Some(d) = this.drag.clone() {
+                                (d.apply)(this, d.spot.ratio(ev.position.x), cx);
+                            }
+                        });
+                    });
+                    let m = me.clone();
+                    window.on_mouse_event(move |ev: &MouseUpEvent, phase, _w, cx| {
+                        if phase != gpui::DispatchPhase::Capture || ev.button != MouseButton::Left {
+                            return;
+                        }
+                        m.update(cx, |this, cx| {
+                            if let Some(d) = this.drag.take() {
+                                (d.commit)(this, cx);
+                                cx.notify();
+                            }
+                        });
+                    });
+                },
+            )
+            .absolute()
+            .size(px(0.0))
+            .into_any_element(),
+        )
     }
 
     /// Pendant un glissement du curseur : on retient la cible, sans rien envoyer au moteur.
@@ -564,7 +644,13 @@ impl Echo {
             .rounded_full()
             .cursor_pointer()
             .when(can_back, |d| d.hover(|s| s.bg(th.line)).on_click(cx.listener(|this, _e, _w, cx| {
-                this.back();
+                // Une recherche ouverte se referme d'abord : « retour » ramène au filtre
+                // s'il était actif, sinon à la page précédente.
+                if !this.page_query.is_empty() {
+                    this.page_query.clear();
+                } else {
+                    this.back();
+                }
                 cx.notify();
             })))
             .when(!can_back, |d| d.opacity(0.35))
@@ -602,14 +688,20 @@ impl Echo {
             .children((!in_sheet && !self.queue_in_drawer()).then(|| div().font_weight(FontWeight::SEMIBOLD).text_size(px(th.rem(1.1))).child("Play queue")))
             .child(div().text_size(px(th.rem(0.82))).text_color(th.muted).child(if count == 0 { String::new() } else if count == 1 { "1 song".to_string() } else { format!("{count} songs") }))
             .child(div().flex_1())
-            .child(ghost_btn(&th, "queue-save", Some("save"), "Save", true).on_click(cx.listener(|this, _ev, _window, cx| {
-                this.ask_save_queue();
-                cx.notify();
-            })))
-            .child(ghost_btn(&th, "queue-clear", Some("trash"), "Clear", true).on_click(cx.listener(|this, _ev, _window, cx| {
-                this.clear_queue();
-                cx.notify();
-            })));
+            // Rien à enregistrer ni à vider quand la file est vide : les boutons
+            // n'apparaissent qu'avec des morceaux.
+            .children((count > 0).then(|| {
+                ghost_btn(&th, "queue-save", Some("save"), "Save", true).on_click(cx.listener(|this, _ev, _window, cx| {
+                    this.ask_save_queue();
+                    cx.notify();
+                }))
+            }))
+            .children((count > 0).then(|| {
+                ghost_btn(&th, "queue-clear", Some("trash"), "Clear", true).on_click(cx.listener(|this, _ev, _window, cx| {
+                    this.clear_queue();
+                    cx.notify();
+                }))
+            }));
 
         let queue_body: AnyElement = if self.queue.is_empty() {
             div().text_size(px(th.rem(0.82))).text_color(th.muted).child("The queue is empty. Pick a song in your library.").into_any_element()
@@ -722,33 +814,6 @@ impl Echo {
 
     /// Le visualiseur : une barre par bande, dégradé de la palette, haut arrondi.
     /// Le mode « Wave » : les mêmes bandes, reliées en une ligne continue.
-    pub fn wave(&self, width: f32, height: f32) -> Div {
-        let th = self.th;
-        let n = self.shown.len().max(2);
-        let step = width / (n as f32 - 1.0);
-        // Une barre verticale par bande, jointes par un trait : lisible et bon marché.
-        let mut row = div().relative().w(px(width)).h(px(height));
-        for (i, v) in self.shown.iter().enumerate() {
-            let x = i as f32 * step;
-            let h = (v * height * 0.9).max(2.0);
-            row = row.child(div().absolute().left(px(x)).bottom(px(0.0)).w(px((step * 0.55).max(2.0))).h(px(h)).rounded(px(1.5)).bg(alpha(th.accent, 0.55)));
-        }
-        row
-    }
-
-    pub fn spectrum(&self, width: f32, height: f32) -> Div {
-        let th = self.th;
-        let n = self.shown.len();
-        let gap = (width / n as f32 / 4.0).round().max(2.0);
-        let bar = (width - gap * (n as f32 - 1.0)) / n as f32;
-        let radius = (bar / 2.0).min(3.0);
-        div().flex().items_end().gap_of(gap).h(px(height)).children(self.shown.iter().enumerate().map(|(i, v)| {
-            let t = i as f32 / (n as f32 - 1.0);
-            let c = crate::theme::mix(th.accent2, th.accent, t);
-            div().w(px(bar)).h(px((v * height * 0.95).max(2.0))).rounded_tl(px(radius)).rounded_tr(px(radius)).bg(alpha(c, 0.75))
-        }))
-    }
-
     // --------------------------------------------------------- Bibliothèque
 
     fn sort_label(&self) -> &'static str {
@@ -770,7 +835,8 @@ impl Echo {
                 ArtistSort::Count => "Songs",
                 ArtistSort::Plays => "Plays",
             },
-            Tab::Genres => "Songs",
+            // Pas de menu de tri pour les genres : le libellé reste vide et le bouton absent.
+            Tab::Genres => "",
         }
     }
 
@@ -780,7 +846,9 @@ impl Echo {
             Tab::Songs => vec![("Title", SortPick::Song(Sort::Title)), ("Artist", SortPick::Song(Sort::Artist)), ("Album", SortPick::Song(Sort::Album)), ("Duration", SortPick::Song(Sort::Duration))],
             Tab::Albums => vec![("Title", SortPick::Album(AlbumSort::Name)), ("Artist", SortPick::Album(AlbumSort::Artist)), ("Year", SortPick::Album(AlbumSort::Year)), ("Recently added", SortPick::Album(AlbumSort::Added))],
             Tab::Artists => vec![("Name", SortPick::Artist(ArtistSort::Name)), ("Songs", SortPick::Artist(ArtistSort::Count)), ("Plays", SortPick::Artist(ArtistSort::Plays))],
-            Tab::Genres => vec![("Songs", SortPick::Song(Sort::Title))],
+            // Les genres se trient par nombre de morceaux : pas de menu de tri (une seule
+            // option n'apprendrait rien).
+            Tab::Genres => Vec::new(),
         }
     }
 
@@ -800,9 +868,10 @@ impl Echo {
             .rounded(px(th.soft))
             .bg(th.surface2)
             .border_1()
-            .border_color(th.line)
+            .border_color(if self.page_focus { alpha(th.accent, 0.6) } else { th.line })
             .text_color(th.muted2)
             .cursor_text()
+            .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e: &MouseDownEvent, _w, cx| cx.stop_propagation()))
             .on_click(cx.listener(|this, _e, _w, cx| {
                 this.page_focus = true;
                 this.search_focus = false;
@@ -815,7 +884,7 @@ impl Echo {
                     .min_w_0()
                     .text_size(px(th.rem(0.88)))
                     .text_color(th.text)
-                    .child(crate::field::render(&th, &crate::field::Field { text: self.page_query.clone(), cur: self.page_query.chars().count() }, self.page_focus, placeholder)),
+                    .child(crate::field::render(&th, &crate::field::Field { text: self.page_query.clone(), cur: self.page_cur.min(self.page_query.chars().count()) }, self.page_focus, placeholder)),
             )
             .children((!self.page_query.is_empty()).then(|| {
                 div()
@@ -826,6 +895,7 @@ impl Echo {
                     .child(icon("close", 13.0, th.muted2))
                     .on_click(cx.listener(|this, _e, _w, cx| {
                         this.page_query.clear();
+                        this.page_cur = 0;
                         cx.notify();
                     }))
             }))
@@ -848,8 +918,10 @@ impl Echo {
             .border_color(if searching { alpha(th.accent, 0.6) } else { th.line })
             .text_color(th.muted2)
             .cursor_text()
+            .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e: &MouseDownEvent, _w, cx| cx.stop_propagation()))
             .on_click(cx.listener(|this, _e, _w, cx| {
                 this.search_focus = true;
+                this.page_focus = false;
                 cx.notify();
             }))
             .child(icon("search", 15.0, th.muted2))
@@ -898,6 +970,11 @@ impl Echo {
 
     pub fn library_view(&self, cx: &mut Context<Self>, vw: f32, _in_sheet: bool) -> AnyElement {
         let th = self.th;
+        // Une page d'album ou d'artiste a son propre en-tête : celui de la bibliothèque
+        // (titre, onglets, tri, statistiques) ne la double plus. La flèche de la barre du haut revient.
+        if self.lib_open.is_some() {
+            return div().flex().flex_col().size_full().pt(px(10.0)).child(self.browse_body(cx, vw)).into_any_element();
+        }
         // Les onglets éditoriaux de la maquette : un soulignement lime sous l'actif.
         let tab = |id: &'static str, label: &'static str, which: Tab| {
             let on = self.tab == which;
@@ -943,6 +1020,7 @@ impl Echo {
             .hover(|s| s.text_color(th.text))
             .child(self.sort_label())
             .child(icon("arrow_down", 13.0, th.muted2))
+            .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e: &MouseDownEvent, _w, cx| cx.stop_propagation()))
             .on_click(cx.listener(|this, _e, _w, cx| {
                 this.sort_open = !this.sort_open;
                 cx.notify();
@@ -958,7 +1036,10 @@ impl Echo {
                 .bg(th.surface)
                 .border_1()
                 .border_color(th.line2)
-                .shadow_lg();
+                .shadow_lg()
+                // Le clic dans le menu ne doit pas atteindre le fond de la fenêtre,
+                // qui referme les menus ouverts.
+                .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e: &MouseDownEvent, _w, cx| cx.stop_propagation()));
             for (label, pick) in self.sort_choices() {
                 let on = pick.is_current(self);
                 let hover = th.hover;
@@ -972,6 +1053,7 @@ impl Echo {
                         .text_color(if on { th.accent } else { th.text })
                         .hover(move |s| s.bg(hover))
                         .on_click(cx.listener(move |this, _e, _w, cx| {
+                            cx.stop_propagation();
                             pick.apply(this);
                             this.sort_open = false;
                             cx.notify();
@@ -1007,14 +1089,25 @@ impl Echo {
 
         // Le visualiseur de la maquette : les bandes du morceau en cours, en filigrane
         // derrière le titre. Il était calculé sans jamais être dessiné.
-        let visual = |w: f32, h: f32| -> Option<AnyElement> {
+        let visual = |w: f32, h: f32, cx: &mut Context<Self>| -> Option<AnyElement> {
             let on = self.settings.visualizer != "off" && self.now.lock().unwrap().playing;
             if !on {
                 return None;
             }
-            let art = if self.settings.visualizer == "wave" { self.wave(w, h) } else { self.spectrum(w, h) };
-            // Un enfant normal : il prend sa place dans la rangée au lieu de flotter.
-            Some(div().flex_none().opacity(0.6).child(art).into_any_element())
+            let wave = self.settings.visualizer == "wave";
+            let th = self.th;
+            self.visual.update(cx, |v, cx| {
+                if v.w != w || v.h != h || v.wave != wave {
+                    v.w = w;
+                    v.h = h;
+                    v.wave = wave;
+                    cx.notify();
+                }
+                v.th = th;
+            });
+            // Vue en cache : tant que le visualiseur ne se notifie pas, la fenêtre ne le refait pas.
+            let style = gpui::StyleRefinement::default().w(px(w)).h(px(h));
+            Some(div().flex_none().child(gpui::AnyView::from(self.visual.clone()).cached(style)).into_any_element())
         };
         let head = div()
             .flex()
@@ -1031,9 +1124,12 @@ impl Echo {
                     .child(div().mt_of(4.0).text_size(px(th.meta())).text_color(th.muted).child("A good day starts with your music.")),
             )
             // Le visualiseur a sa colonne : il ne recouvre ni le titre ni la carte.
-            .children(visual((vw * 0.22).clamp(140.0, 260.0), 46.0))
+            .children(visual((vw * 0.22).clamp(140.0, 260.0), 46.0, cx))
             .child(store);
 
+        // La barre d'outils : les onglets et le tri. Sur Genres, pas de tri (une seule
+        // option) : le bouton disparaît au lieu de proposer un choix factice.
+        let sorted = !self.sort_choices().is_empty();
         let tools = div()
             .flex()
             .items_end()
@@ -1041,7 +1137,7 @@ impl Echo {
             .gap_of(16.0)
             .mt_of(26.0)
             .child(tabs)
-            .child(div().relative().pb(px(7.0)).flex().items_center().gap_of(18.0).child(div().child(sort_btn).children(sort_menu)));
+            .children(sorted.then(|| div().relative().pb(px(7.0)).flex().items_center().gap_of(18.0).child(div().child(sort_btn).children(sort_menu))));
 
         let body: AnyElement = match self.tab {
             Tab::Songs => self.songs_list(cx, vw),
@@ -1060,7 +1156,7 @@ impl Echo {
         if genres.is_empty() {
             return div().mt_of(30.0).text_size(px(th.meta())).text_color(th.muted2).child("No genres in your files yet.").into_any_element();
         }
-        let cols = (((vw - 216.0 - 48.0 + 12.0) / 192.0).floor() as usize).max(2);
+        let cols = (((self.content_width(vw) + 12.0) / 192.0).floor() as usize).max(2);
         div()
             .id("genre-grid")
             .overflow_y_scroll()
@@ -1146,7 +1242,7 @@ impl Echo {
             .child(div().w(px(34.0)).flex_none())
             .child(div().flex_1().min_w_0().child("TITLE"))
             .children(show_album.then(|| div().flex_1().min_w_0().child("ALBUM")))
-            .child(div().w(px(62.0)).flex_none().text_right().child("DURATION"));
+            .child(div().w(px(74.0)).flex_none().whitespace_nowrap().text_right().child("DURATION"));
 
         let list = uniform_list(
             "songs",
@@ -1160,6 +1256,8 @@ impl Echo {
                         let row = this.visible[k];
                         let it: &Item = &this.items[row];
                         let is_cur = current == Some(row);
+                        // La clé d'animation suit le morceau, pas la ligne visible.
+                        let anim_key = it.id.clone();
                         let hover = th.hover;
                         let r = div()
                             .id(("row", k))
@@ -1180,7 +1278,7 @@ impl Echo {
                                 cx.notify();
                             }));
                         let r = if is_cur { r.bg(alpha(th.accent, 0.10)) } else { r.hover(move |s| s.bg(hover)) };
-                        r.child(
+                        let r = r.child(
                             div()
                                 .w(px(34.0))
                                 .flex_none()
@@ -1207,10 +1305,11 @@ impl Echo {
                                 ),
                         )
                         .children(show_album.then(|| div().flex_1().min_w_0().truncate().text_size(px(th.meta())).text_color(th.muted2).child(it.album.clone())))
-                        .child(div().w(px(62.0)).flex_none().text_right().text_size(px(th.mono())).text_color(th.muted2).child(it.duration.clone()))
+                        .child(div().w(px(74.0)).flex_none().whitespace_nowrap().text_right().text_size(px(th.mono())).text_color(th.muted2).child(it.duration.clone()));
+                        // L'animation est indexée sur le morceau (son identifiant), pas sur le
+                        // rang visible : sinon chaque cran de molette rejoue l'apparition.
+                        crate::motion::stagger_keyed(r, SharedString::from(format!("song-in-{anim_key}")), on)
                     })
-                    .enumerate()
-                    .map(|(rank, row)| crate::motion::stagger(row, SharedString::from(format!("song-in-{rank}")), rank, on))
                     .collect()
             }),
         )
@@ -1281,7 +1380,11 @@ impl Render for Echo {
         // Fermeture « la musique continue » : la fenêtre se range, l'app vit.
         if self.ask_minimize {
             self.ask_minimize = false;
-            window.minimize_window();
+            if crate::hypr::hide() {
+                self.hidden = true;
+            } else {
+                window.minimize_window();
+            }
             self.raise.store(false, std::sync::atomic::Ordering::SeqCst);
         }
         if self.raise.swap(false, std::sync::atomic::Ordering::SeqCst) {
@@ -1316,6 +1419,14 @@ impl Render for Echo {
             },
             self.pl_open,
         );
+        // Le filtre « Find in this album / playlist » appartient à sa page : en changer le vide.
+        if self.page_seen != page_key {
+            self.page_seen = page_key.clone();
+            if !self.page_query.is_empty() {
+                self.page_query.clear();
+            }
+            self.page_focus = false;
+        }
         let animate = self.settings.animations;
 
         let main: AnyElement = match self.view {
@@ -1332,6 +1443,7 @@ impl Render for Echo {
         div()
             .relative()
             .flex()
+            .flex_col()
             .size_full()
             .bg(th.bg)
             .text_color(th.text)
@@ -1340,31 +1452,54 @@ impl Render for Echo {
             .line_height(gpui::relative(1.28))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _window, cx| this.key_down(ev, cx)))
-            .child(self.sidebar(cx))
+            // Un clic n'importe où referme les menus légers (tri, « … » d'une playlist) et
+            // retire le focus des champs. Les panneaux et les boîtes de dialogue ont leur
+            // propre fond et interceptent avant d'arriver ici.
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _e: &MouseDownEvent, _w, cx| {
+                let had_focus = this.search_focus || this.page_focus || this.sort_open || this.pl_menu_open.is_some();
+                this.sort_open = false;
+                this.pl_menu_open = None;
+                this.search_focus = false;
+                this.page_focus = false;
+                if had_focus {
+                    cx.notify();
+                }
+            }))
+            // La barre de lecture couvre toute la fenêtre, la barre latérale s'arrête
+            // au-dessus d'elle : sinon la pochette et le titre passent sous la sidebar.
             .child(
                 div()
                     .flex()
-                    .flex_col()
                     .flex_1()
-                    .min_w_0()
+                    .min_h_0()
                     .h_full()
-                    .child(self.top_bar(cx, vw))
+                    .child(self.sidebar(cx))
                     .child(
                         div()
-                            .relative()
-                            .flex_1()
-                            .min_h_0()
                             .flex()
-                            .child(div().flex_1().min_w_0().overflow_hidden().pad4(24.0, 0.0, 24.0, 0.0).child(main))
-                            .children(if self.queue_open { Some(self.drawer(cx, &now, vh)) } else { None }),
-                    )
-                    .child(self.player_bar(cx, &now, vw)),
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .child(self.top_bar(cx, vw))
+                            .child(
+                                div()
+                                    .relative()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .flex()
+                                    .child(div().flex_1().min_w_0().overflow_hidden().pad4(24.0, 0.0, 24.0, 0.0).child(main))
+                                    .children(if self.queue_open { Some(self.drawer(cx, &now, vh)) } else { None }),
+                            ),
+                    ),
             )
+            .child(self.player_bar(cx, &now, vw))
             .children(if self.lyrics_open { Some(self.lyrics_view(cx, &now, vh)) } else { None })
             .children(self.scan_pill())
+            .children(self.drag_listeners(cx))
             .children(self.sound_layer(cx, vw, vh))
             .children(self.help_layer(cx, vw, vh))
-            .children(self.add_songs_layer(cx, vh))
+            .children(self.add_songs_layer(cx, vh).map(|el| deferred(el).with_priority(6).into_any_element()))
             .children(self.overlay_layer(cx, vw, vh))
             .into_any_element()
     }

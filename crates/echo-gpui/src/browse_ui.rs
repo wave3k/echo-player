@@ -20,6 +20,14 @@ pub enum RowRemove {
     Favorite,
 }
 
+/// La colonne du milieu d'une ligne de morceau : rien, l'album, ou la qualité.
+#[derive(Clone, Copy, PartialEq)]
+pub enum PlMid {
+    None,
+    Album,
+    Quality,
+}
+
 /// Ce qu'on tient en glissant un morceau d'une playlist : sa playlist et sa position.
 #[derive(Clone)]
 pub struct DraggedPlaylistItem {
@@ -112,8 +120,17 @@ impl Echo {
     // ------------------------------------------------------------ grilles
 
     /// Colonnes d'une grille `repeat(auto-fill, minmax(min, 1fr))` : nombre et largeur.
+    /// La place réelle du contenu : la fenêtre, moins la barre latérale et le tiroir de
+    /// droite, moins les marges de la page. C'est la seule source de largeur : une grille
+    /// ne doit jamais deviner « 216 + 24 » en dur, sous peine de déborder.
+    pub fn content_width(&self, vw: f32) -> f32 {
+        let side = if self.sidebar_compact { 74.0 } else { 216.0 };
+        let drawer = if self.queue_open { crate::drawer::WIDTH } else { 0.0 };
+        (vw - side - drawer - 48.0).max(160.0)
+    }
+
     fn grid_dims(&self, vw: f32, min: f32, gap: f32) -> (usize, f32) {
-        let w = (vw - 232.0 - 48.0 - 10.0).max(min);
+        let w = self.content_width(vw).max(min);
         let cols = (((w + gap) / (min + gap)).floor() as usize).max(1);
         (cols, (w - gap * (cols as f32 - 1.0)) / cols as f32)
     }
@@ -226,7 +243,7 @@ impl Echo {
                                 line.child(this.artist_card(cx, k, a, colw))
                             };
                         }
-                        crate::motion::stagger(line, SharedString::from(format!("{id}-in-{r}")), r, on)
+                        crate::motion::stagger_keyed(line, SharedString::from(format!("{id}-in-{r}")), on)
                     })
                     .collect()
             }),
@@ -319,13 +336,22 @@ impl Echo {
 
     // ------------------------------------------------------------------ lignes
 
-    /// `.pl-row` : numéro, vignette, titre et artiste, durée, bouton « retirer ».
-    pub fn pl_row(&self, cx: &mut Context<Self>, id: (&'static str, usize), row: usize, n: String, guest: bool, with_album: bool, list: Rc<Vec<usize>>, remove: Option<RowRemove>) -> Stateful<Div> {
+    /// `.pl-row` : numéro, vignette, titre et artiste, colonne du milieu optionnelle
+    /// (album ou qualité), durée, bouton « retirer ». Le gabarit est celui de `table_head`.
+    pub fn pl_row(&self, cx: &mut Context<Self>, id: (&'static str, usize), row: usize, n: String, guest: bool, mid: PlMid, list: Rc<Vec<usize>>, remove: Option<RowRemove>) -> Stateful<Div> {
         let th = self.th;
         let it = &self.items[row];
         let is_cur = self.current_row() == Some(row);
         let playing = self.now.lock().unwrap().playing;
-        let sub = if with_album && !it.album.is_empty() { format!("{} · {}", if it.artist.is_empty() { "—" } else { &it.artist }, it.album) } else if it.artist.is_empty() { "—".to_string() } else { it.artist.to_string() };
+        let mid_text: Option<String> = match &mid {
+            PlMid::None => None,
+            // La colonne garde sa place même quand le morceau n'a pas d'album :
+            // sinon les lignes d'un même tableau se décalent.
+            PlMid::Album => Some(it.album.to_string()),
+            PlMid::Quality => self.core.get(&it.id).and_then(quality_badge),
+        };
+        // Le sous-titre porte l'artiste seul : l'album a sa colonne quand elle existe.
+        let sub = if it.artist.is_empty() { "—".to_string() } else { it.artist.to_string() };
         let (line, text) = (th.line, th.text);
         let track_id = it.id.clone();
         let r = div()
@@ -402,7 +428,7 @@ impl Echo {
         };
         r.child(
             div()
-                .w(px(30.0))
+                .w(px(crate::pages::ROW_NUM_W))
                 .flex_none()
                 .text_center()
                 .text_size(px(th.rem(0.8)))
@@ -410,10 +436,12 @@ impl Echo {
                 .child(if is_cur && playing { "♪".to_string() } else { n }),
         )
         .child(
-            div().size(px(38.0)).flex_none().rounded(px(th.soft)).overflow_hidden().bg(th.line).flex().items_center().justify_center().text_color(th.muted2).child(match it.thumb.as_ref() {
-                Some(p) => div().size_full().child(fit_img(p, th.soft)).into_any_element(),
-                None => icon("note", 15.0, th.muted2).into_any_element(),
-            }),
+            div().w(px(crate::pages::ROW_THUMB_W)).flex_none().child(
+                div().size(px(crate::pages::ROW_THUMB_W)).rounded(px(th.soft)).overflow_hidden().bg(th.line).flex().items_center().justify_center().text_color(th.muted2).child(match it.thumb.as_ref() {
+                    Some(p) => div().size_full().child(fit_img(p, th.soft)).into_any_element(),
+                    None => icon("note", 15.0, th.muted2).into_any_element(),
+                }),
+            ),
         )
         .child(
             div()
@@ -431,7 +459,10 @@ impl Echo {
                         .child(div().truncate().child(SharedString::from(sub))),
                 ),
         )
-        .child(div().flex_none().text_size(px(th.rem(0.82))).text_color(th.muted2).child(it.duration.clone()))
+        // La colonne du milieu n'existe que si l'en-tête l'a annoncée : sinon elle
+        // reste absente, exactement comme dans `table_head`.
+        .children(mid_text.map(|q| div().flex_1().min_w_0().truncate().text_size(px(th.rem(0.8))).text_color(th.muted2).child(SharedString::from(q))))
+        .child(div().w(px(crate::pages::ROW_TIME_W)).flex_none().text_right().text_size(px(th.rem(0.82))).text_color(th.muted2).child(it.duration.clone()))
         .child(remove_btn)
     }
 
@@ -468,7 +499,7 @@ impl Echo {
             }
             for &r in disc.iter() {
                 let n = self.core.get(&self.items[r].id).map(track_no).filter(|n| *n > 0).map(|n| format!("{:02}", n)).unwrap_or_else(|| "—".to_string());
-                body = body.child(self.pl_row(cx, ("alb-row", k), r, n, false, false, list.clone(), None));
+                body = body.child(self.pl_row(cx, ("alb-row", k), r, n, false, PlMid::Quality, list.clone(), None));
                 k += 1;
             }
         }
@@ -529,30 +560,21 @@ impl Echo {
             .child(div().flex_1().text_size(px(th.section())).font_weight(FontWeight::SEMIBOLD).child("All tracks"))
             .child(self.page_search_box(cx, (vw * 0.26).clamp(180.0, 320.0), "Find in this album"));
 
-        // La file vit dans le tiroir de droite (global) : la page garde toute la largeur.
-        let queue_open = false;
+        // La page entière défile : un album long ne doit pas être coupé en bas.
         let tracks_col = div()
+            .id("album-scroll")
             .flex()
             .flex_col()
             .flex_1()
             .min_w_0()
+            .min_h_0()
+            .overflow_y_scroll()
             .child(head)
             .child(tracks_head)
-            .child(table_head(&th, "TITLE", "QUALITY", "TIME"))
+            .child(table_head(&th, "TITLE", Some("QUALITY"), "TIME"))
             .child(body);
 
-        let mut page = div().flex().size_full().gap_of(22.0).child(tracks_col);
-        if queue_open {
-            page = page.child(
-                div()
-                    .w(px(300.0))
-                    .flex_none()
-                    .id("album-queue")
-                    .overflow_y_scroll()
-                    .child(self.queue_box(cx, false)),
-            );
-        }
-        page.into_any_element()
+        div().flex().size_full().gap_of(22.0).child(tracks_col).into_any_element()
     }
 
     // ----------------------------------------------------------- page d'artiste
@@ -565,7 +587,6 @@ impl Echo {
         main.sort_by(by_title);
         let mut guest = a.guest.clone();
         guest.sort_by(by_title);
-        let plays = |r: usize| self.stats.plays.get(&self.items[r].id).map(|p| p.count).unwrap_or(0);
         let mut albums: Vec<usize> = (0..self.browse.albums.len()).filter(|&i| self.browse.albums[i].artist_key == a.key).collect();
         albums.sort_by(|&x, &y| {
             let (p, q) = (&self.browse.albums[x], &self.browse.albums[y]);
@@ -750,7 +771,7 @@ impl Echo {
         let mut tracks = div().flex().flex_col().gap_of(1.0);
         for (k, &r) in all.iter().enumerate() {
             let guest_row = guest.contains(&r);
-            tracks = tracks.child(self.pl_row(cx, ("art-row", k), r, format!("{:02}", k + 1), guest_row, true, list.clone(), None));
+            tracks = tracks.child(self.pl_row(cx, ("art-row", k), r, format!("{:02}", k + 1), guest_row, PlMid::Quality, list.clone(), None));
         }
 
         let main_col = div()
@@ -759,7 +780,7 @@ impl Echo {
             .flex_1()
             .min_w_0()
             .child(tabs)
-            .child(table_head(&th, "TITLE", "QUALITY", "TIME"))
+            .child(table_head(&th, "TITLE", Some("QUALITY"), "TIME"))
             .child(div().id("art-tracks").flex_1().min_h_0().overflow_y_scroll().child(tracks));
 
         let _ = vw;

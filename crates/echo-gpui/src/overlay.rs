@@ -30,10 +30,20 @@ pub struct Prompt {
     pub text: String,
     /// Un ou deux champs : le nom, puis (playlist intelligente) la règle de recherche.
     pub inputs: Vec<Field>,
+    /// Le champ qui reçoit la frappe (Tab et clic en changent).
+    pub focus: usize,
     /// Libellé du second champ, s'il y en a un.
     pub second_label: Option<&'static str>,
     /// Boutons de gauche à droite : libellé, principal ou non, effet.
     pub actions: Vec<(&'static str, bool, PromptAct)>,
+}
+
+impl Prompt {
+    /// Un champ actif par défaut : le dernier (le nom seul, ou la règle à compléter).
+    pub fn with_inputs(title: String, text: String, inputs: Vec<Field>, second_label: Option<&'static str>, actions: Vec<(&'static str, bool, PromptAct)>) -> Self {
+        let focus = inputs.len().saturating_sub(1);
+        Prompt { title, text, inputs, focus, second_label, actions }
+    }
 }
 
 #[derive(Clone)]
@@ -154,13 +164,13 @@ impl Echo {
     }
 
     pub fn ask_new_playlist(&mut self, tracks: Vec<String>) {
-        self.ask(Prompt {
-            title: "New playlist".into(),
-            text: "Give it a name.".into(),
-            inputs: vec![Field::new(&format!("Playlist {}", self.playlists.len() + 1))],
-            second_label: None,
-            actions: vec![("Cancel", false, PromptAct::Cancel), ("Create", true, PromptAct::CreatePlaylist(tracks))],
-        });
+        self.ask(Prompt::with_inputs(
+            "New playlist".into(),
+            "Give it a name.".into(),
+            vec![Field::new(&format!("Playlist {}", self.playlists.len() + 1))],
+            None,
+            vec![("Cancel", false, PromptAct::Cancel), ("Create", true, PromptAct::CreatePlaylist(tracks))],
+        ));
     }
 
     pub fn ask_save_queue(&mut self) {
@@ -168,13 +178,13 @@ impl Echo {
             self.toast("The queue is empty.");
             return;
         }
-        self.ask(Prompt {
-            title: "Save queue".into(),
-            text: "The queue becomes a playlist. Give it a name.".into(),
-            inputs: vec![Field::new(&format!("Playlist {}", self.playlists.len() + 1))],
-            second_label: None,
-            actions: vec![("Cancel", false, PromptAct::Cancel), ("Save", true, PromptAct::SaveQueue)],
-        });
+        self.ask(Prompt::with_inputs(
+            "Save queue".into(),
+            "The queue becomes a playlist. Give it a name.".into(),
+            vec![Field::new(&format!("Playlist {}", self.playlists.len() + 1))],
+            None,
+            vec![("Cancel", false, PromptAct::Cancel), ("Save", true, PromptAct::SaveQueue)],
+        ));
     }
 
     pub fn ask_smart_playlist(&mut self, query: String) {
@@ -195,105 +205,87 @@ impl Echo {
                 ),
             )
         };
-        self.ask(Prompt {
-            title: "New smart playlist".into(),
+        self.ask(Prompt::with_inputs(
+            "New smart playlist".into(),
             text,
-            inputs: vec![Field::new(&name), Field::new(&q)],
-            second_label: Some("Songs that match (artist:ninho  year>2018  is:favorite…)"),
-            actions: vec![("Cancel", false, PromptAct::Cancel), ("Create", true, PromptAct::SmartPlaylist(q))],
-        });
+            vec![Field::new(&name), Field::new(&q)],
+            Some("Songs that match (artist:ninho  year>2018  is:favorite…)"),
+            vec![("Cancel", false, PromptAct::Cancel), ("Create", true, PromptAct::SmartPlaylist(q))],
+        ));
     }
 
     pub fn ask_query(&mut self, pl_id: &str) {
         let Some(q) = self.playlists.iter().find(|p| p.id == pl_id).and_then(|p| p.query.clone()) else { return };
-        self.ask(Prompt {
-            title: "Edit the search".into(),
-            text: "Matching songs fill the playlist (example: artist:ninho year>2018).".into(),
-            inputs: vec![Field::new(&q)],
-            second_label: None,
-            actions: vec![("Cancel", false, PromptAct::Cancel), ("Save", true, PromptAct::EditQuery(pl_id.to_string()))],
-        });
+        self.ask(Prompt::with_inputs(
+            "Edit the search".into(),
+            "Matching songs fill the playlist (example: artist:ninho year>2018).".into(),
+            vec![Field::new(&q)],
+            None,
+            vec![("Cancel", false, PromptAct::Cancel), ("Save", true, PromptAct::EditQuery(pl_id.to_string()))],
+        ));
     }
 
     /// « Quand je ferme la fenêtre : Demander ».
     pub fn ask_quit(&mut self) {
-        self.ask(Prompt {
-            title: "Quit Groove?".into(),
-            text: "Playback will stop.".into(),
-            inputs: Vec::new(),
-            second_label: None,
-            actions: vec![("Cancel", false, PromptAct::Cancel), ("Quit", true, PromptAct::Quit)],
-        });
+        self.ask(Prompt::with_inputs(
+            "Quit Groove?".into(),
+            "Playback will stop.".into(),
+            Vec::new(),
+            None,
+            vec![("Cancel", false, PromptAct::Cancel), ("Quit", true, PromptAct::Quit)],
+        ));
     }
 
     /// Le bouton de fermeture de la fenêtre.
-    /// `true` : la fenêtre se ferme (et l'app avec). `false` : elle reste, on minimise.
-    /// La musique continue tant que l'app vit, et elle vit tant qu'on ne l'a pas quittée.
+    /// `true` : la fenêtre se ferme (et l'app avec, musique comprise). `false` : elle reste.
+    /// Par défaut fermer quitte. Seul le réglage « garder la musique » range la fenêtre, et
+    /// seulement pendant une lecture ; un second appui dans les 4 s quitte quand même.
     pub fn close_requested(&mut self, cx: &mut Context<Self>) -> bool {
         if self.quit.load(std::sync::atomic::Ordering::SeqCst) {
             self.persist_progress();
             return true;
         }
-        // Rien ne joue : il n'y a rien à garder, on quitte vraiment. Sinon « garder la
-        // musique » rendrait Super+W et la croix inertes alors qu'aucun son ne sort.
         let playing = self.now.lock().map(|n| n.playing).unwrap_or(false);
-        if !playing {
-            if !self.settings.ask_before_quit {
+        if self.settings.keep_on_close && playing {
+            let again = self.quit_prompted_once.map(|at| at.elapsed() < std::time::Duration::from_secs(4)).unwrap_or(false);
+            if !again {
+                self.quit_prompted_once = Some(std::time::Instant::now());
+                self.toast("Groove keeps playing in the background. Reopen it from the tray, or quit with Ctrl+Shift+Q.");
+                self.ask_minimize = true;
                 self.persist_progress();
-                return true;
+                cx.notify();
+                return false;
             }
+        }
+        if self.settings.ask_before_quit {
             self.ask_quit();
             cx.notify();
             return false;
         }
-        // Deuxième appui rapproché : on a compris, on quitte pour de bon.
-        if let Some(at) = self.quit_prompted_once {
-            if at.elapsed() < std::time::Duration::from_secs(4) {
-                self.persist_progress();
-                return true;
-            }
-        }
-        // « Close to tray » : fermer ne coupe pas la musique, la fenêtre se range.
-        if !self.settings.stop_on_close {
-            let first = self.quit_prompted_once.map(|at| at.elapsed() > std::time::Duration::from_secs(4)).unwrap_or(true);
-            if first {
-                self.quit_prompted_once = Some(std::time::Instant::now());
-                self.toast("Groove keeps playing. Close again to quit, or Ctrl+Shift+Q.");
-            }
-            // `false` empêche la fermeture, mais laisse la fenêtre à l'écran : on la range.
-            self.ask_minimize = true;
-            self.persist_progress();
-            return false;
-        }
-        if !self.settings.ask_before_quit {
-            self.persist_progress();
-            return true;
-        }
-        self.ask_quit();
-        cx.notify();
-        false
+        self.persist_progress();
+        true
     }
 
     pub fn ask_rename(&mut self, pl_id: &str) {
         let Some(pl) = self.playlists.iter().find(|p| p.id == pl_id) else { return };
-        self.ask(Prompt {
-            title: "Rename the playlist".into(),
-            text: "New name:".into(),
-            inputs: vec![Field::new(&pl.name)],
-            second_label: None,
-            actions: vec![("Cancel", false, PromptAct::Cancel), ("Rename", true, PromptAct::Rename(pl_id.to_string()))],
-        });
+        self.ask(Prompt::with_inputs(
+            "Rename the playlist".into(),
+            "New name:".into(),
+            vec![Field::new(&pl.name)],
+            None,
+            vec![("Cancel", false, PromptAct::Cancel), ("Rename", true, PromptAct::Rename(pl_id.to_string()))],
+        ));
     }
 
     pub fn ask_delete(&mut self, pl_id: &str) {
         let Some(pl) = self.playlists.iter().find(|p| p.id == pl_id) else { return };
-        self.ask(Prompt {
-            title: "Delete the playlist?".into(),
-            text: format!("« {} » will be deleted. The files stay on your disk.", pl.name),
-            inputs: Vec::new(),
-            second_label: None,
-            actions: vec![("Cancel", false, PromptAct::Cancel), ("Delete", true, PromptAct::Delete(pl_id.to_string()))],
-        });
+        self.ask(Prompt::with_inputs(
+            "Delete the playlist?".into(),
+            format!("« {} » will be deleted. The files stay on your disk.", pl.name),
+            Vec::new(),
+            None,
+            vec![("Cancel", false, PromptAct::Cancel), ("Delete", true, PromptAct::Delete(pl_id.to_string()))],
+        ));
     }
 
     /// Une boîte de dialogue validée : `value` est le texte saisi (champ non vide).
@@ -396,11 +388,20 @@ impl Echo {
             }
             Some(Overlay::Prompt(p)) => {
                 let mut result = Edit::Ignored;
-                if let Some(f) = p.inputs.last_mut() {
-                    if let Some(t) = clip {
-                        f.insert(t.lines().next().unwrap_or(""));
+                if !p.inputs.is_empty() {
+                    let focus = p.focus.min(p.inputs.len() - 1);
+                    let f = &mut p.inputs[focus];
+                    // Tab (et Maj+Tab) passe d'un champ à l'autre : sans cela, le nom
+                    // d'une playlist intelligente ne pouvait jamais être corrigé.
+                    if ev.keystroke.key == "tab" {
+                        let n = p.inputs.len();
+                        p.focus = if ev.keystroke.modifiers.shift { (focus + n - 1) % n } else { (focus + 1) % n };
+                    } else {
+                        if let Some(t) = clip {
+                            f.insert(t.lines().next().unwrap_or(""));
+                        }
+                        result = f.key(ev);
                     }
-                    result = f.key(ev);
                 } else if ev.keystroke.key == "escape" {
                     result = Edit::Escape;
                 } else if ev.keystroke.key == "enter" {
@@ -544,6 +545,9 @@ impl Echo {
             .when(sub, |d| d.child(div().text_color(th.muted2).child("›")))
     }
 
+    /// Un menu de la couche : largeur fixe et texte coupé, pour qu'un nom de fichier
+    /// ou de featuring très long ne déborde pas de la carte.
+
     fn menu_layer(&self, cx: &mut Context<Self>, m: &MenuState, vw: f32, vh: f32) -> AnyElement {
         let th = self.th;
         // Le menu garde un rang : un scan a pu trier les morceaux entre-temps. On retrouve
@@ -555,7 +559,7 @@ impl Echo {
         let it = &self.items[row];
         let core = self.core.get(&it.id);
         let sep = || div().h(px(1.0)).bg(th.line).mar4(6.0, 4.0, 6.0, 4.0);
-        let mut menu = div().occlude().flex().flex_col().min_w(px(230.0)).max_w(px(300.0)).p(px(6.0)).rounded(px(th.md)).bg(th.surface).border_1().border_color(th.line).shadow(vec![BoxShadow {
+        let mut menu = div().occlude().flex().flex_col().w(px(300.0)).p(px(6.0)).rounded(px(th.md)).bg(th.surface).border_1().border_color(th.line).shadow(vec![BoxShadow {
             color: gpui::hsla(0.0, 0.0, 0.0, 0.35),
             offset: point(px(0.0), px(18.0)),
             blur_radius: px(44.0),
@@ -689,6 +693,8 @@ impl Echo {
             .border_1()
             .border_color(th.line2)
             .shadow(vec![BoxShadow { color: gpui::hsla(0.0, 0.0, 0.0, 0.4), offset: point(px(0.0), px(14.0)), blur_radius: px(34.0), spread_radius: px(0.0) }])
+            // Cliquer dans la boîte ne la referme pas : seul le fond sombre le fait.
+            .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e: &MouseDownEvent, _w, cx| cx.stop_propagation()))
             .child(div().text_size(px(th.rem(1.2))).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(p.title.clone())))
             .child(div().mt_of(8.0).text_size(px(th.rem(0.88))).text_color(th.muted).line_height(gpui::relative(1.5)).child(SharedString::from(p.text.clone())));
         for (i, f) in p.inputs.iter().enumerate() {
@@ -697,17 +703,28 @@ impl Echo {
                     body = body.child(div().mt_of(14.0).text_size(px(th.rem(0.76))).text_color(th.muted2).child(label));
                 }
             }
+            let focused = i == p.focus.min(p.inputs.len().saturating_sub(1));
             body = body.child(
                 div()
+                    .id(("prompt-field", i))
                     .mt_of(if i == 0 { 14.0 } else { 6.0 })
                     .w_full()
                     .pad_xy(12.0, 10.0)
                     .rounded(px(th.soft))
                     .border_2()
-                    .border_color(alpha(th.accent, 0.6))
+                    // Le champ actif se voit : deux champs de même bordure laissaient
+                    // croire que la frappe allait aux deux.
+                    .border_color(if focused { alpha(th.accent, 0.6) } else { th.line })
                     .bg(th.surface2)
                     .text_size(px(th.rem(0.92)))
-                    .child(field::render(&th, f, i == p.inputs.len() - 1, if i == 0 { "" } else { "artist:ninho year>2018" })),
+                    .cursor_text()
+                    .on_click(cx.listener(move |this, _e, _w, cx| {
+                        if let Some(Overlay::Prompt(p)) = &mut this.overlay {
+                            p.focus = i;
+                        }
+                        cx.notify();
+                    }))
+                    .child(field::render(&th, f, focused, if i == 0 { "" } else { "artist:ninho year>2018" })),
             );
         }
         div()
@@ -720,8 +737,9 @@ impl Echo {
             .justify_center()
             .p(px(16.0))
             .bg(alpha(th.bg, 0.7))
-            .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e: &MouseDownEvent, _w, cx| {
-                cx.stop_propagation();
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _e: &MouseDownEvent, _w, cx| {
+                // Un clic sur le fond sombre referme aussi les boîtes de dialogue.
+                this.overlay = None;
                 cx.notify();
             }))
             .child(if self.settings.animations {

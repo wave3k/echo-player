@@ -2543,7 +2543,7 @@ checksum = "12101ecc8225ea6d675bc70263074eab6169079621c2186fe0c66590b2df9681"
 
 [[package]]
 name = "groove"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "echo-core",

@@ -8,7 +8,6 @@ use crate::theme::{alpha, Theme};
 use crate::ui::*;
 use crate::views::cover_box;
 use gpui::{div, prelude::*, px, uniform_list, AnyElement, Context, FontWeight, MouseButton, SharedString, Stateful};
-use std::collections::HashMap;
 
 /// Une section de la page : un titre, et l'action à sa droite.
 fn section(th: &Theme, text: &str, right: Option<AnyElement>) -> gpui::Div {
@@ -113,32 +112,33 @@ impl Echo {
         }
 
         // Les albums qu'on aime : une carte par album, avec sa pochette et son artiste.
-        let mut loved: HashMap<String, usize> = HashMap::new();
+        // On passe par l'index d'album pour retrouver sa clé : naviguer sur le nom brut
+        // échouait (`album_by_key` est indexé sur `nom::artiste`).
+        let mut loved: Vec<(usize, usize)> = Vec::new();
         for &r in &rows {
-            let it = &self.items[r];
-            if !it.album.is_empty() {
-                *loved.entry(it.album.to_string()).or_insert(0) += 1;
+            if let Some(&ai) = self.browse.album_of_row.get(&r) {
+                match loved.iter_mut().find(|(k, _)| *k == ai) {
+                    Some((_, n)) => *n += 1,
+                    None => loved.push((ai, 1)),
+                }
             }
         }
-        let mut loved: Vec<(String, usize)> = loved.into_iter().collect();
-        loved.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        loved.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| crate::browse::norm(&self.browse.albums[a.0].name).cmp(&crate::browse::norm(&self.browse.albums[b.0].name))));
         loved.truncate(8);
-        let mut loved_cards = div().flex().gap_of(12.0).mb_of(26.0);
-        for (k, (name, n)) in loved.iter().enumerate() {
-            // La pochette et l'artiste viennent du premier morceau favori de cet album.
-            let first = rows.iter().copied().find(|&r| self.items[r].album.as_ref() == name.as_str());
-            let (cover, artist): (Option<std::path::PathBuf>, String) = match first {
-                Some(r) => (self.items[r].cover.clone(), self.items[r].artist.to_string()),
-                None => (None, String::new()),
-            };
-            let album = name.clone();
+        let mut loved_cards = div().flex().flex_wrap().gap_of(12.0).mb_of(26.0);
+        for (k, &(ai, n)) in loved.iter().enumerate() {
+            let alb = &self.browse.albums[ai];
+            let cover = self.cover_of(alb.cover_row).cloned();
+            let artist = alb.artist.clone();
+            let album = alb.key.clone();
             loved_cards = loved_cards.child(
                 div()
                     .id(("fav-album", k))
                     .flex()
                     .items_center()
                     .gap_of(14.0)
-                    .flex_1()
+                    .w(px(300.0))
+                    .flex_none()
                     .min_w_0()
                     .p(px(14.0))
                     .rounded(px(th.md))
@@ -146,6 +146,7 @@ impl Echo {
                     .cursor_pointer()
                     .hover(|s| s.bg(th.surface2))
                     .on_click(cx.listener(move |this, _e, _w, cx| {
+                        this.remember();
                         this.tab = crate::app::Tab::Albums;
                         this.lib_open = Some(crate::app::Open::Album(album.clone()));
                         this.view = crate::app::View::Library;
@@ -154,12 +155,13 @@ impl Echo {
                     .child(cover_box(&th, cover.as_ref(), 48.0, th.soft))
                     .child(
                         div()
+                            .flex_1()
                             .min_w_0()
-                            .child(div().truncate().text_size(px(th.body())).font_weight(FontWeight::MEDIUM).child(SharedString::from(name.clone())))
+                            .child(div().truncate().text_size(px(th.body())).font_weight(FontWeight::MEDIUM).child(SharedString::from(alb.name.clone())))
                             .child(div().truncate().text_size(px(th.meta())).text_color(th.muted).child(SharedString::from(if artist.is_empty() { "—".to_string() } else { artist }))),
                     )
                     .child(div().size(px(26.0)).flex_none().child(icon("heart_fill", 20.0, th.accent)))
-                    .child(div().text_size(px(th.meta())).text_color(th.muted2).child(if *n == 1 { "1 song".to_string() } else { format!("{n} songs") })),
+                    .child(div().text_size(px(th.meta())).text_color(th.muted2).child(if n == 1 { "1 song".to_string() } else { format!("{n} songs") })),
             );
         }
 
@@ -198,18 +200,30 @@ impl Echo {
             .child(tab_btn("fav-tab-albums", "Albums", 1))
             .child(tab_btn("fav-tab-artists", "Artists", 2));
 
-        // Le corps dépend de l'onglet.
+        // Le corps dépend de l'onglet. La rangée « Albums you love » ne s'affiche que sur
+        // l'onglet Songs : sur Albums et Artists, elle doublerait la liste juste en dessous.
         let body: AnyElement = match self.fav_tab {
             1 => self.fav_albums(cx, &rows),
             2 => self.fav_artists(cx, &rows),
             _ => self.fav_songs(cx, &rows),
         };
+        let loved_block: Option<AnyElement> = (self.fav_tab == 0 && !loved.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .child(section(&th, "Albums you love", Some(ghost_btn(&th, "fav-all-albums", Some("arrow_right"), "See all", false).on_click(cx.listener(|this, _e, _w, cx| {
+                    this.fav_tab = 1;
+                    cx.notify();
+                })).into_any_element())))
+                .child(loved_cards)
+                .into_any_element()
+        });
 
         div()
             .flex()
             .flex_col()
             .size_full()
-            .child(div().flex().flex_col().flex_1().min_h_0().overflow_hidden().child(banner).child(section(&th, "Albums you love", Some(ghost_btn(&th, "fav-all-albums", Some("arrow_right"), "See all", false).into_any_element()))).child(loved_cards).child(tabs).child(body))
+            .child(div().flex().flex_col().flex_1().min_h_0().overflow_hidden().child(banner).children(loved_block).child(tabs).child(body))
             .into_any_element()
     }
 
@@ -229,7 +243,7 @@ impl Echo {
             }
         }
         genres.sort();
-        let mut chips = div().flex().items_center().gap_of(8.0).mb_of(14.0);
+        let mut chips = div().flex().flex_wrap().items_center().gap_of(8.0).mb_of(14.0);
         chips = chips.child(chip(&th, ("fav-genre", 0), "All genres", self.fav_genre.is_empty()).on_click(cx.listener(|this, _e, _w, cx| {
             this.fav_genre.clear();
             cx.notify();
@@ -378,6 +392,7 @@ impl Echo {
                     .flex_none()
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _e, _w, cx| {
+                        this.remember();
                         this.tab = crate::app::Tab::Albums;
                         this.lib_open = Some(crate::app::Open::Album(key.clone()));
                         this.view = crate::app::View::Library;
@@ -392,7 +407,7 @@ impl Echo {
         if keys.is_empty() {
             return div().flex_1().min_h_0().child(div().text_size(px(th.meta())).text_color(th.muted2).child("No favorite album yet.")).into_any_element();
         }
-        div().flex_1().min_h_0().child(grid).into_any_element()
+        div().flex_1().min_h_0().id("fav-albums").overflow_y_scroll().child(grid).into_any_element()
     }
 
     /// L'onglet Artists : les artistes des favoris, en liste.
@@ -431,7 +446,9 @@ impl Echo {
                     .hover(|s| s.bg(th.hover))
                     .on_click(cx.listener(move |this, _e, _w, cx| {
                         if let Some(k) = key.clone() {
+                            this.remember();
                             this.view = crate::app::View::Library;
+                            this.tab = crate::app::Tab::Artists;
                             this.lib_open = Some(crate::app::Open::Artist(k));
                         }
                         cx.notify();
@@ -447,6 +464,6 @@ impl Echo {
                     .child(icon("arrow_right", 16.0, th.muted2)),
             );
         }
-        div().flex_1().min_h_0().child(list).into_any_element()
+        div().flex_1().min_h_0().id("fav-artists").overflow_y_scroll().child(list).into_any_element()
     }
 }
