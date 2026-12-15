@@ -1312,7 +1312,7 @@ impl Engine {
         self.measured = if self.measured > 0.0 { self.measured * (1.0 - weight) + rms * weight } else { rms };
         // La mesure est prise avant la correction : on vise directement le bon gain.
         let trim = self.deck.as_ref().map(|d| db_to_gain(d.track.gain_db)).unwrap_or(1.0);
-        let mut wanted = loudness_wanted(self.measured, self.peak_hold, trim);
+        let wanted = loudness_wanted(self.measured, self.peak_hold, trim);
         if !wanted.is_finite() {
             self.measured = 0.0;
             self.samples = 0;
