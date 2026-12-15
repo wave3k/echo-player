@@ -144,8 +144,10 @@ Quelques choix de conception :
 ## Développement
 
 ```bash
+node tools/minify.mjs  # régénère dist/, l'interface lue par Tauri (src/ reste la source)
+
 cd src-tauri
-cargo run              # lance l'app en mode développement (lit directement src/)
+cargo run              # lance l'app en mode développement (lit dist/, à régénérer après chaque modif de src/)
 cargo test             # tests du cœur : scan, pochettes, formats, réglages, cache
 cargo clippy --all-targets
 

@@ -15,6 +15,15 @@ if ! command -v cargo >/dev/null 2>&1; then
   exit 1
 fi
 
+# L'interface servie vient de dist/ (copie minifiée de src/) : voir tools/minify.mjs.
+# Sans Node, on copie src/ tel quel pour ne jamais bloquer la compilation.
+if command -v node >/dev/null 2>&1; then
+  node "$ROOT/tools/minify.mjs"
+else
+  rm -rf "$ROOT/dist"
+  cp -r "$ROOT/src" "$ROOT/dist"
+fi
+
 cd "$ROOT/src-tauri"
 cargo build --release --features custom-protocol
 echo

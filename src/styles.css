@@ -15,19 +15,19 @@
   font-family: "Space Grotesk";
   src: url("fonts/space_grotesk.woff2") format("woff2");
   font-weight: 300 700;
-  font-display: block;
+  font-display: swap;
 }
 @font-face {
   font-family: "Sora";
   src: url("fonts/sora.woff2") format("woff2");
   font-weight: 300 700;
-  font-display: block;
+  font-display: swap;
 }
 @font-face {
   font-family: "Outfit";
   src: url("fonts/outfit.woff2") format("woff2");
   font-weight: 300 700;
-  font-display: block;
+  font-display: swap;
 }
 
 body[data-font="space"] { --font: "Space Grotesk"; }
@@ -349,23 +349,7 @@ body.side-collapsed .sidebar-bottom .ghost-btn { font-size: 0; justify-content: 
 .view-head .view-title { margin: 0; }
 .controls { display: flex; align-items: center; gap: 10px; }
 
-/* --- vue Écouter --- */
-
-.listen-card {
-  display: flex; gap: 22px; align-items: center;
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg);
-  padding: 20px; margin-bottom: 24px;
-}
-.listen-cover {
-  width: 150px; height: 150px; border-radius: var(--radius-md); flex: none;
-  background: linear-gradient(140deg, var(--accent), var(--accent2)); background-size: cover;
-  box-shadow: var(--glow);
-}
-.listen-info { min-width: 0; }
 .listen-kicker { font-size: .72rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted2); }
-.listen-title { font-size: 1.7rem; font-weight: 600; margin-top: 6px; letter-spacing: -.4px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.listen-artist { color: var(--muted); margin-top: 4px; }
 .listen-actions { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
 
 .section-head { display: flex; align-items: baseline; justify-content: space-between; }
@@ -612,7 +596,6 @@ body[data-theme="light"] .car-cover.p-1, body[data-theme="light"] .car-cover.p1 
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: min(720px, 90vw); margin-inline: auto;
 }
 .car-track { margin-top: 10px; font-size: 1.1rem; font-weight: 600; display: flex; align-items: center; gap: 9px; }
-.car-track .who { color: var(--muted); font-weight: 500; }
 .car-track[hidden] { display: none; }
 .visual-compact { width: min(640px, 92%); height: 40px; margin: 14px auto 0; }
 
@@ -768,7 +751,6 @@ body.tv-panel-hidden .tv-fab { display: flex; }
 }
 .fontcard.sel { border-color: var(--accent); }
 .fontcard .fprev { font-size: 1.28rem; font-weight: 600; }
-.fontcard .fsub { font-size: .78rem; color: var(--muted); font-weight: 400; }
 .fontcard .fname { font-size: .8rem; margin-top: 9px; }
 .fontcard .fdesc { font-size: .76rem; color: var(--muted); margin-top: 2px; }
 .fontcard .radio { position: absolute; top: 11px; right: 11px; color: var(--muted2); }
@@ -904,7 +886,7 @@ body.tv-panel-hidden .tv-fab { display: flex; }
 body:not(.ready) .app { opacity: 0; }
 
 /* Les commandes ne se sélectionnent pas, le reste du texte oui (chemins, titres). */
-button, .row, .trk, .queue-item, .dock, .player, .min-player, .car-controls,
+button, .row, .trk, .queue-item, .dock, .player, .car-controls,
 .carousel, .bar, .seg, .chip, .switch, .nav-item {
   -webkit-user-select: none;
   user-select: none;
@@ -945,8 +927,6 @@ button.switch { padding: 0; }
    Tout se désactive avec le réglage « Animations » (body[data-anim="off"], voir plus haut)
    et avec la préférence système « réduire les animations ». */
 
-@keyframes viewIn { from { opacity: .55; } to { opacity: 1; } }
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sheetIn { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
@@ -954,7 +934,6 @@ button.switch { padding: 0; }
 @keyframes coverSwap { from { opacity: .3; transform: scale(.96); } to { opacity: 1; transform: none; } }
 
 /* Changement de vue, de panneau et de disposition. */
-.view.is-active { animation: viewIn .16s ease-out; }
 /* (Le fondu d'apparition de l'app est fait par sa transition d'opacité : pas de second fondu.) */
 body[data-mode="tv"] .tv { animation: modeIn .35s cubic-bezier(.2, .7, .2, 1); }
 
@@ -1062,8 +1041,6 @@ body[data-mode="tv"] .tv { animation: modeIn .35s cubic-bezier(.2, .7, .2, 1); }
   .progress { width: clamp(160px, 30vw, 420px); }
   .player-right input { width: 72px; }
   .view { padding: 18px 18px 0; }
-  .listen-cover { width: 120px; height: 120px; }
-  .listen-title { font-size: 1.4rem; }
   .list-head, .row { grid-template-columns: 34px 1fr 62px; }
   .list-head > :nth-child(3), .row-album { display: none; }
   .settings-grid { grid-template-columns: 168px 1fr; }
@@ -1078,8 +1055,6 @@ body[data-mode="tv"] .tv { animation: modeIn .35s cubic-bezier(.2, .7, .2, 1); }
   .sidebar-bottom .ghost-btn { font-size: 0; justify-content: center; padding: 9px 0; gap: 0; }
   .player { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; }
   .player-right input { display: none; }
-  .listen-card { gap: 16px; padding: 16px; }
-  .listen-cover { width: 96px; height: 96px; }
   .listen-actions { flex-wrap: wrap; gap: 8px; }
   .settings-grid { grid-template-columns: 1fr; }
   .settings-panel:not(.nav-moved) .settings-nav { flex-direction: row; flex-wrap: wrap; }
@@ -1129,7 +1104,7 @@ body[data-mode="tv"] .tv { animation: modeIn .35s cubic-bezier(.2, .7, .2, 1); }
 
 /* --- détail de playlist façon Spotify : hero, actions, tableau --- */
 #pl-detail { overflow: hidden; }
-#pl-detail .pl-tracks { gap: 0; flex: 1; min-height: 0; overflow-y: auto; padding: 10px 16px 26px; }
+#pl-detail .pl-tracks { gap: 0; flex: 1; min-height: 0; overflow-y: auto; padding: 2px 16px 26px; }
 .pl-hero {
   flex: none; padding: 26px 28px 18px;
   background: linear-gradient(180deg, var(--hero, rgba(255,107,53,.4)), transparent);
@@ -1175,7 +1150,7 @@ body[data-mode="tv"] .tv { animation: modeIn .35s cubic-bezier(.2, .7, .2, 1); }
   gap: 12px; align-items: center; padding: 8px 12px;
   border-bottom: 1px solid var(--line);
   font-size: .72rem; letter-spacing: .8px; text-transform: uppercase; color: var(--muted2);
-  position: sticky; top: -10px; background: var(--panel); z-index: 2;
+  margin: 10px 16px 0;
 }
 .pl-head-row .ta-r { text-align: right; }
 #pl-detail .pl-row { grid-template-columns: 34px minmax(180px, 1.5fr) minmax(120px, 1fr) 110px 52px 34px; padding: 8px 12px; }
@@ -1187,11 +1162,6 @@ body[data-mode="tv"] .tv { animation: modeIn .35s cubic-bezier(.2, .7, .2, 1); }
   .pl-hero-cover { width: 120px; height: 120px; }
   .pl-hero { padding: 20px 18px 12px; }
   .pl-actions { padding: 12px 18px 4px; }
-}
-.pl-intro { margin: auto; text-align: center; max-width: 360px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.pl-intro-mark {
-  width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 8px;
-  background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent);
 }
 .sheet .playlists-panel .view-title { display: none; }
 .sheet .playlists-panel .view-head { justify-content: flex-end; }
@@ -1438,11 +1408,11 @@ body[data-anim="off"] .lyr-line { transition: none; }
 
 /* Titres de la file : une ligne, points de suspension (les lignes ont une hauteur fixe). */
 .queue-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trk-t, .lyr-artist, .listen-artist { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trk-t, .lyr-artist { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* « Afficher les pochettes » coupé : la note au centre de la case, pas dans un coin. */
 .no-cover:not([hidden]) { display: flex !important; align-items: center; justify-content: center; color: var(--muted2); }
-.listen-cover.no-cover .ic, .album-cover.no-cover .ic, .car-cover.no-cover .ic, .lyr-cover.no-cover .ic { width: 30% !important; height: 30% !important; }
+.car-cover.no-cover .ic, .lyr-cover.no-cover .ic { width: 30% !important; height: 30% !important; }
 
 /* Feuille Bibliothèque : le titre est déjà dans l'en-tête de la feuille. */
 .sheet .library-panel .view-title { display: none; }
@@ -1472,8 +1442,6 @@ body[data-anim="off"] .lyr-line { transition: none; }
   .player-right { grid-area: right; }
   .player-center { grid-area: center; }
   .progress { width: 100%; }
-  .min-player { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; }
-  .min-progress { grid-column: 1 / -1; grid-row: 2; }
 }
 /* Réglages : les groupes de boutons reviennent à la ligne dans une carte étroite. */
 .set-row .set-ctl { flex: 0 1 auto; max-width: 100%; }
@@ -1560,7 +1528,6 @@ body[data-anim="off"] .lyr-line { transition: none; }
 
 .visual { display: block; width: 100%; pointer-events: none; }
 body[data-visual="off"] .visual { display: none; }
-.visual-compact { width: min(640px, 92%); height: 40px; margin: 14px auto 0; }
 .visual-lyrics { position: absolute; left: 0; right: 0; bottom: 0; height: 72px; z-index: 0; }
 body:not([data-visual="off"]) .lyr-body { margin-bottom: 72px; }
 
@@ -1746,14 +1713,7 @@ kbd {
   .lib-tabs { order: 3; width: 100%; }
 }
 
-/* Changer la pochette depuis « Écouter », photos d'artistes rondes dans le choix */
-.listen-cover-wrap { position: relative; flex: none; }
-.cover-edit {
-  position: absolute; right: 8px; bottom: 8px; width: 32px; height: 32px; border-radius: 50%;
-  display: grid; place-items: center; border: 0; cursor: pointer;
-  background: rgba(8, 8, 12, 0.7); color: #fff; opacity: 0; transition: opacity .15s;
-}
-.listen-cover-wrap:hover .cover-edit, .cover-edit:focus-visible { opacity: 1; }
+/* Photos d'artistes rondes dans le choix de la pochette. */
 .cover-prefer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .cover-img.round { border-radius: 50%; }
 
@@ -1770,7 +1730,7 @@ kbd {
 }
 .app { transition: grid-template-columns .28s ease, opacity .2s; }
 .view.is-active { animation: fadeIn .25s ease both; }
-.quick-grid > *, .home-cards > *, .mix-grid > * { animation: riseIn .35s ease both; }
+.quick-grid > *, .home-cards > *, .mix-grid > :nth-child(-n+8) { animation: riseIn .35s ease both; }
 .quick-grid > :nth-child(2), .home-cards > :nth-child(2), .mix-grid > :nth-child(2) { animation-delay: .04s; }
 .quick-grid > :nth-child(3), .home-cards > :nth-child(3), .mix-grid > :nth-child(3) { animation-delay: .08s; }
 .quick-grid > :nth-child(4), .home-cards > :nth-child(4), .mix-grid > :nth-child(4) { animation-delay: .12s; }
@@ -1779,8 +1739,8 @@ kbd {
 .quick-grid > :nth-child(7), .home-cards > :nth-child(7), .mix-grid > :nth-child(7) { animation-delay: .24s; }
 .quick-grid > :nth-child(8), .home-cards > :nth-child(8), .mix-grid > :nth-child(8) { animation-delay: .28s; }
 .home-sec-head { animation: riseIn .3s ease both; }
-.htrack, .mix-row { animation: fadeIn .25s ease both; }
-#pl-detail .pl-row { animation: fadeIn .22s ease both; }
+.htrack, .mix-row:nth-child(-n+12) { animation: fadeIn .25s ease both; }
+#pl-detail .pl-row:nth-child(-n+12) { animation: fadeIn .22s ease both; }
 #pl-detail .pl-row:nth-child(3) { animation-delay: .03s; }
 #pl-detail .pl-row:nth-child(4) { animation-delay: .06s; }
 #pl-detail .pl-row:nth-child(5) { animation-delay: .09s; }
@@ -1814,3 +1774,17 @@ body.rp-open .rpanel { animation: rpIn .25s ease both; }
 .mini-row:hover .thumb { transform: scale(1.06); }
 .car-cover.p-1:hover, .car-cover.p1:hover { filter: brightness(1.12); }
 .sidebar .settings-nav { flex: none; }
+
+/* ---------- listes longues : hors écran = ni layout ni peinture ---------- */
+.mix-row, .browse-row { content-visibility: auto; contain-intrinsic-size: auto 56px; }
+.lib-all.compact .mix-row { contain-intrinsic-size: auto 42px; }
+
+/* Playlist géante : lignes positionnées par la liste virtuelle (hauteur = PL_ROW_H). */
+#pl-detail .pl-virtual .pl-row {
+  position: absolute; left: 0; right: 0; height: 58px; box-sizing: border-box; animation: none;
+}
+
+/* Transparence réduite demandée par l'OS : fonds pleins, pas de flou coûteux. */
+@media (prefers-reduced-transparency: reduce) {
+  .tv-panel, .tv-fab, .dock, .sheet, .edit-dialog { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}

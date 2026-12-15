@@ -50,6 +50,14 @@ jobs:
         with:
           components: clippy
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Le cœur exige dist/ (frontendDist) même pour les tests : on le régénère.
+      - name: Interface minifiée
+        run: node tools/minify.mjs
+
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri

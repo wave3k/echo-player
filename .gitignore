@@ -5,6 +5,9 @@
 # node (si un jour)
 node_modules/
 
+# interface minifiée au build (tools/minify.mjs)
+dist/
+
 # outils de discussion / maquettes
 .superpowers/
 

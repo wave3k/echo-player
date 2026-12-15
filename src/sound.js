@@ -41,6 +41,7 @@ const Sound = (() => {
   let master = null; // volume général
   let analyser = null;
   let freq = null; // mesures du spectre (visualiseur)
+  let levelData = null; // tampon de mesure du volume égal, réutilisé
   let levelTimer = null;
 
   let volume = 0.9;
@@ -187,7 +188,8 @@ const Sound = (() => {
   function tickLevel() {
     // Pendant un fondu, on entend encore le morceau précédent : la mesure serait faussée.
     if (!ctx || !loudness || players[active].paused || fadeTimer) return;
-    const data = new Float32Array(analyser.fftSize);
+    if (!levelData || levelData.length !== analyser.fftSize) levelData = new Float32Array(analyser.fftSize);
+    const data = levelData;
     analyser.getFloatTimeDomainData(data);
     let sum = 0;
     for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
