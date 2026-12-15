@@ -51,7 +51,7 @@ fn eq_preset(name: &str) -> [f64; 5] {
 /// correction, pour ne pas faire ressortir le souffle d'un passage très calme.
 const TARGET_RMS: f64 = 0.18;
 const MIN_GAIN: f64 = 0.2;
-const MAX_GAIN: f64 = 5.6;
+const MAX_GAIN: f64 = 4.0;
 /// Corrections de volume gardées dans gains.json (les plus anciennes sont oubliées).
 const MAX_GAINS: usize = 3000;
 
@@ -135,6 +135,7 @@ struct Deck {
     verb: Option<gst::Element>,
     /// Chaîne « disque » (tonalité liée à la vitesse) : son filtre de fréquence.
     vinyl: Option<gst::Element>,
+    tempo: Option<gst::Element>,
     /// Débit des sauts (la vitesse), 1 au départ.
     rate: f64,
     id: String,
@@ -216,6 +217,7 @@ impl Deck {
             trim: get("trim")?,
             verb: chain.by_name("verb"),
             vinyl: chain.by_name("vinyl"),
+            tempo: chain.by_name("tempo"),
             rate: 1.0,
             pipe,
             id: track.id.clone(),
@@ -251,8 +253,10 @@ impl Deck {
                 }
             }
         }
-        // Limiteur : seulement quand l'égaliseur ou le volume égal peuvent faire saturer.
-        self.limiter.set_property("ratio", if limit { 0.05f32 } else { 1.0f32 });
+        // Limiteur : seulement quand l'égaliseur, le volume égal ou le volume du
+        // morceau peuvent faire saturer. Ratio 20 à partir de 0.84 (−1,5 dB, voir la
+        // chaîne) : sous le seuil, rien ne change ; au-dessus, les crêtes sont contenues.
+        self.limiter.set_property("ratio", if limit { 20.0f32 } else { 1.0f32 });
     }
 
     /// Durée apprise par GStreamer, sinon celle des tags.
@@ -317,6 +321,26 @@ impl Deck {
             return;
         }
         let ms = self.position_ms();
+        if self.vinyl.is_none() && self.tempo.is_some() {
+            // scaletempo suit le débit du segment : un saut sans rinçage le change sans
+            // jeter les tampons en cours. Avec rinçage, chaque pas de vitesse coupe le son.
+            let ok = self
+                .pipe
+                .seek(
+                    self.rate,
+                    gst::SeekFlags::ACCURATE,
+                    gst::SeekType::Set,
+                    gst::ClockTime::from_mseconds(ms),
+                    gst::SeekType::None,
+                    gst::ClockTime::NONE,
+                )
+                .is_ok();
+            if ok {
+                self.pending_seek = None;
+                self.seek_hold = Some((ms, Instant::now()));
+                return;
+            }
+        }
         self.seek(ms);
     }
 
@@ -373,6 +397,20 @@ fn chain_description(caps: Caps, vinyl: bool, sink: &str) -> String {
          ! audiodynamic name=limiter characteristics=hard-knee mode=compressor threshold=0.84 \
          ! audioconvert ! {sink}"
     )
+}
+
+/// Gain du volume égal pour un niveau moyen mesuré, plafonné par les crêtes récentes
+/// (volume du morceau compris) : booster un clip calme ne doit jamais envoyer ses pics
+/// dans la saturation — c'est le grésillement. Le plafond (0,92) laisse une marge au limiteur.
+fn loudness_wanted(measured: f64, peak_hold: f64, trim_gain: f64) -> f64 {
+    let mut wanted = (TARGET_RMS / measured).clamp(MIN_GAIN, MAX_GAIN);
+    if peak_hold > 0.05 {
+        let ceiling = 0.92 / (peak_hold * trim_gain);
+        if ceiling < wanted {
+            wanted = ceiling.clamp(0.1, MAX_GAIN);
+        }
+    }
+    wanted
 }
 
 /// dB → facteur de volume (0 dB : 1). Une valeur absurde ne change rien.
@@ -597,6 +635,8 @@ pub struct Engine {
     norm_now: f64,
     norm_tau: f64,
     measured: f64,
+    /// Crête récente (avant correction) : le gain ne doit jamais la pousser au rouge.
+    peak_hold: f64,
     samples: u32,
     gains: HashMap<String, f64>,
     gains_order: VecDeque<String>,
@@ -675,6 +715,7 @@ impl Player {
                 norm_now: 1.0,
                 norm_tau: 0.4,
                 measured: 0.0,
+                peak_hold: 0.0,
                 samples: 0,
                 gains,
                 gains_order,
@@ -818,7 +859,8 @@ impl Engine {
         let limit = self.loudness || self.eq.iter().any(|g| *g != 0.0) || self.reverb > 0.0;
         let (rate, vinyl, reverb) = (self.rate, self.vinyl, self.reverb);
         for deck in [&mut self.deck, &mut self.outgoing].into_iter().flatten() {
-            deck.set_eq(&self.eq, limit);
+            let deck_limit = limit || deck.track.gain_db > 0.0;
+            deck.set_eq(&self.eq, deck_limit);
             set_volume(&deck.master, self.volume);
             deck.master.set_property("mute", self.muted);
             // La mesure du niveau ne sert qu'au volume égal.
@@ -837,6 +879,7 @@ impl Engine {
     /// Nouveau morceau : on reprend la correction de volume déjà apprise pour lui.
     fn begin_level(&mut self, id: Option<&str>) {
         self.measured = 0.0;
+        self.peak_hold = 0.0;
         self.samples = 0;
         let known = id.and_then(|id| self.gains.get(id).copied()).filter(|g| g.is_finite() && (MIN_GAIN..=MAX_GAIN).contains(g));
         self.norm_target = if self.loudness { known.unwrap_or(1.0) } else { self.eq_compensation() };
@@ -1252,14 +1295,24 @@ impl Engine {
             return;
         }
         let rms = values.iter().sum::<f64>() / values.len() as f64;
-        if rms < 0.004 {
-            return; // silence : on ne corrige pas sur du vide
+        if rms < 0.008 {
+            return; // passage très calme : il ne doit pas tirer la correction vers le haut
+        }
+        if let Ok(peak) = s.get::<gst::glib::ValueArray>("peak") {
+            let p = peak
+                .iter()
+                .filter_map(|v| v.get::<f64>().ok())
+                .map(|db| 10f64.powf(db / 20.0))
+                .filter(|v| v.is_finite())
+                .fold(0.0f64, f64::max);
+            self.peak_hold = (self.peak_hold * 0.97).max(p);
         }
         self.samples += 1;
-        let weight = (1.0 / self.samples as f64).max(0.03);
+        let weight = (1.0 / self.samples as f64).max(0.02);
         self.measured = if self.measured > 0.0 { self.measured * (1.0 - weight) + rms * weight } else { rms };
         // La mesure est prise avant la correction : on vise directement le bon gain.
-        let wanted = (TARGET_RMS / self.measured).clamp(MIN_GAIN, MAX_GAIN);
+        let trim = self.deck.as_ref().map(|d| db_to_gain(d.track.gain_db)).unwrap_or(1.0);
+        let mut wanted = loudness_wanted(self.measured, self.peak_hold, trim);
         if !wanted.is_finite() {
             self.measured = 0.0;
             self.samples = 0;
@@ -1899,6 +1952,20 @@ fn pump(deck: &mut Deck, ms: u64, peaks: &mut Vec<f32>) {
         }
         std::thread::sleep(Duration::from_millis(15));
     }
+}
+
+#[test]
+fn loudness_wanted_plafonne_par_les_cretes() {
+    // Clip calme (RMS 0,045) aux pics à 0,5 : le gain RMS voudrait le plafond MAX_GAIN,
+    // mais les pics borneraient à 0,92 / 0,5 = 1,84 — pas de saturation.
+    assert!((loudness_wanted(0.045, 0.5, 1.0) - 1.84).abs() < 1e-9);
+    // Clip fort déjà au-dessus de la cible : aucun plafonnement nécessaire.
+    assert!((loudness_wanted(0.36, 0.99, 1.0) - TARGET_RMS / 0.36).abs() < 1e-9);
+    // Volume du morceau à +6 dB (facteur 2) : le plafond compte le trim.
+    assert!((loudness_wanted(0.09, 0.5, 2.0) - 0.92).abs() < 1e-9);
+    // Sans crête mesurée : le gain RMS seul, borné à [MIN_GAIN, MAX_GAIN].
+    assert_eq!(loudness_wanted(0.01, 0.0, 1.0), MAX_GAIN);
+    assert_eq!(loudness_wanted(2.0, 0.0, 1.0), MIN_GAIN);
 }
 
 /// Vitesse sur un vrai son, sortie muette : la position avance à la vitesse voulue

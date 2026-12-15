@@ -4672,12 +4672,20 @@ function bindSound() {
         break;
     }
   });
+  // La vitesse ne s'applique qu'après une courte pause du curseur : chaque pas pendant
+  // le glissement vaudrait un saut dans le moteur (donc une coupure dans le son).
+  let speedTimer = null;
   pop.addEventListener("input", (e) => {
     const input = e.target.closest(".snd-range");
     if (!input) return;
     paintRange(input);
     const v = Number(input.value);
-    if (input.id === "snd-speed") setSound({ speed: v });
+    if (input.id === "snd-speed") {
+      const out = el("snd-speed-out");
+      if (out) out.textContent = `${frNum(v)}×`;
+      clearTimeout(speedTimer);
+      speedTimer = setTimeout(() => setSound({ speed: v }), 250);
+    }
     else if (input.id === "snd-reverb") setSound({ reverb: v });
     else if (input.id === "snd-gain") {
       const track = currentTrack();

@@ -49,6 +49,23 @@ Vérifié après chaque lot : `node --check` (4 fichiers), `node --test` 19/19,
 simulé (Accueil, Bibliothèque, playlist virtuelle 400 titres, recherche playlist,
 panneau File, Réglages, Mode TV) — 0 erreur console.
 
+## Audio — volume égal & vitesse (16 décembre 2026)
+
+Contexte : bibliothèque de clips YouTube aux niveaux très incohérents (il faut
+constamment remonter/baisser le son), grésillements, coupures en speed up/slowed.
+
+| Constat | Preuve | Correctif | Vérification |
+|---|---|---|---|
+| Le « limiteur » GStreamer ne limitait pas : `audiodynamic` réglé à `ratio=0.05` alors qu'un ratio de compresseur doit dépasser 1 ; test pipeline réel (sine pleine échelle mesurée en wav) : ratio 0.05 et 20 donnent le même pic à 1.0 — l'élément ne contient pas les crêtes dans cette version | `player.rs` chaîne `audiodynamic … threshold=0.84`, `set_eq` ratio 0.05 ; mesure gst-launch/audiotestsrc | Ratio 20 quand limitation nécessaire (EQ, volume égal, réverb **ou trim positif**) ; la vraie protection devient le plafond par les crêtes ci-dessous | Pipeline de mesure avant/après ; `cargo test` 81 verts |
+| Volume égal : boost jusqu'à +15 dB sur la seule RMS moyenne, passages calmes tirant la correction vers le haut (puis saturation/grésillement sur les passages forts) | `MAX_GAIN=5.6`, seuil RMS 0.004, aucun regard sur les pics | `MAX_GAIN=4.0` (+12 dB), seuil 0.008, **plafond par les crêtes récentes** (`0.92 / pic × trim`, fonction pure `loudness_wanted` testée), moyenne adoucie (poids plancher 0.02). Mêmes règles côté web (`sound.js`, où le DynamicsCompressor, lui, limite vraiment) | Test unitaire `loudness_wanted_plafonne_par_les_cretes` ; essais audio réels `essai_vitesse`/`essai_changements` verts (débits ×0.8/×1.25/×1.5 exacts, aucun plantage) |
+| Coupures à chaque pas du curseur de vitesse : chaque `input` = un saut avec rinçage du pipeline (+ renégociation en mode tonalité liée) | `set_rate` → `seek(FLUSH\|ACCURATE)` ; handler `input` du slider appliquait chaque pas | Curseur appliqué après 250 ms de pause (libellé immédiat) ; en mode scaletempo, saut **sans rinçage** (le débit du segment change, les tampons restent), repli sur le saut classique si refusé. Le mode disque garde saut+renégociation, mais une seule fois après la pause | QA navigateur : vitesse inchangée dans le tick de l'`input`, appliquée après la pause ; essais `essai_changements` (wav/mp3/m4a/ogg, changements répétés) verts |
+
+Reste assumé : en tonalité liée (« disque »), changer de vitesse renégocie les
+caps — un bref creux subsiste à l'application, une fois après la pause du curseur
+(ou un clic sur un preset). Aucun élément de pitch/time-stretch sans coupure n'est
+disponible dans les greffons base+good exigés par le paquet (`pitch` est en
+gst-plugins-bad, absent de la liste des dépendances du .deb).
+
 ## Différé (backend Rust, risque moyen — à mesurer avant d'y toucher)
 
 1. Scan inchangé = quasi no-op (drapeau dirty : pas d'écriture `library.json`

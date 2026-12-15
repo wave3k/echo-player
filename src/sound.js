@@ -26,11 +26,11 @@ const Sound = (() => {
   const BANDS = [60, 250, 1000, 4000, 12000];
 
   /// Volume égal : niveau visé, proche des −14 LUFS des plateformes de streaming
-  /// (Spotify, YouTube), et bornes de correction (−14 dB à +15 dB) pour ne pas
+  /// (Spotify, YouTube), et bornes de correction (−14 dB à +12 dB) pour ne pas
   /// faire ressortir le souffle d'un passage très calme.
   const TARGET_RMS = 0.18;
   const MIN_GAIN = 0.2;
-  const MAX_GAIN = 5.6;
+  const MAX_GAIN = 4.0;
 
   let ctx = null;
   let sources = []; // gain propre à chaque lecteur (pour les fondus)
@@ -54,6 +54,7 @@ const Sound = (() => {
   let reverb = 0; // de 0 à 1
   let trimDb = 0;
   let measured = 0; // énergie moyenne mesurée sur le morceau en cours
+  let peakHold = 0; // crête récente avant correction (plafond du gain, anti-grésillement)
   let samples = 0; // nombre de mesures prises sur ce morceau
   const gains = loadGains();
 
@@ -192,14 +193,25 @@ const Sound = (() => {
     const data = levelData;
     analyser.getFloatTimeDomainData(data);
     let sum = 0;
-    for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+    let peak = 0;
+    for (let i = 0; i < data.length; i++) {
+      sum += data[i] * data[i];
+      const a = Math.abs(data[i]);
+      if (a > peak) peak = a;
+    }
     const rms = Math.sqrt(sum / data.length);
-    if (rms < 0.004) return; // silence : on ne corrige pas sur du vide
+    if (rms < 0.008) return; // passage très calme : il ne doit pas tirer la correction vers le haut
+    peakHold = Math.max(peakHold * 0.97, peak);
     // Moyenne exacte sur les premières secondes (réglage rapide), puis lissée.
     samples += 1;
-    const weight = Math.max(0.03, 1 / samples);
+    const weight = Math.max(0.02, 1 / samples);
     measured = measured ? measured * (1 - weight) + rms * weight : rms;
-    const wanted = Math.min(MAX_GAIN, Math.max(MIN_GAIN, TARGET_RMS / measured));
+    let wanted = Math.min(MAX_GAIN, Math.max(MIN_GAIN, TARGET_RMS / measured));
+    // Plafond par les crêtes (volume du morceau compris) : jamais de saturation par le boost.
+    if (peakHold > 0.05) {
+      const ceiling = 0.92 / (peakHold * Math.pow(10, trimDb / 20));
+      if (ceiling < wanted) wanted = Math.min(MAX_GAIN, Math.max(0.1, ceiling));
+    }
     level.gain.setTargetAtTime(wanted, ctx.currentTime, samples < 12 ? 0.4 : 1.2);
     if (trackId) gains.set(trackId, wanted);
   }
@@ -219,6 +231,7 @@ const Sound = (() => {
     // Un nouveau fichier remet la vitesse du lecteur à 1.
     applyRate();
     measured = 0;
+    peakHold = 0;
     samples = 0;
     if (ctx && loudness) {
       const known = gains.get(id);
