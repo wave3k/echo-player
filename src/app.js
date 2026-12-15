@@ -24,6 +24,10 @@ const state = {
   allSort: "recent",
   libView: "grid",
   homeFilter: "all",
+  setSearch: "",
+  plSearch: "",
+  plSort: "custom",
+  rpTab: "file",
   tvAlbum: null,
   seeking: false,
   resuming: null,
@@ -450,7 +454,7 @@ function sectionApparence() {
 
   return `
   <section class="settings-section" id="set-apparence">
-    <h4>Apparence</h4>
+    <div class="set-sec-head"><span class="sec-ic">${icon("palette", 20)}</span><div><h2>Apparence</h2><p>Thème, couleurs, police et disposition de l'interface.</p></div></div>
     <div class="card">
       ${rowSeg("Couleurs de l'application", "Suivre le système ou forcer clair / sombre", "theme", [
         { value: "system", label: "Système" },
@@ -458,13 +462,13 @@ function sectionApparence() {
         { value: "dark", label: "Sombre" },
       ], s.theme)}
     </div>
-    <h4 style="margin-top:18px">Palette</h4>
+    <div class="set-sub">Palette</div>
     <div class="swatches">${swatches}</div>
-    <h4 style="margin-top:18px">Police</h4>
+    <div class="set-sub">Police</div>
     <div class="fontcards">${fontcards}</div>
-    <h4 style="margin-top:18px">Disposition</h4>
+    <div class="set-sub">Disposition</div>
     <div class="mthumbs">${thumbs}</div>
-    <h4 style="margin-top:18px">Détails de l'affichage</h4>
+    <div class="set-sub">Détails de l'affichage</div>
     <div class="card">
       ${rowSwitch("Animations", "Transitions douces à l'ouverture des vues", "animations", s.animations)}
       ${rowSwitch("Afficher les pochettes", "Sinon, une note remplace la pochette", "show_covers", s.show_covers)}
@@ -485,7 +489,7 @@ function sectionLecture() {
   const s = state.settings;
   return `
   <section class="settings-section" id="set-lecture">
-    <h4>Lecture</h4>
+    <div class="set-sec-head"><span class="sec-ic">${icon("headphones", 20)}</span><div><h2>Lecture</h2><p>Reprise, répétition, fondu, son et contenus en ligne.</p></div></div>
     <div class="card">
       ${rowSwitch("Reprendre au dernier morceau", "À l'ouverture, la lecture repart où tu l'as laissée", "resume_last", s.resume_last)}
       ${rowSwitch("Mémoriser la position", "Même au milieu d'un titre", "remember_position", s.remember_position)}
@@ -509,11 +513,11 @@ function sectionLecture() {
         { value: 10, label: "10 s" },
       ], s.crossfade)}
     </div>
-    <h4 style="margin-top:18px">Son</h4>
+    <div class="set-sub">Son</div>
     <div class="card">
       ${rowSwitch("Volume égal", "Rattrape les différences de niveau entre les morceaux, sans jamais saturer", "loudness", s.loudness)}
       ${rowButton("Vitesse et effets", "Vitesse, tonalité, « slowed + reverb », et le volume propre à un morceau. Aussi sur le bouton à côté des paroles.", `<button class="ghost-btn" data-action="sound">${icon("gauge", 15)} Régler</button>`)}
-      ${rowSeg("Visualiseur", "Le son mis en image sous le morceau en cours (dans chaque disposition) et sous les paroles", "visualizer", [
+      ${rowSeg("Visualiseur", "Le son mis en image dans le Mode TV et derrière les paroles", "visualizer", [
         { value: "bars", label: "Barres" },
         { value: "wave", label: "Onde" },
         { value: "off", label: "Aucun" },
@@ -525,7 +529,7 @@ function sectionLecture() {
         ).join("")}</div>
       </div>
     </div>
-    <h4 style="margin-top:18px">Paroles, pochettes et photos</h4>
+    <div class="set-sub">Paroles, pochettes et photos</div>
     <div class="card">
       ${rowSwitch("Chercher les paroles en ligne", "Sur LRCLIB, une base libre, quand le fichier n'en a pas. Seuls l'artiste, le titre et la durée sont envoyés.", "lyrics_online", s.lyrics_online)}
       ${rowSwitch("Chercher les pochettes en ligne", "Pour les morceaux sans pochette ou avec une image de clip : MusicBrainz et Cover Art Archive (bases libres), Deezer en secours. Seuls l'artiste, le titre et l'album sont envoyés. Une pochette choisie à la main n'est jamais remplacée.", "covers_online", s.covers_online)}
@@ -561,7 +565,7 @@ function sectionBiblio() {
   const mo = (state.cacheBytes / (1024 * 1024)).toFixed(1).replace(".", ",");
   return `
   <section class="settings-section" id="set-bibliotheque">
-    <h4>Bibliothèque</h4>
+    <div class="set-sec-head"><span class="sec-ic">${icon("library", 20)}</span><div><h2>Bibliothèque</h2><p>Dossiers de musique, formats lus, doublons et cache.</p></div></div>
     <div class="card">
       ${folders}
       <div class="path-row">
@@ -569,7 +573,7 @@ function sectionBiblio() {
         <span class="hint">Les fichiers sont lus sur place, rien n'est copié.</span>
       </div>
     </div>
-    <h4 style="margin-top:18px">Formats acceptés</h4>
+    <div class="set-sub">Formats acceptés</div>
     <div class="card">
       <div class="set-row">
         <div class="left"><div class="lab">Extensions lues par la bibliothèque</div><div class="desc">Décoche ce que tu veux éviter de voir</div></div>
@@ -578,11 +582,11 @@ function sectionBiblio() {
       ${rowSwitch("Actualiser au démarrage", "Vérifie la bibliothèque à chaque ouverture", "refresh_on_start", s.refresh_on_start)}
       ${rowSwitch("Ajouter les nouveaux morceaux automatiquement", "Un fichier ajouté, déplacé ou supprimé dans tes dossiers est pris en compte tout seul", "watch", s.watch)}
     </div>
-    <h4 style="margin-top:18px">Doublons</h4>
+    <div class="set-sub">Doublons</div>
     <div class="card">
       ${rowButton("Trouver les doublons", "Le même morceau en plusieurs fichiers (MP3 et FLAC, clip téléchargé deux fois…) : choisis lesquels masquer", `<button class="ghost-btn" data-action="duplicates">${icon("search", 15)} Chercher</button>`)}
     </div>
-    <h4 style="margin-top:18px">Pochettes en cache</h4>
+    <div class="set-sub">Pochettes en cache</div>
     <div class="card">
       ${rowButton("Cache (pochettes, son des clips)", `${mo} Mo sur le disque`, `<button class="ghost-btn" data-action="clear-cache">Vider</button>`)}
     </div>
@@ -596,7 +600,7 @@ function sectionSysteme() {
   const s = state.settings;
   return `
   <section class="settings-section" id="set-systeme">
-    <h4>Système</h4>
+    <div class="set-sec-head"><span class="sec-ic">${icon("settings", 20)}</span><div><h2>Système</h2><p>Touches média, démarrage, barre système, Discord et mises à jour.</p></div></div>
     <div class="card">
       ${rowSwitch("Touches média du clavier", "Les boutons lecture / suivant de ton clavier", "media_keys", s.media_keys)}
       ${rowSwitch("Démarrer avec la session", "Écho s'ouvre à l'allumage de l'ordinateur", "autostart", s.autostart)}
@@ -609,7 +613,7 @@ function sectionSysteme() {
         ...(s.tray ? [{ value: "tray", label: "Réduire" }] : []),
       ], s.close_to_tray && s.tray ? "tray" : s.ask_before_quit ? "ask" : "quit")}
     </div>
-    <h4 style="margin-top:18px">Mises à jour</h4>
+    <div class="set-sub">Mises à jour</div>
     <div class="card">
       ${rowSeg("Mises à jour", "Versions signées : un fichier qui ne vient pas d'Écho est refusé", "updates", [
         { value: "auto", label: "Automatiques" },
@@ -624,7 +628,7 @@ function sectionSysteme() {
 function sectionDonnees() {
   return `
   <section class="settings-section" id="set-donnees">
-    <h4>Données</h4>
+    <div class="set-sec-head"><span class="sec-ic">${icon("history", 20)}</span><div><h2>Données</h2><p>Emplacement des réglages, sauvegarde et réinitialisation.</p></div></div>
     <div class="card">
       <div class="path-row">
         <span class="path">~/.config/com.echo.player</span>
@@ -641,10 +645,10 @@ function sectionDonnees() {
 function sectionAbout() {
   return `
   <section class="settings-section" id="set-apropos">
-    <h4>À propos</h4>
+    <div class="set-sec-head"><span class="sec-ic">${icon("dashboard", 20)}</span><div><h2>À propos</h2><p>Écho, en quelques mots.</p></div></div>
     <div class="card">
       <div class="about">
-        <div class="about-mark">${icon("waveform", 24)}</div>
+        <div class="about-mark">${icon("disc", 30)}</div>
         <div>
           <div class="about-name">Écho <span class="badge">${escapeHtml(state.version || "")}</span></div>
           <div class="about-desc">Lecteur de musique, pour tes fichiers, sur ton ordinateur.</div>
@@ -661,12 +665,55 @@ function sectionAbout() {
   </section>`;
 }
 
+/// Recherche dans les réglages : lignes, cartes et sections sans correspondance se cachent.
+function applySettingsSearch() {
+  const panel = el("settings-panel");
+  if (!panel) return;
+  const body = panel.querySelector(".settings-body");
+  if (!body) return;
+  const q = normalize(state.setSearch || "").trim();
+  let anySection = false;
+  body.querySelectorAll(".settings-section").forEach((sec) => {
+    let visible = 0;
+    sec.querySelectorAll(".set-row, .path-row").forEach((row) => {
+      const show = !q || normalize(row.textContent).includes(q);
+      row.style.display = show ? "" : "none";
+      if (show) visible++;
+    });
+    sec.querySelectorAll(".swatches, .fontcards, .mthumbs").forEach((block) => {
+      const show = !q || normalize(block.textContent).includes(q);
+      block.style.display = show ? "" : "none";
+      if (show) visible++;
+    });
+    sec.querySelectorAll(".card").forEach((card) => {
+      const any = [...card.querySelectorAll(".set-row, .path-row")].some((r) => r.style.display !== "none");
+      card.style.display = !q || any ? "" : "none";
+    });
+    sec.querySelectorAll(".set-sub").forEach((sub) => {
+      const sib = sub.nextElementSibling;
+      sub.style.display = !q || (sib && sib.style.display !== "none") ? "" : "none";
+    });
+    sec.style.display = !q || visible > 0 ? "" : "none";
+    if (!q || visible > 0) anySection = true;
+    const idx = SET_SECTIONS.indexOf(sec.id);
+    const navBtn = document.querySelectorAll(".settings-nav button")[idx];
+    if (navBtn) navBtn.classList.toggle("dim", !!q && visible === 0);
+  });
+  const noRes = el("set-no-results");
+  if (noRes) noRes.hidden = anySection;
+}
+
 function buildSettingsPanel() {
   const panel = document.createElement("div");
   panel.className = "settings-panel";
   panel.id = "settings-panel";
   panel.dataset.home = "settings-host-normal";
   panel.innerHTML = `
+    <div class="set-head">
+      <h2>Réglages</h2>
+      <label class="set-search">${icon("search", 16)}<input id="set-search" type="search" placeholder="Rechercher un réglage… (ex. fondu, pochette)" value="${escapeHtml(state.setSearch || "")}" aria-label="Rechercher dans les réglages"></label>
+    </div>
+    <div class="settings-grid">
     <div class="settings-nav">
       ${[
         ["Apparence", "palette"],
@@ -680,14 +727,14 @@ function buildSettingsPanel() {
         .join("")}
     </div>
     <div class="settings-body" id="settings-body">
-      <h3>Réglages</h3>
-      <p class="hint">Tout se règle ici, et tout reste sur ton ordinateur.</p>
+      <div class="no-results" id="set-no-results" hidden><b>Aucun réglage trouvé</b>Essaie « fondu », « pochette », « volume »…</div>
       ${sectionApparence()}
       ${sectionLecture()}
       ${sectionBiblio()}
       ${sectionSysteme()}
       ${sectionDonnees()}
       ${sectionAbout()}
+    </div>
     </div>`;
   bindSettings(panel);
   return panel;
@@ -775,8 +822,9 @@ function syncSettingsNav() {
   const inSidebar = state.view === "settings" && document.body.dataset.mode === "normal";
   if (inSidebar) {
     if (navEl.parentElement !== sidebar) mainNav.after(navEl);
-  } else if (navEl.parentElement !== panel) {
-    panel.prepend(navEl);
+  } else {
+    const grid = panel.querySelector(".settings-grid");
+    if (grid && navEl.parentElement !== grid) grid.prepend(navEl);
   }
   // Les rubriques s'ajoutent sous les vues principales : on garde le retour à la bibliothèque.
   mainNav.hidden = false;
@@ -786,6 +834,14 @@ function syncSettingsNav() {
 const SET_SECTIONS = ["set-apparence", "set-lecture", "set-bibliotheque", "set-systeme", "set-donnees", "set-apropos"];
 
 function bindSettings(panel) {
+  const setInput = panel.querySelector("#set-search");
+  if (setInput) {
+    setInput.addEventListener("input", () => {
+      state.setSearch = setInput.value;
+      applySettingsSearch();
+    });
+    if (state.setSearch) applySettingsSearch();
+  }
   panel.querySelector(".settings-nav").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-goto]");
     if (!btn) return;
@@ -1297,6 +1353,7 @@ function renderQueue() {
 function queueChanged() {
   renderQueue();
   renderTV();
+  if (document.body.classList.contains("rp-open")) renderRPanel();
   syncNativeQueue();
 }
 
@@ -3221,6 +3278,7 @@ function updateProgress() {
   if (!state.seeking) ["time-now", "comp-now"].forEach((id) => setText(el(id), nowText));
   ["time-total", "comp-total"].forEach((id) => setText(el(id), totalText));
 
+  if (document.body.classList.contains("rp-open") && state.rpTab === "apercu") paintRPLyricsPreview();
   const playing = !media.paused;
   // Les boutons ne changent qu'au passage lecture ↔ pause, pas à chaque seconde.
   if (playing !== lastPlayingShown) {
@@ -3392,6 +3450,180 @@ function playAnim(node, cls) {
   node.addEventListener("animationend", () => node.classList.remove(cls), { once: true });
 }
 
+/* ============================================================
+   Panneau de droite : aperçu, file d'attente, écoutés récemment
+   ============================================================ */
+
+let rpRecentIds = [];
+
+function relTime(ms) {
+  if (!ms) return "";
+  const s = (Date.now() - ms) / 1000;
+  if (s < 90) return "à l'instant";
+  if (s < 3600) return `il y a ${Math.max(1, Math.round(s / 60))} min`;
+  if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
+  if (s < 172800) return "hier";
+  if (s < 30 * 86400) return `il y a ${Math.round(s / 86400)} j`;
+  return new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function fmtDateAdded(ms) {
+  return ms ? new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "—";
+}
+
+function miniRowHTML(t, when = "", isCur = false, qIndex = null) {
+  const feat = t.featured && t.featured.length ? `<span class="feat-badge">E</span>` : "";
+  return `<button type="button" class="mini-row${isCur ? " is-current" : ""}" data-mini-track="${escapeHtml(t.id)}"${qIndex !== null ? ` data-qindex="${qIndex}"` : ""}>
+    <span class="thumb" data-cover-id="${escapeHtml(t.id)}"></span>
+    <span class="mini-text"><span class="t1">${escapeHtml(t.title)}</span><span class="t2">${feat}${escapeHtml(t.artist || "—")}${t.featured && t.featured.length ? " ft. " + escapeHtml(t.featured.join(", ")) : ""}</span></span>
+    ${when ? `<span class="when">${escapeHtml(when)}</span>` : ""}
+    ${qIndex !== null && !isCur ? `<span class="rm" data-qrm="${qIndex}" role="button" aria-label="Retirer de la file" title="Retirer de la file">${icon("close", 14)}</span>` : ""}
+  </button>`;
+}
+
+function paintMiniCovers(scope) {
+  (scope || document).querySelectorAll("[data-cover-id]").forEach((node) => {
+    const t = trackById(node.dataset.coverId);
+    if (t) fillCover(node, t, false);
+  });
+}
+
+function renderRPApercu() {
+  const t = currentTrack();
+  const cover = el("rp-cover");
+  if (!t) {
+    cover.style.background = "";
+    cover.innerHTML = icon("note3", 44);
+    el("rp-title").textContent = "Rien en cours";
+    el("rp-artist-btn2").textContent = "Lance un morceau pour le voir ici";
+    el("rp-badges").innerHTML = "";
+    el("rp-next").innerHTML = `<p class="hint" style="padding:6px 4px">La suite de la file apparaîtra ici.</p>`;
+    paintRPLyricsPreview();
+    return;
+  }
+  fillCover(cover, t, false);
+  el("rp-title").textContent = t.title;
+  const mainArtist = (t.artists && t.artists[0]) || t.artist || "—";
+  el("rp-artist-btn2").textContent = `${mainArtist}${t.featured && t.featured.length ? " ft. " + t.featured.join(", ") : ""}`;
+  const plays = trackPlayCount(t);
+  el("rp-badges").innerHTML = `
+    <span class="np-badge">${icon("queue", 13)}${plays ? `${plays} écoute${plays > 1 ? "s" : ""}` : "Jamais écouté"}</span>
+    <span class="np-badge">${icon("dashboard", 13)}${t.duration_ms ? formatTime(t.duration_ms) : "—"}</span>
+    <span class="np-badge">Ajouté le ${fmtDateAdded(t.mtime)}</span>
+    <span class="np-badge">${escapeHtml(t.album || "Sans album")}</span>`;
+  el("rp-album-btn").disabled = !albumGroups().byTrack.get(t.id);
+  paintRPLyricsPreview();
+  const q = state.queue;
+  const next = [];
+  for (let i = state.queueIndex + 1; i < Math.min(q.length, state.queueIndex + 4); i++) {
+    const nt = trackById(q[i]);
+    if (nt) next.push({ i, t: nt });
+  }
+  el("rp-next").innerHTML = next.length
+    ? next.map(({ i, t: nt }) => miniRowHTML(nt, "", false, i)).join("")
+    : `<p class="hint" style="padding:6px 4px">Rien ensuite : la file est terminée.</p>`;
+  paintMiniCovers(el("rp-next"));
+}
+
+function paintRPLyricsPreview() {
+  const now = el("rp-lyr-now");
+  if (!now) return;
+  const next = el("rp-lyr-next");
+  const t = currentTrack();
+  if (!t) {
+    now.textContent = "Aucun morceau en cours";
+    if (next) next.textContent = "";
+    return;
+  }
+  if (lyricsFor !== t.id) {
+    now.textContent = "Chargement des paroles…";
+    if (next) next.textContent = "";
+    loadLyrics(false).catch(() => {});
+    return;
+  }
+  if (lyricsLines && lyricsLines.length) {
+    let idx = lyricsActive;
+    if (idx < 0) {
+      const anchors = lyricsData ? lyricsData.anchors : [];
+      const time = EchoLogic.lyricTime(anchors, mediaEl().currentTime * 1000) + 180;
+      idx = -1;
+      for (let i = 0; i < lyricsLines.length; i++) if (lyricsLines[i].ms <= time) idx = i;
+    }
+    now.textContent = idx >= 0 ? lyricsLines[idx].text || "♪" : "…";
+    if (next) next.textContent = idx + 1 < lyricsLines.length ? lyricsLines[idx + 1].text : "";
+    return;
+  }
+  if (lyricsData && lyricsData.plain) {
+    const lines = lyricsData.plain.split(/\r?\n/).filter(Boolean);
+    now.textContent = lines[0] || "";
+    if (next) next.textContent = lines[1] || "";
+    return;
+  }
+  now.textContent = "Aucune parole trouvée pour ce morceau.";
+  if (next) next.textContent = "";
+}
+
+function renderRPFile() {
+  const q = state.queue;
+  const i = state.queueIndex;
+  const nowT = i >= 0 && q[i] ? trackById(q[i]) : null;
+  el("rp-qnow").innerHTML = nowT
+    ? miniRowHTML(nowT, "", true, i)
+    : `<p class="hint" style="padding:6px 4px">Rien en cours de lecture.</p>`;
+  const nextIdx = [];
+  for (let k = i + 1; k < q.length && nextIdx.length < 200; k++) {
+    const t = trackById(q[k]);
+    if (t) nextIdx.push({ k, t });
+  }
+  el("rp-qnext-title").textContent = q.length > i + 1 ? `Ensuite · ${q.length - i - 1} titres` : "Ensuite";
+  el("rp-qnext").innerHTML = nextIdx.length
+    ? nextIdx.map(({ k, t }) => miniRowHTML(t, "", false, k)).join("") + (q.length - i - 1 > nextIdx.length ? `<p class="hint" style="padding:6px 10px">…et ${q.length - i - 1 - nextIdx.length} de plus dans la file.</p>` : "")
+    : `<p class="hint" style="padding:6px 4px">File vide après ce morceau.</p>`;
+  paintMiniCovers(el("rp-file"));
+}
+
+function renderRPRecents() {
+  const rec = audioTracks()
+    .filter((t) => trackLastPlay(t) > 0)
+    .sort((a, b) => trackLastPlay(b) - trackLastPlay(a))
+    .slice(0, 30);
+  rpRecentIds = rec.map((t) => t.id);
+  el("rp-recents-list").innerHTML = rec.length
+    ? rec.map((t) => miniRowHTML(t, relTime(trackLastPlay(t)), t.id === currentId())).join("")
+    : `<p class="hint" style="padding:6px 4px">Aucune écoute récente pour l'instant.</p>`;
+  paintMiniCovers(el("rp-recents-list"));
+}
+
+function renderRPanel() {
+  const panel = el("rpanel");
+  if (!panel) return;
+  const tab = state.rpTab || "file";
+  document.querySelectorAll("[data-rptab]").forEach((b) => b.classList.toggle("on", b.dataset.rptab === tab));
+  el("rp-apercu").hidden = tab !== "apercu";
+  el("rp-file").hidden = tab !== "file";
+  el("rp-recents").hidden = tab !== "recents";
+  if (tab === "apercu") renderRPApercu();
+  else if (tab === "file") renderRPFile();
+  else renderRPRecents();
+}
+
+function setRPanel(open, tab) {
+  if (tab) {
+    state.rpTab = tab;
+    savePref("echo.rpTab", tab);
+  }
+  document.body.classList.toggle("rp-open", open);
+  const btn = el("btn-rpanel");
+  if (btn) {
+    btn.classList.toggle("is-on", open);
+    btn.setAttribute("aria-pressed", String(open));
+    btn.title = open ? "Masquer le panneau latéral" : "File d'attente, détails et écoutés récemment";
+  }
+  savePref("echo.rpOpen", open ? "1" : "0");
+  if (open) renderRPanel();
+}
+
+
 function renderNowPlaying() {
   const track = currentTrack();
   if ((track ? track.id : null) !== lastNowId) {
@@ -3455,6 +3687,7 @@ function renderAll() {
   renderLibrary();
   renderHome();
   renderPins();
+  if (document.body.classList.contains("rp-open")) renderRPanel();
   renderQueue();
   renderNowPlaying();
   renderTV();
@@ -4744,6 +4977,13 @@ function renderLove() {
   const label = on ? "Retirer des favoris" : "Ajouter aux favoris";
   btn.title = label;
   btn.setAttribute("aria-label", label);
+  const rpLove = el("rp-love");
+  if (rpLove) {
+    rpLove.classList.toggle("is-on", on);
+    rpLove.disabled = !id;
+    rpLove.title = label;
+    rpLove.setAttribute("aria-label", label);
+  }
 }
 
 function playPlaylist(list, { shuffle = false, startId = null } = {}) {
@@ -4774,6 +5014,19 @@ function plItem(p) {
   </button>`;
 }
 
+function sortedPlaylistTracks(tracks) {
+  let arr = [...tracks];
+  const by = state.plSort || "custom";
+  if (by === "title") arr.sort((a, b) => COLLATOR.compare(a.title, b.title));
+  else if (by === "artist") arr.sort((a, b) => COLLATOR.compare(a.artist || "", b.artist || "") || COLLATOR.compare(a.title, b.title));
+  else if (by === "album") arr.sort((a, b) => COLLATOR.compare(a.album || "", b.album || "") || COLLATOR.compare(a.title, b.title));
+  else if (by === "dur") arr.sort((a, b) => (a.duration_ms || 0) - (b.duration_ms || 0));
+  else if (by === "added") arr.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+  const q = normalize(state.plSearch || "").trim();
+  if (q) arr = arr.filter((t) => normalize(`${t.title} ${t.artist || ""} ${t.album || ""}`).includes(q));
+  return arr;
+}
+
 function renderPlaylists() {
   const listBox = el("pl-list");
   const detail = el("pl-detail");
@@ -4790,14 +5043,21 @@ function renderPlaylists() {
     <div class="pl-group">Automatiques</div>
     ${generated.map(plItem).join("")}
     ${artists.length ? `<div class="pl-group">Artistes</div>${artists.map(plItem).join("")}` : ""}`;
+  paintPlaylistDetail();
+}
 
+/// Le détail de la playlist ouverte : hero, actions, puis le tableau des titres.
+function paintPlaylistDetail() {
+  const detail = el("pl-detail");
+  if (!detail) return;
   const open = findList(state.playlistOpen);
   if (!open) {
     detail.innerHTML = "";
     return;
   }
-  const tracks = playlistTracks(open);
-  const total = tracks.reduce((sum, t) => sum + (t.duration_ms || 0), 0);
+  const allTracks = playlistTracks(open);
+  const tracks = sortedPlaylistTracks(allTracks);
+  const total = allTracks.reduce((sum, t) => sum + (t.duration_ms || 0), 0);
   const smart = !!open.query;
   const kicker = open.artist ? "Artiste" : open.auto ? "Playlist automatique" : smart ? "Playlist intelligente" : "Playlist";
   const manual = !open.auto;
@@ -4811,48 +5071,60 @@ function renderPlaylists() {
       : manual
         ? "Playlist vide : clic droit sur un morceau de la bibliothèque → « Ajouter à une playlist »."
         : "Rien ici pour l'instant.";
+  const coverTrack = allTracks.find((t) => t.cover) || allTracks[0] || null;
+  const hue = hueFor(coverTrack ? coverTrack.id : open.id);
+  const sortOpts = [["custom", "Ordre personnalisé"], ["title", "Titre"], ["artist", "Artiste"], ["album", "Album"], ["dur", "Durée"], ["added", "Date d'ajout"]];
   detail.innerHTML = `
-    <div class="pl-head">
-      <div class="pl-cover" id="pl-cover"></div>
-      <div class="pl-info">
-        <div class="listen-kicker">${kicker}</div>
-        <div class="pl-title">${escapeHtml(open.name)}</div>
-        <div class="album-meta">${countLabel(tracks.length)}${total ? " · " + formatTime(total) : ""}${open.desc ? ` · ${escapeHtml(open.desc)}` : ""}</div>
-        ${smart ? `<div class="pl-query" title="La recherche qui remplit cette playlist">${icon("search", 13)}<code>${escapeHtml(open.query)}</code></div>` : ""}
-        <div class="listen-actions">
-          <button class="play-big" data-pl-act="play" aria-label="Lire la playlist" title="Lire">${icon("play", 20)}</button>
-          <button class="ghost-btn" data-pl-act="shuffle">${icon("shuffle", 15)}Aléatoire</button>
-          ${manual ? `<button class="ghost-btn" data-pl-act="rename">${icon("sliders", 15)}Renommer</button>` : ""}
-          ${smart ? `<button class="ghost-btn" data-pl-act="query">${icon("search", 15)}Modifier la recherche</button>` : ""}
-          <button class="ghost-btn" data-pl-act="export" ${tracks.length ? "" : "disabled"}>${icon("share", 15)}Exporter</button>
-          ${manual ? `<button class="ghost-btn danger" data-pl-act="delete">${icon("close", 15)}Supprimer</button>` : ""}
+    <div class="pl-hero" style="--hero:hsla(${hue},55%,32%,.55)">
+      <div class="pl-hero-row">
+        <div class="pl-hero-cover" id="pl-cover"></div>
+        <div class="pl-hero-meta">
+          <div class="listen-kicker">${kicker}</div>
+          <div class="pl-hero-title" title="${escapeHtml(open.name)}">${escapeHtml(open.name)}</div>
+          <div class="pl-hero-sub"><b>Écho</b> · ${countLabel(allTracks.length)}${total ? " · " + formatTime(total) : ""}${open.desc ? ` · ${escapeHtml(open.desc)}` : ""}</div>
+          ${smart ? `<div class="pl-query" title="La recherche qui remplit cette playlist">${icon("search", 13)}<code>${escapeHtml(open.query)}</code></div>` : ""}
         </div>
       </div>
     </div>
-    <div class="pl-tracks">${
-      tracks.length
-        ? tracks
-            .map((t, i) => {
-              const guest = open.guests && open.guests.has(t.id) ? `<span class="pl-feat">feat.</span>` : "";
-              const remove = editable
-                ? `<button class="icon-btn pl-remove" data-remove="${escapeHtml(t.id)}" aria-label="Retirer de la playlist" title="Retirer">${icon("close", 14)}</button>`
-                : favorites
-                  ? `<button class="icon-btn pl-remove" data-unlove="${escapeHtml(t.id)}" aria-label="Retirer des favoris" title="Retirer des favoris">${icon("close", 14)}</button>`
-                  : `<span></span>`;
-              return `<div class="pl-row${t.id === currentId() ? " is-current" : ""}" data-track-id="${escapeHtml(t.id)}"${editable ? ` data-playlist="${escapeHtml(open.id)}"` : ""}>
-                <span class="trk-n">${t.id === currentId() && isPlaying() ? `<span class="playing">${ICONS.waveform}</span>` : i + 1}</span>
-                <div class="thumb"></div>
-                <span class="pl-row-text"><span class="row-title">${escapeHtml(t.title)}</span><span class="row-artist">${guest}${escapeHtml(t.artist || "—")}</span></span>
-                <span class="row-time">${t.duration_ms ? formatTime(t.duration_ms) : "—"}</span>
-                ${remove}
-              </div>`;
-            })
-            .join("")
-        : `<div class="hint pl-empty">${empty}</div>`
-    }</div>`;
-  fillCover(el("pl-cover"), tracks.find((t) => t.cover) || tracks[0] || null, false);
+    <div class="pl-actions">
+      <button type="button" class="pl-play" data-pl-act="play" aria-label="Lire la playlist" title="Lire">${icon("play", 24)}</button>
+      <button type="button" class="icon-btn pl-act-ic${state.shuffle ? " on" : ""}" data-pl-act="shuffle" aria-label="Lecture aléatoire" title="Lecture aléatoire">${icon("shuffle", 20)}</button>
+      <button type="button" class="icon-btn pl-act-ic" data-pl-act="queue" aria-label="Ajouter à la file" title="Ajouter toute la playlist à la file">${icon("plus", 20)}</button>
+      ${manual ? `<button type="button" class="icon-btn pl-act-ic" data-pl-act="rename" aria-label="Renommer" title="Renommer">${icon("sliders", 18)}</button>` : ""}
+      ${smart ? `<button type="button" class="icon-btn pl-act-ic" data-pl-act="query" aria-label="Modifier la recherche" title="Modifier la recherche">${icon("search", 18)}</button>` : ""}
+      <button type="button" class="icon-btn pl-act-ic" data-pl-act="export" aria-label="Exporter en M3U" title="Exporter en M3U" ${tracks.length ? "" : "disabled"}>${icon("share", 18)}</button>
+      ${manual ? `<button type="button" class="icon-btn pl-act-ic danger" data-pl-act="delete" aria-label="Supprimer" title="Supprimer">${icon("close", 18)}</button>` : ""}
+      <span class="grow"></span>
+      <label class="pl-search">${icon("search", 15)}<input id="pl-search" type="search" placeholder="Rechercher dans la playlist" value="${escapeHtml(state.plSearch || "")}" aria-label="Rechercher dans la playlist"></label>
+      <select id="pl-sort" class="pl-sort" aria-label="Trier la playlist">
+        ${sortOpts.map(([v, label]) => `<option value="${v}"${state.plSort === v ? " selected" : ""}>${label}</option>`).join("")}
+      </select>
+    </div>
+    <div class="pl-tracks">
+      <div class="pl-head-row"><span>#</span><span>Titre</span><span>Album</span><span>Date d'ajout</span><span class="ta-r">Durée</span><span></span></div>
+      ${tracks.length
+        ? tracks.map((t, i) => {
+            const guest = open.guests && open.guests.has(t.id) ? `<span class="pl-feat">feat.</span>` : "";
+            const remove = editable
+              ? `<button class="icon-btn pl-remove" data-remove="${escapeHtml(t.id)}" aria-label="Retirer de la playlist" title="Retirer">${icon("close", 14)}</button>`
+              : favorites
+                ? `<button class="icon-btn pl-remove" data-unlove="${escapeHtml(t.id)}" aria-label="Retirer des favoris" title="Retirer des favoris">${icon("close", 14)}</button>`
+                : `<span></span>`;
+            return `<div class="pl-row${t.id === currentId() ? " is-current" : ""}" data-track-id="${escapeHtml(t.id)}"${editable ? ` data-playlist="${escapeHtml(open.id)}"` : ""}>
+              <span class="trk-n">${t.id === currentId() && isPlaying() ? `<span class="playing">${ICONS.waveform}</span>` : i + 1}</span>
+              <span class="tt2"><span class="thumb"></span><span class="pl-row-text"><span class="row-title">${escapeHtml(t.title)}</span><span class="row-artist">${guest}${escapeHtml(t.artist || "—")}</span></span></span>
+              <span class="row-album">${escapeHtml(t.album || "—")}</span>
+              <span class="row-date">${t.mtime ? new Date(t.mtime).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "—"}</span>
+              <span class="row-time">${t.duration_ms ? formatTime(t.duration_ms) : "—"}</span>
+              ${remove}
+            </div>`;
+          }).join("")
+        : `<div class="hint pl-empty">${state.plSearch ? `Aucun morceau pour « ${escapeHtml(state.plSearch)} » dans cette playlist.` : empty}</div>`}
+    </div>`;
+  fillCover(el("pl-cover"), coverTrack, false);
   detail.querySelectorAll(".pl-row").forEach((row, i) => fillCover(row.querySelector(".thumb"), tracks[i]));
 }
+
 
 /// Morceau en cours dans la playlist affichée : marqué sur place, sans tout redessiner.
 function markPlaylists() {
@@ -4918,6 +5190,25 @@ async function importLists() {
 }
 
 function bindPlaylists() {
+  state.plSort = loadPref("echo.plSort", "custom", ["custom", "title", "artist", "album", "dur", "added"]);
+  // Recherche et tri dans la playlist ouverte : on ne redessine que le détail,
+  // et on rend le focus à la recherche (sinon la frappe se perd à chaque lettre).
+  el("pl-detail").addEventListener("input", (e) => {
+    if (e.target.id !== "pl-search") return;
+    state.plSearch = e.target.value;
+    paintPlaylistDetail();
+    const inp = el("pl-search");
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
+  });
+  el("pl-detail").addEventListener("change", (e) => {
+    if (e.target.id !== "pl-sort") return;
+    state.plSort = e.target.value;
+    savePref("echo.plSort", state.plSort);
+    paintPlaylistDetail();
+  });
   el("btn-new-playlist").addEventListener("click", () => createPlaylist());
   el("btn-import-playlist").addEventListener("click", importLists);
   el("btn-love").addEventListener("click", () => toggleFavorite(currentId()));
@@ -4953,6 +5244,18 @@ function bindPlaylists() {
         case "shuffle":
           playPlaylist(open, { shuffle: true });
           break;
+        case "queue": {
+          const ids = playlistTracks(open).filter((t) => t.has_audio !== false).map((t) => t.id);
+          if (!ids.length) break;
+          if (!state.queue.length) {
+            playPlaylist(open);
+            break;
+          }
+          state.queue = [...state.queue, ...ids];
+          queueChanged();
+          toast(`${countLabel(ids.length)} ajouté${ids.length > 1 ? "s" : ""} à la file.`);
+          break;
+        }
         case "export":
           exportList(open);
           break;
@@ -5522,6 +5825,41 @@ function bindOnce() {
     if (a && a.artistKey) openBrowse("artist", a.artistKey);
   });
 
+  // Panneau de droite : aperçu, file d'attente, écoutés récemment.
+  state.rpTab = loadPref("echo.rpTab", "file", ["apercu", "file", "recents"]);
+  setRPanel(loadPref("echo.rpOpen", "0", ["0", "1"]) === "1");
+  document.querySelectorAll("[data-rptab]").forEach((b) => b.addEventListener("click", () => setRPanel(true, b.dataset.rptab)));
+  el("rp-close").addEventListener("click", () => setRPanel(false));
+  el("btn-rpanel").addEventListener("click", () => setRPanel(!document.body.classList.contains("rp-open")));
+  el("mini-cover").addEventListener("click", () => setRPanel(true, "apercu"));
+  el("rp-love").addEventListener("click", () => toggleFavorite(currentId()));
+  el("rp-album-btn").addEventListener("click", () => {
+    const t = currentTrack();
+    const k = t && albumGroups().byTrack.get(t.id);
+    if (k) openBrowse("album", k);
+  });
+  el("rp-lyrics-btn").addEventListener("click", () => toggleLyrics(true));
+  el("rp-qsave").addEventListener("click", () => saveQueue());
+  el("rp-qclear").addEventListener("click", () => clearQueue());
+  el("rpanel").addEventListener("click", (e) => {
+    const rm = e.target.closest("[data-qrm]");
+    if (rm) {
+      e.stopPropagation();
+      removeFromQueue(Number(rm.dataset.qrm));
+      return;
+    }
+    const row = e.target.closest(".mini-row");
+    if (!row) return;
+    if (row.dataset.qindex !== undefined && row.dataset.qindex !== "") {
+      const idx = Number(row.dataset.qindex);
+      if (idx === state.queueIndex) return;
+      state.queueIndex = idx;
+      playCurrent();
+      return;
+    }
+    if (row.dataset.miniTrack) playFromResults(row.dataset.miniTrack, rpRecentIds.length ? rpRecentIds : [row.dataset.miniTrack]);
+  });
+
   el("sheet-close").addEventListener("click", closeSheet);
   el("sheet").addEventListener("click", (e) => {
     if (e.target === el("sheet")) closeSheet();
@@ -5920,6 +6258,7 @@ function renderLyrics(lyrics) {
       .join("")}<div class="lyr-pad"></div>`;
     body.scrollTop = 0;
     syncLyrics(true);
+    paintRPLyricsPreview();
     return;
   }
   if (lyrics.plain) {
@@ -5930,6 +6269,7 @@ function renderLyrics(lyrics) {
       .map((l) => `<p>${escapeHtml(l) || "&nbsp;"}</p>`)
       .join("")}</div>`;
     body.scrollTop = 0;
+    paintRPLyricsPreview();
     return;
   }
   if (lyrics.instrumental) {
@@ -5972,6 +6312,7 @@ function syncLyrics(jump = false) {
   lyricsActive = idx;
   const line = idx >= 0 ? body.querySelector(`.lyr-line[data-i="${idx}"]`) : null;
   if (line) line.classList.add("now");
+  paintRPLyricsPreview();
   if (Date.now() - lyricsUserScroll < 3500) return;
   const target = line ? line.offsetTop - body.clientHeight * 0.4 + line.offsetHeight / 2 : 0;
   body.scrollTo({ top: Math.max(0, target), behavior: jump || !state.settings.animations ? "auto" : "smooth" });
@@ -6196,6 +6537,7 @@ async function start() {
   el("dock-settings").innerHTML = icon("settings", 19);
   el("dock-playlists").innerHTML = icon("playlist", 19);
   el("btn-love").innerHTML = icon("heart", 18);
+  el("rp-love").innerHTML = icon("heart", 18);
   el("dock-volume").innerHTML = icon("volume_high", 19);
   el("comp-sound").innerHTML = icon("gauge", 19);
   const tvEq = el("tv-eq");

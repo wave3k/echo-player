@@ -196,10 +196,59 @@
 
     </main>
 
+    <!-- panneau de droite : aperçu du morceau, file d'attente, écoutés récemment -->
+    <aside class="rpanel panel" id="rpanel" aria-label="Détails du morceau, file d'attente et écoutes récentes">
+      <div class="rp-head">
+        <button type="button" class="rp-tab" data-rptab="apercu">Aperçu</button>
+        <button type="button" class="rp-tab" data-rptab="file">File</button>
+        <button type="button" class="rp-tab" data-rptab="recents">Écoutés récemment</button>
+        <button type="button" class="rp-close" id="rp-close" title="Fermer le panneau" aria-label="Fermer le panneau"><span data-icon="close" data-size="17"></span></button>
+      </div>
+      <div class="rp-body">
+        <div id="rp-apercu">
+          <div class="big-cover" id="rp-cover"></div>
+          <div class="rp-title-row">
+            <div class="rp-titles">
+              <div class="np-title" id="rp-title">Rien en cours</div>
+              <div class="np-artist"><button type="button" class="rp-artist-link" id="rp-artist-btn2">—</button></div>
+            </div>
+            <button type="button" class="icon-btn rp-love" id="rp-love" title="Ajouter aux favoris" aria-label="Ajouter aux favoris"></button>
+          </div>
+          <div class="np-badges" id="rp-badges"></div>
+          <div class="np-actions">
+            <button type="button" class="ghost-btn small" id="rp-album-btn">Voir l'album</button>
+            <button type="button" class="ghost-btn small" id="rp-lyrics-btn">Paroles</button>
+          </div>
+          <div class="rp-sec-t">Paroles</div>
+          <div class="lyr-card">
+            <div class="lk">Paroles synchronisées</div>
+            <div class="lyr-now" id="rp-lyr-now">…</div>
+            <div class="lyr-next" id="rp-lyr-next"></div>
+          </div>
+          <div class="rp-sec-t">Ensuite</div>
+          <div id="rp-next"></div>
+        </div>
+        <div id="rp-file">
+          <div class="rp-sec-t rp-accent">En cours de lecture</div>
+          <div id="rp-qnow"></div>
+          <div class="rp-sec-t" id="rp-qnext-title">Ensuite</div>
+          <div id="rp-qnext"></div>
+          <div class="rp-actions">
+            <button type="button" class="ghost-btn small" id="rp-qsave">Enregistrer en playlist</button>
+            <button type="button" class="ghost-btn small danger-ghost" id="rp-qclear">Vider la file</button>
+          </div>
+        </div>
+        <div id="rp-recents">
+          <div class="rp-sec-t">Écoutés récemment</div>
+          <div id="rp-recents-list"></div>
+        </div>
+      </div>
+    </aside>
+
     <!-- barre de lecture du mode normale -->
     <footer class="player" id="player">
       <div class="player-left">
-        <div class="mini-cover" id="mini-cover"></div>
+        <div class="mini-cover" id="mini-cover" title="Voir les détails du morceau" role="button" tabindex="0" aria-label="Voir les détails du morceau"></div>
         <div class="mini-text">
           <div class="mini-title" id="mini-title">Aucun morceau</div>
           <div class="mini-artist" id="mini-artist">—</div>
@@ -235,6 +284,9 @@
       </div>
 
       <div class="player-right">
+        <button aria-label="File d'attente et détails" class="ctl" id="btn-rpanel" title="File d'attente, détails et écoutés récemment" aria-pressed="false">
+          <span data-icon="queue" data-size="17"></span>
+        </button>
         <button aria-label="Vitesse et effets" class="ctl ctl-sound" id="btn-sound" title="Vitesse, tonalité, réverbération et volume du morceau" aria-haspopup="dialog">
           <span data-icon="gauge" data-size="17"></span>
           <span class="sound-badge" id="sound-badge" hidden></span>
