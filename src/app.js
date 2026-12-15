@@ -15,13 +15,16 @@ const state = {
   tracks: [],
   formats: [],
   cacheBytes: 0,
-  view: "listen",
+  view: "home",
   queue: [],
   queueIndex: -1,
   search: "",
-  minSearch: "",
+  tvSearch: "",
   sort: "title",
-  minimalAlbum: null,
+  allSort: "recent",
+  libView: "grid",
+  homeFilter: "all",
+  tvAlbum: null,
   seeking: false,
   resuming: null,
   shuffle: false,
@@ -290,7 +293,7 @@ function repaintCovers() {
    ============================================================ */
 
 const PALETTES = [
-  { id: "nuit", name: "Nuit bleue", colors: ["#0d0d12", "#38bdf8", "#8b5cf6"] },
+  { id: "nuit", name: "Sable & orange", colors: ["#0b0a09", "#ff6b35", "#f3efe8"] },
   { id: "aurore", name: "Aurore", colors: ["#131011", "#fb7185", "#fbbf24"] },
   { id: "menthe", name: "Menthe", colors: ["#0a1211", "#34d399", "#22d3ee"] },
   { id: "prune", name: "Prune", colors: ["#0f0b14", "#a78bfa", "#f472b6"] },
@@ -304,8 +307,7 @@ const FONTS = [
 
 const MODES = [
   { id: "normal", name: "Normale" },
-  { id: "compact", name: "Compacte" },
-  { id: "minimal", name: "Minimaliste" },
+  { id: "tv", name: "Mode TV" },
 ];
 
 const FORMAT_NAMES = { autres: "Autres" };
@@ -342,6 +344,10 @@ function applySettings() {
   body.dataset.theme = resolvedTheme();
   body.dataset.palette = s.palette;
   body.dataset.font = s.font;
+  // Anciennes dispositions des réglages déjà enregistrés : la Compacte devient
+  // le Mode TV, la Minimaliste disparaît au profit de la Normale.
+  if (s.mode === "compact") s.mode = "tv";
+  if (s.mode === "minimal") s.mode = "normal";
   body.dataset.mode = s.mode;
   body.dataset.anim = s.animations ? "on" : "off";
   body.dataset.visual = s.visualizer === "off" ? "off" : "on";
@@ -437,9 +443,7 @@ function sectionApparence() {
     const inner =
       m.id === "normal"
         ? `<div class="th-side"></div><div class="th-col"><div class="th-line long"></div><div class="th-line"></div><div class="th-line"></div><div class="th-bar"></div></div>`
-        : m.id === "compact"
-        ? `<div class="th-col center"><div class="th-sq"></div><div class="th-line mid"></div><div class="th-line short"></div><div class="th-thin"></div></div>`
-        : `<div class="th-sq"></div><div class="th-col"><div class="th-line long"></div><div class="th-line mid"></div><div class="th-line mid"></div><div class="th-line short"></div></div>`;
+        : `<div class="th-col center"><div class="th-sq"></div><div class="th-line mid"></div><div class="th-line short"></div><div class="th-thin"></div></div><div class="th-side"></div>`;
     return `<button class="mthumb${s.mode === m.id ? " sel" : ""}" data-set="mode" data-value="${m.id}">
       <div class="th">${inner}</div><div class="mname">${m.name}</div></button>`;
   }).join("");
@@ -1292,7 +1296,7 @@ function renderQueue() {
 /// Après un changement de la file : écran, carrousel et lecteur du cœur suivent.
 function queueChanged() {
   renderQueue();
-  renderCarousel();
+  renderTV();
   syncNativeQueue();
 }
 
@@ -1472,6 +1476,7 @@ function bindQueue() {
    ============================================================ */
 
 const LIB_SORTS = {
+  all: [["recent", "Récents"], ["added", "Ajoutés récemment"], ["plays", "Plus écoutés"], ["name", "Nom (A–Z)"]],
   songs: [["title", "Titre"], ["artist", "Artiste"], ["album", "Album"], ["duration", "Durée"]],
   albums: [["name", "Titre"], ["artist", "Artiste"], ["year", "Année"], ["added", "Ajout récent"]],
   artists: [["name", "Nom"], ["count", "Morceaux"], ["plays", "Écoutes"]],
@@ -1856,10 +1861,12 @@ function renderBrowse() {
     sort.dataset.tab = tab;
     sort.innerHTML = LIB_SORTS[tab].map(([v, label]) => `<option value="${v}">${label}</option>`).join("");
   }
-  sort.value = tab === "songs" ? state.sort : tab === "albums" ? state.albumSort : state.artistSort;
-  el("search").placeholder = tab === "albums" ? "Rechercher un album…" : tab === "artists" ? "Rechercher un artiste…" : "Rechercher un titre, un artiste…";
+  sort.value = tab === "songs" ? state.sort : tab === "albums" ? state.albumSort : tab === "artists" ? state.artistSort : state.allSort;
+  el("search").placeholder = tab === "all" ? "Rechercher un titre, un album, un artiste…" : tab === "albums" ? "Rechercher un album…" : tab === "artists" ? "Rechercher un artiste…" : "Rechercher un titre, un artiste…";
+  document.querySelectorAll("[data-libview]").forEach((b) => b.classList.toggle("on", b.dataset.libview === state.libView));
   songs.hidden = tab !== "songs";
-  box.hidden = tab === "songs";
+  box.hidden = tab === "songs" || tab === "all";
+  el("lib-all").hidden = tab !== "all";
   if (tab === "songs") {
     browseShown = "";
     return;
@@ -1868,6 +1875,11 @@ function renderBrowse() {
   if (photoSetting !== state.settings.artist_photos) {
     photoSetting = state.settings.artist_photos;
     for (const [k, v] of artistPhotos) if (v === null) artistPhotos.delete(k);
+  }
+  if (tab === "all") {
+    browseShown = "";
+    renderAllMix();
+    return;
   }
   const open = state.libOpen;
   const advanced = EchoLogic.parseQuery(state.search).advanced;
@@ -2064,9 +2076,11 @@ function openBrowse(type, key) {
 }
 
 function bindBrowse() {
-  state.libTab = loadPref("echo.libTab", "songs", ["songs", "albums", "artists"]);
+  state.libTab = loadPref("echo.libTab", "all", ["all", "songs", "albums", "artists"]);
   state.albumSort = loadPref("echo.albumSort", "name", LIB_SORTS.albums.map((s) => s[0]));
   state.artistSort = loadPref("echo.artistSort", "name", LIB_SORTS.artists.map((s) => s[0]));
+  state.allSort = loadPref("echo.allSort", "recent", LIB_SORTS.all.map((s) => s[0]));
+  state.libView = loadPref("echo.libView", "grid", ["grid", "list", "compact"]);
   el("lib-tabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-tab]");
     if (!b) return;
@@ -2125,7 +2139,7 @@ function bindBrowse() {
     }
   });
   // L'artiste du morceau en cours mène à sa page.
-  for (const id of ["listen-artist", "mini-artist", "comp-artist", "min-artist"]) {
+  for (const id of ["mini-artist"]) {
     const node = el(id);
     node.classList.add("artist-link");
     node.title = "Voir l'artiste";
@@ -2135,100 +2149,335 @@ function bindBrowse() {
       if (name) openBrowse("artist", artistKey(name));
     });
   }
-  el("min-library").addEventListener("click", () => {
-    if (state.libTab === "songs") state.libTab = "albums";
-    state.libOpen = null;
-    openSheet(el("library-panel"), "Bibliothèque");
+  // Bibliothèque « Tout » : mêmes ouvertures que les grilles, listes comprises.
+  el("lib-all").addEventListener("click", (e) => {
+    const card = e.target.closest(".alb-card");
+    if (card && (card.dataset.album || card.dataset.artist)) {
+      if (card.dataset.album) {
+        if (e.target.closest("[data-play-album]")) {
+          const a = albumGroups().byKey.get(card.dataset.album);
+          if (a) playIds(a.tracks.map((t) => t.id));
+          return;
+        }
+        return openBrowse("album", card.dataset.album);
+      }
+      return openBrowse("artist", card.dataset.artist);
+    }
+    const mix = e.target.closest("[data-mix]");
+    if (!mix) return;
+    const kind = mix.dataset.mix;
+    const ref = mix.dataset.ref;
+    if (kind === "titre") playFromResults(ref, mixContextIds.length ? mixContextIds : [ref]);
+    else if (kind === "playlist") openList(ref);
+    else if (kind === "album") openBrowse("album", ref);
+    else if (kind === "artiste") openBrowse("artist", ref);
+  });
+  el("lib-viewseg").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-libview]");
+    if (!b) return;
+    state.libView = b.dataset.libview;
+    savePref("echo.libView", state.libView);
+    document.querySelectorAll("[data-libview]").forEach((x) => x.classList.toggle("on", x === b));
     renderLibrary();
   });
 }
 
 /* ============================================================
-   Mode compacte : carrousel
+   Accueil, épinglés et bibliothèque « Tout »
    ============================================================ */
 
-/// Ce que montre le carrousel : il n'est redessiné que si ça change.
-let carouselShown = "";
-
-function renderCarousel() {
-  const box = el("carousel");
-  if (!box || state.settings.mode !== "compact") return;
-  const playing = isPlaying();
-  const now = currentId();
-  const changed = now !== lastCarouselId;
-  lastCarouselId = now;
-  // Mêmes pochettes autour du même morceau (lecture / pause) : on ne change que l'état.
-  const n = state.queue.length || 1;
-  const key = `${libraryVersion}|${state.settings.show_covers}|${state.queueIndex}|${state.queue.length}|${[-2, -1, 0, 1, 2]
-    .map((o) => state.queue[(((state.queueIndex + o) % n) + n) % n])
-    .join("|")}`;
-  if (key === carouselShown && box.firstChild) {
-    const nowNode = box.querySelector(".car-cover.now");
-    if (nowNode) {
-      nowNode.classList.toggle("playing", playing);
-      let eq = nowNode.querySelector(".playing-eq");
-      if (playing && !eq) {
-        eq = document.createElement("span");
-        eq.className = "playing-eq";
-        eq.innerHTML = ICONS.waveform;
-        nowNode.appendChild(eq);
-      } else if (!playing && eq) {
-        eq.remove();
-      }
-    }
-    return;
-  }
-  carouselShown = key;
-  box.replaceChildren();
-  if (!state.queue.length) {
-    box.innerHTML = `<div class="car-cover now" style="width:190px;height:190px">${icon("note3", 40)}</div>`;
-    return;
-  }
-  // Nombre impair de pochettes pour que celle du morceau en cours reste centrée.
-  const total = state.queue.length;
-  const slots = total >= 5 ? 5 : total >= 3 ? (total % 2 === 0 ? 3 : total) : 1;
-  const around = [];
-  for (let i = -(slots - 1) / 2; i <= (slots - 1) / 2; i++) around.push(i);
-
-  for (const offset of around) {
-    const index = ((state.queueIndex + offset) % total + total) % total;
-    const id = state.queue[index];
-    const track = trackById(id);
-    const node = document.createElement("div");
-    node.className = "car-cover " + (offset === 0 ? "now" : "side");
-    const size = offset === 0 ? 190 : Math.abs(offset) === 1 ? 138 : 104;
-    node.style.width = `${size}px`;
-    node.style.height = `${size}px`;
-    // Taille connue d'avance : l'élément n'est pas encore dans la page, on ne peut pas la mesurer.
-    node.dataset.coverSize = size * (window.devicePixelRatio || 1) <= 128 ? "s" : "l";
-    if (!track) {
-      node.style.opacity = ".12";
-      box.appendChild(node);
-      continue;
-    }
-    const isNow = offset === 0;
-    if (isNow && playing) node.classList.add("playing");
-    if (isNow && changed) node.classList.add("swap");
-    fillCover(node, track);
-    if (isNow && playing) {
-      const eq = document.createElement("span");
-      eq.className = "playing-eq";
-      eq.innerHTML = ICONS.waveform;
-      node.appendChild(eq);
-    }
-    node.addEventListener("click", () => {
-      if (isNow) togglePlay();
-      else {
-        state.queueIndex = index;
-        playCurrent();
-      }
-    });
-    box.appendChild(node);
-  }
+function trackPlayCount(t) {
+  const p = (state.stats.plays || {})[t.id];
+  return p && p.count ? p.count : 0;
+}
+function trackLastPlay(t) {
+  const p = (state.stats.plays || {})[t.id];
+  return p && p.last ? p.last : 0;
+}
+function albumLastPlay(a) {
+  return a.tracks.reduce((m, t) => Math.max(m, trackLastPlay(t)), 0);
+}
+function albumPlayCount(a) {
+  return a.tracks.reduce((s, t) => s + trackPlayCount(t), 0);
 }
 
+let homeRecentIds = [];
+
+/* --- épinglés de la barre latérale : des raccourcis, pas une deuxième bibliothèque --- */
+
+function renderPins() {
+  const box = el("side-pins");
+  if (!box) return;
+  const autos = autoLists();
+  const byId = (id) => autos.find((l) => l.id === id);
+  const pins = [];
+  const fav = byId("auto:favorites");
+  if (fav) pins.push({ list: fav, label: "Favoris" });
+  for (const [id, label] of [["auto:top", "Plus écoutés"], ["auto:recent", "Ajoutés récemment"], ["auto:never", "Jamais écoutés"]]) {
+    const l = byId(id);
+    if (l) pins.push({ list: l, label });
+  }
+  for (const p of state.playlists.slice(0, 3)) pins.push({ list: p, label: p.name });
+
+  box.innerHTML = pins.length
+    ? pins.map(({ list, label }) => {
+        const tracks = playlistTracks(list);
+        const cover = tracks.find((t) => t.cover) || tracks[0];
+        const sub = list.id === "auto:favorites"
+          ? `Playlist · ${countLabel(tracks.length)}`
+          : list.auto ? "Playlist auto" : `Playlist · ${countLabel(tracks.length)}`;
+        return `<button type="button" class="side-pin${state.playlistOpen === list.id && state.view === "playlists" ? " is-active" : ""}" data-pin="${escapeHtml(list.id)}" title="${escapeHtml(label)}">
+          <span class="thumb" ${cover ? `data-cover-id="${escapeHtml(cover.id)}"` : ""}></span>
+          <span class="pin-meta"><span class="pin-name">${escapeHtml(label)}</span><span class="pin-sub">${escapeHtml(sub)}</span></span>
+        </button>`;
+      }).join("")
+    : `<p class="hint" style="padding:4px 10px">Tes playlists apparaîtront ici.</p>`;
+  box.querySelectorAll("[data-cover-id]").forEach((node) => {
+    const t = trackById(node.dataset.coverId);
+    if (t) fillCover(node, t, false);
+  });
+}
+
+/* --- accueil : listes prêtes à jouer, sons récents, artistes et nouveautés --- */
+
+function markHome() {
+  const box = el("home-tracks");
+  if (!box) return;
+  const current = currentId();
+  const playing = isPlaying();
+  box.querySelectorAll(".htrack").forEach((row, i) => {
+    const on = row.dataset.trackId === current;
+    row.classList.toggle("is-current", on);
+    const n = row.querySelector(".trk-n");
+    const html = on && playing ? `<span class="eq">${ICONS.waveform}</span>` : `${i + 1}`;
+    if (n && n.dataset.shown !== html) {
+      n.dataset.shown = html;
+      n.innerHTML = html;
+    }
+  });
+}
+
+function renderHome() {
+  const quick = el("home-quick");
+  if (!quick || !state.settings) return;
+  const tracks = audioTracks();
+  const has = tracks.length > 0;
+  el("home-empty").hidden = has;
+  const againBox = el("home-again"), tracksBox = el("home-tracks"),
+    artistsBox = el("home-artists"), freshBox = el("home-fresh");
+  if (!has) {
+    quick.innerHTML = againBox.innerHTML = tracksBox.innerHTML = artistsBox.innerHTML = freshBox.innerHTML = "";
+    homeRecentIds = [];
+    return;
+  }
+
+  const albums = albumGroups().list;
+  const autos = autoLists();
+  const byId = (id) => autos.find((l) => l.id === id);
+
+  /* Tuiles rapides : des listes automatiques et tes albums/artistes du moment. */
+  const tiles = [];
+  const seen = new Set();
+  const pushTile = (tile) => {
+    const k = `${tile.kind}:${tile.label}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    tiles.push(tile);
+  };
+  for (const [id, label] of [["auto:favorites", null], ["auto:top", "Plus écoutés"], ["auto:recent", "Ajoutés récemment"], ["auto:history", "Écoutés récemment"], ["auto:never", "Jamais écoutés"]]) {
+    const l = byId(id);
+    if (!l || !l.tracks.length) continue;
+    const ts = playlistTracks(l);
+    pushTile({ kind: "list", label: label || l.name, ref: l.id, cover: ts.find((t) => t.cover) || ts[0] });
+  }
+  const byPlays = [...albums].sort((a, b) => albumPlayCount(b) - albumPlayCount(a));
+  if (byPlays[0]) pushTile({ kind: "album", label: byPlays[0].name, ref: byPlays[0].key, cover: byPlays[0].coverTrack });
+  const byAdded = [...albums].sort((a, b) => b.added - a.added);
+  if (byAdded[0]) pushTile({ kind: "album", label: byAdded[0].name, ref: byAdded[0].key, cover: byAdded[0].coverTrack });
+  const topArtist = [...artistEntries().values()].sort((a, b) => artistPlays(b) - artistPlays(a))[0];
+  if (topArtist) pushTile({ kind: "artist", label: topArtist.name, ref: topArtist.key, cover: topArtist.coverTrack });
+
+  quick.innerHTML = tiles.slice(0, 8).map((t) => `
+    <button type="button" class="quick-tile" data-kind="${t.kind}" data-ref="${escapeHtml(t.ref)}" title="${escapeHtml(t.label)}">
+      <span class="thumb${t.kind === "artist" ? " round" : ""}" ${t.cover ? `data-cover-id="${escapeHtml(t.cover.id)}"` : ""}></span>
+      <span class="quick-lbl">${escapeHtml(t.label)}</span>
+      <span class="quick-play">${icon("play", 16)}</span>
+    </button>`).join("");
+
+  /* Écouter à nouveau : les albums que tu as écoutés (« Écoutés récemment » via les puces). */
+  const filter = state.homeFilter || "all";
+  el("home-sec-tracks").hidden = filter === "albums" || filter === "artists";
+  el("home-sec-artists").hidden = filter === "albums" || filter === "recent";
+  el("home-sec-fresh").hidden = filter === "artists" || filter === "recent";
+  if (filter === "artists") {
+    const tops = [...artistEntries().values()].sort((a, b) => artistPlays(b) - artistPlays(a)).slice(0, 6);
+    againBox.innerHTML = tops.map(artistCard).join("") || `<p class="home-empty">Aucun artiste pour l'instant.</p>`;
+  } else {
+    const again = [...albums]
+      .filter((a) => filter !== "recent" || albumLastPlay(a) > 0)
+      .sort((a, b) => albumLastPlay(b) - albumLastPlay(a) || b.added - a.added)
+      .slice(0, 6);
+    againBox.innerHTML = again.map(albumCard).join("") || `<p class="home-empty">Rien à reprendre pour l'instant : lance un album depuis la bibliothèque.</p>`;
+  }
+
+  /* Sons récents : tes dernières écoutes, ou les derniers arrivés si rien n'a encore joué. */
+  const played = tracks.filter((t) => trackLastPlay(t) > 0).sort((a, b) => trackLastPlay(b) - trackLastPlay(a)).slice(0, 6);
+  const recent = played.length ? played : [...tracks].sort((a, b) => (b.mtime || 0) - (a.mtime || 0)).slice(0, 6);
+  homeRecentIds = recent.map((t) => t.id);
+  tracksBox.innerHTML = recent.map((t, i) => `
+    <button type="button" class="htrack" data-track-id="${escapeHtml(t.id)}">
+      <span class="trk-n">${i + 1}</span>
+      <span class="thumb" data-cover-id="${escapeHtml(t.id)}"></span>
+      <span class="row-text"><span class="row-title">${escapeHtml(t.title)}</span><span class="row-artist">${escapeHtml(t.artist || "—")}</span></span>
+      <span class="row-album">${escapeHtml(t.album || "—")}</span>
+      <span class="row-plays">${trackPlayCount(t) ? `${trackPlayCount(t)} écoutes` : ""}</span>
+      <span class="row-time">${t.has_audio === false ? muteBadge(t) : t.duration_ms ? formatTime(t.duration_ms) : "—"}</span>
+    </button>`).join("");
+
+  /* Artistes les plus écoutés (repli : les plus gros catalogues). */
+  let tops = [...artistEntries().values()].sort((a, b) => artistPlays(b) - artistPlays(a));
+  if (!tops.length || artistPlays(tops[0]) === 0) tops = [...tops].sort((a, b) => b.tracks.length - a.tracks.length);
+  artistsBox.innerHTML = tops.slice(0, 6).map(artistCard).join("");
+
+  /* Fraîchement arrivés : les albums du moment, par date de fichier. */
+  const fresh = [...albums].sort((a, b) => b.added - a.added).slice(0, 6);
+  freshBox.innerHTML = fresh.map(albumCard).join("") || `<p class="home-empty">Aucun album avec pochette identifiable pour l'instant.</p>`;
+
+  const scroll = el("home-scroll");
+  scroll.querySelectorAll("[data-cover-id]").forEach((node) => {
+    const t = trackById(node.dataset.coverId);
+    if (t) fillCover(node, t, false);
+  });
+  observeBrowse(scroll);
+  markHome();
+}
+
+/* --- bibliothèque « Tout » : titres, albums, artistes et playlists dans une seule vue --- */
+
+let mixShown = "";
+let mixContextIds = [];
+
+function mixItems() {
+  const q = state.search.trim();
+  const parsed = EchoLogic.parseQuery(q);
+  let tracks, albums, artists;
+  if (!q) {
+    tracks = audioTracks();
+    albums = albumGroups().list;
+    artists = [...artistEntries().values()];
+  } else if (!parsed.advanced) {
+    const has = (s) => parsed.words.every((w) => normalize(s).includes(w));
+    tracks = audioTracks().filter((t) => has(searchKey(t)));
+    albums = albumGroups().list.filter((a) => has(`${a.name} ${a.artist}`));
+    artists = [...artistEntries().values()].filter((a) => has(a.name));
+  } else {
+    tracks = searchTracks(audioTracks(), q);
+    albums = browseMatches("albums");
+    artists = browseMatches("artists");
+  }
+  const items = [];
+  for (const t of tracks) {
+    items.push({ type: "titre", title: t.title, sub: `${t.artist || "—"} · ${t.album || "—"}`, track: t,
+      played: trackLastPlay(t), added: t.mtime || 0, plays: trackPlayCount(t) });
+  }
+  for (const a of albums) {
+    items.push({ type: "album", title: a.name, sub: `Album · ${a.artist}`, album: a,
+      played: albumLastPlay(a), added: a.added, plays: albumPlayCount(a) });
+  }
+  for (const a of artists) {
+    items.push({ type: "artiste", title: a.name, sub: "Artiste", artist: a,
+      played: a.tracks.reduce((m, t) => Math.max(m, trackLastPlay(t)), 0),
+      added: a.tracks.reduce((m, t) => Math.max(m, t.mtime || 0), 0), plays: artistPlays(a) });
+  }
+  for (const p of state.playlists) {
+    if (q && !parsed.advanced && !normalize(p.name).includes(normalize(q))) continue;
+    const ts = playlistTracks(p);
+    items.push({ type: "playlist", title: p.name, sub: `Playlist · ${countLabel(ts.length)}`, playlist: p,
+      coverTrack: ts.find((t) => t.cover) || ts[0],
+      played: ts.reduce((m, t) => Math.max(m, trackLastPlay(t)), 0),
+      added: ts.reduce((m, t) => Math.max(m, t.mtime || 0), 0),
+      plays: ts.reduce((s, t) => s + trackPlayCount(t), 0) });
+  }
+  const by = state.allSort || "recent";
+  items.sort((x, y) => {
+    if (by === "added") return y.added - x.added || COLLATOR.compare(x.title, y.title);
+    if (by === "plays") return y.plays - x.plays || COLLATOR.compare(x.title, y.title);
+    if (by === "name") return COLLATOR.compare(x.title, y.title);
+    return y.played - x.played || COLLATOR.compare(x.title, y.title);
+  });
+  return items;
+}
+
+function mixCard(it) {
+  if (it.type === "album") return albumCard(it.album);
+  if (it.type === "artiste") return artistCard(it.artist);
+  const cover = it.type === "titre" ? it.track : it.coverTrack;
+  const kind = it.type === "titre" ? "titre" : "playlist";
+  const ref = it.type === "titre" ? it.track.id : it.playlist.id;
+  return `<button type="button" class="alb-card" data-mix="${kind}" data-ref="${escapeHtml(ref)}" title="${escapeHtml(it.title)}">
+    <span class="alb-art"><span class="alb-cover" ${cover ? `data-cover-id="${escapeHtml(cover.id)}"` : ""}></span><span class="alb-play" title="Lire">${icon("play", 18)}</span></span>
+    <span class="alb-name">${escapeHtml(it.title)}</span>
+    <span class="alb-sub">${escapeHtml(it.sub)}</span>
+  </button>`;
+}
+
+function mixRow(it) {
+  const typeLbl = { titre: "Titre", album: "Album", artiste: "Artiste", playlist: "Playlist" }[it.type];
+  const cover = it.type === "titre" ? it.track : it.type === "album" ? it.album.coverTrack : it.type === "artiste" ? it.artist.coverTrack : it.coverTrack;
+  const ref = it.type === "titre" ? it.track.id : it.type === "album" ? it.album.key : it.type === "artiste" ? it.artist.key : it.playlist.id;
+  return `<button type="button" class="mix-row" data-mix="${it.type}" data-ref="${escapeHtml(ref)}" ${it.type === "titre" ? `data-track-id="${escapeHtml(it.track.id)}"` : ""} title="${escapeHtml(it.title)}">
+    <span class="thumb${it.type === "artiste" ? " round" : ""}" ${cover ? `data-cover-id="${escapeHtml(cover.id)}"` : ""} ${it.type === "artiste" ? `data-artist-photo="${escapeHtml(it.artist.key)}"` : ""}></span>
+    <span class="row-text"><span class="row-title">${escapeHtml(it.title)}</span><span class="row-artist">${escapeHtml(it.sub)}</span></span>
+    <span class="cell">${typeLbl}</span>
+    <span class="cell">${it.plays ? `${it.plays} écoutes` : "—"}</span>
+    <span class="cell" style="text-align:right">${it.type === "titre" && it.track.duration_ms ? formatTime(it.track.duration_ms) : ""}</span>
+  </button>`;
+}
+
+function renderAllMix() {
+  const box = el("lib-all");
+  if (!box) return;
+  const key = [libraryVersion, statsVersion, state.search, state.allSort, state.libView, state.settings.show_covers].join("|");
+  if (key === mixShown && box.firstElementChild) {
+    markMix(box);
+    return;
+  }
+  mixShown = key;
+  box.classList.toggle("compact", state.libView === "compact");
+  let items = mixItems();
+  // Les titres en cartes sont plafonnés : au-delà, l'onglet Morceaux (liste virtuelle) prend le relais.
+  let titreSeen = 0;
+  items = items.filter((it) => it.type !== "titre" || ++titreSeen <= 60);
+  mixContextIds = items.filter((it) => it.type === "titre").map((it) => it.track.id);
+  if (!items.length) {
+    box.innerHTML = `<div class="hint browse-empty">${state.search.trim() ? `Rien pour « ${escapeHtml(state.search)} ».` : "Ta bibliothèque est vide pour l'instant."}</div>`;
+    return;
+  }
+  const note = titreSeen > 60
+    ? `<p class="hint browse-note">Aperçu « Tout » : les 60 premiers titres selon le tri. L'onglet Morceaux les affiche tous.</p>` : "";
+  if (state.libView === "grid") {
+    box.innerHTML = `<div class="mix-grid">${items.map(mixCard).join("")}</div>${note}`;
+  } else {
+    box.innerHTML = `<div class="mix-list-head"><span></span><span>Titre</span><span>Type</span><span>Écoutes</span><span></span></div>${items.map(mixRow).join("")}${note}`;
+  }
+  box.querySelectorAll("[data-cover-id]").forEach((node) => {
+    const t = trackById(node.dataset.coverId);
+    if (t) fillCover(node, t, false);
+  });
+  observeBrowse(box);
+  markMix(box);
+}
+
+function markMix(box) {
+  const current = currentId();
+  box.querySelectorAll("[data-track-id]").forEach((node) => {
+    node.classList.toggle("is-current", node.dataset.trackId === current);
+  });
+}
+
+
 /* ============================================================
-   Mode minimaliste : album
+   Mode TV : carrousel d'albums et lecteur plein écran
    ============================================================ */
 
 /// Albums de la bibliothèque, regroupés une fois par version de la bibliothèque.
@@ -2255,11 +2504,12 @@ function computeAlbumList() {
   return [...albums, ...[...loose.values()].sort((a, b) => COLLATOR.compare(a.artist, b.artist))];
 }
 
-function currentAlbum() {
+/// Album sélectionné dans le carrousel TV : celui browsé, sinon celui du morceau en cours.
+function tvCurrentAlbum() {
   const albums = albumList();
   if (!albums.length) return null;
-  if (state.minimalAlbum) {
-    const found = albums.find((a) => a.key === state.minimalAlbum);
+  if (state.tvAlbum) {
+    const found = albums.find((a) => a.key === state.tvAlbum);
     if (found) return found;
   }
   const track = currentTrack();
@@ -2268,92 +2518,6 @@ function currentAlbum() {
     if (found) return found;
   }
   return albums[0];
-}
-
-/// Morceau en cours et onde de lecture dans la liste du mode minimaliste, sans la refaire.
-function markMinimal(right) {
-  const playing = isPlaying();
-  right.querySelectorAll("[data-min-id]").forEach((node, i) => {
-    const current = node.dataset.minId === currentId();
-    node.classList.toggle("is-current", current);
-    const first = node.firstElementChild;
-    const wantWave = current && playing;
-    if (first && first.classList.contains("playing") !== wantWave) {
-      first.outerHTML = wantWave ? `<span class="playing">${ICONS.waveform}</span>` : `<span class="trk-n">${i + 1}</span>`;
-    }
-  });
-}
-
-function renderMinimal() {
-  const right = el("min-right");
-  if (!right || state.settings.mode !== "minimal") return;
-
-  if (state.minSearch.trim()) {
-    // Mêmes résultats qu'au dernier rendu : seul l'état change (la liste garde sa place).
-    const shownKey = `q:${state.minSearch}|${libraryVersion}`;
-    if (right.dataset.shown === shownKey && right.querySelector(".album-tracks")) return markMinimal(right);
-    right.dataset.shown = shownKey;
-    const matches = searchTracks(audioTracks(), state.minSearch);
-    const results = matches.slice(0, 200);
-    const capped = matches.length > results.length ? " · 200 premiers affichés" : "";
-    right.innerHTML = `
-      <div class="album-title">Résultats</div>
-      <div class="album-meta">${countLabel(matches.length)} pour « ${escapeHtml(state.minSearch)} »${capped}</div>
-      <div class="album-tracks">${results
-        .map((t, i) => minimalTrackRow(t, i, true))
-        .join("")}</div>`;
-    right.querySelectorAll("[data-min-id]").forEach((node) => {
-      node.addEventListener("click", (e) => {
-        if (openMenuFromDots(e)) return;
-        playFromResults(node.dataset.minId, results.map((t) => t.id));
-      });
-    });
-    return;
-  }
-
-  const album = currentAlbum();
-  if (!album) {
-    right.dataset.shown = "";
-    right.innerHTML = `<div class="album-title">Aucun album</div>
-      <div class="album-meta">Choisis un dossier dans les réglages, ou ajoute un morceau à ta bibliothèque.</div>`;
-    return;
-  }
-
-  // Même album qu'au dernier rendu (lecture, pause, morceau suivant) : seul l'état change.
-  const key = `${album.key}|${libraryVersion}`;
-  if (right.dataset.shown === key && right.querySelector(".album-tracks")) return markMinimal(right);
-  right.dataset.shown = key;
-
-  const total = album.tracks.reduce((sum, t) => sum + (t.duration_ms || 0), 0);
-  right.innerHTML = `
-    <div class="album-title">${escapeHtml(album.name)}</div>
-    <div class="album-meta">${album.artist ? escapeHtml(album.artist) + " · " : ""}${countLabel(album.tracks.length)} · ${formatTime(total)}</div>
-    <div class="album-tracks">${album.tracks.map((t, i) => minimalTrackRow(t, i, false)).join("")}</div>`;
-
-  right.querySelectorAll("[data-min-id]").forEach((node) => {
-    node.addEventListener("click", (e) => {
-      if (openMenuFromDots(e)) return;
-      state.queue = album.tracks.map((t) => t.id);
-      state.queueIndex = album.tracks.findIndex((t) => t.id === node.dataset.minId);
-      playCurrent();
-    });
-  });
-
-  const cover = el("min-cover");
-  fillCover(cover, album.coverTrack || album.tracks[0], false);
-  if (cover.dataset.album !== album.key) {
-    // Changement d'album : la pochette et la fiche s'animent ensemble.
-    playAnim(cover, "swap");
-    playAnim(right, "swap-text");
-  }
-  cover.dataset.album = album.key;
-
-  const albums = albumList();
-  const index = albums.findIndex((a) => a.key === album.key);
-  const prev = albums[(index - 1 + albums.length) % albums.length];
-  const next = albums[(index + 1) % albums.length];
-  setPeek(el("peek-left"), prev, album.key);
-  setPeek(el("peek-right"), next, album.key);
 }
 
 /// Le bouton « … » d'une ligne ouvre le menu du morceau au lieu de le lire.
@@ -2367,31 +2531,175 @@ function openMenuFromDots(e) {
   return true;
 }
 
-function minimalTrackRow(track, index, showAlbum) {
+function tvTrackRow(track, index, showAlbum) {
   const playing = isPlaying();
   const current = track.id === currentId();
   const left = current && playing ? `<span class="playing">${ICONS.waveform}</span>` : `<span class="trk-n">${index + 1}</span>`;
-  return `<button class="trk${current ? " is-current" : ""}" data-min-id="${escapeHtml(track.id)}">
+  return `<button type="button" class="tv-row${current ? " is-current" : ""}" data-tv-id="${escapeHtml(track.id)}">
     ${left}
     <span class="trk-t">${escapeHtml(track.title)}${showAlbum && track.album ? ` <span class="hint">${escapeHtml(track.album)}</span>` : ""}</span>
     <span class="trk-d">${track.has_audio === false ? muteBadge(track) : track.duration_ms ? formatTime(track.duration_ms) : "—"}</span>
-    <span class="trk-m" data-menu="${escapeHtml(track.id)}" role="button" aria-label="Plus d'actions" title="Plus d'actions">${icon("more", 15)}</span>
   </button>`;
 }
 
-function setPeek(node, album, currentKey) {
-  if (!node) return;
-  if (!album || album.key === currentKey) {
-    node.hidden = true;
+/// Morceau en cours et onde de lecture dans le panneau TV, sans le refaire.
+function markTVPanel(panel) {
+  const playing = isPlaying();
+  panel.querySelectorAll("[data-tv-id]").forEach((node, i) => {
+    const current = node.dataset.tvId === currentId();
+    node.classList.toggle("is-current", current);
+    const first = node.firstElementChild;
+    const wantWave = current && playing;
+    if (first && first.classList.contains("playing") !== wantWave) {
+      first.outerHTML = wantWave ? `<span class="playing">${ICONS.waveform}</span>` : `<span class="trk-n">${i + 1}</span>`;
+    }
+  });
+}
+
+function renderTVPanel(album) {
+  const panel = el("tv-tracks");
+  if (!panel) return;
+  const kick = el("tv-panel-kick"), titleEl = el("tv-panel-title"), subEl = el("tv-panel-sub");
+
+  if (state.tvSearch.trim()) {
+    const matches = searchTracks(audioTracks(), state.tvSearch);
+    const results = matches.slice(0, 200);
+    kick.textContent = "Résultats";
+    titleEl.textContent = "Recherche";
+    subEl.textContent = `${countLabel(matches.length)} pour « ${state.tvSearch} »${matches.length > results.length ? " · 200 premiers affichés" : ""}`;
+    panel.dataset.shown = `q:${state.tvSearch}|${libraryVersion}`;
+    panel.innerHTML = results.length
+      ? results.map((t, i) => tvTrackRow(t, i, true)).join("")
+      : `<p class="hint">Aucun résultat.</p>`;
+    panel.querySelectorAll("[data-tv-id]").forEach((node) => {
+      node.addEventListener("click", (e) => {
+        if (openMenuFromDots(e)) return;
+        playFromResults(node.dataset.tvId, results.map((t) => t.id));
+      });
+    });
+    markTVPanel(panel);
     return;
   }
-  node.hidden = false;
-  fillCover(node, album.coverTrack || album.tracks[0], false);
-  node.onclick = () => {
-    state.minimalAlbum = album.key;
-    renderMinimal();
-  };
+
+  kick.textContent = "Titres de l'album";
+  if (!album) {
+    titleEl.textContent = "Aucun album";
+    subEl.textContent = "Ajoute un dossier pour commencer.";
+    panel.dataset.shown = "";
+    panel.innerHTML = "";
+    return;
+  }
+  titleEl.textContent = album.name;
+  const total = album.tracks.reduce((sum, t) => sum + (t.duration_ms || 0), 0);
+  subEl.textContent = `${album.artist ? escapeHtml(album.artist) + " · " : ""}${countLabel(album.tracks.length)} · ${formatTime(total)}`;
+  const key = `${album.key}|${libraryVersion}|${state.settings.show_covers}`;
+  if (panel.dataset.shown === key && panel.querySelector("[data-tv-id]")) return markTVPanel(panel);
+  panel.dataset.shown = key;
+  panel.innerHTML = album.tracks.map((t, i) => tvTrackRow(t, i, false)).join("");
+  panel.querySelectorAll("[data-tv-id]").forEach((node) => {
+    node.addEventListener("click", (e) => {
+      if (openMenuFromDots(e)) return;
+      playIds(album.tracks.map((t) => t.id), { startId: node.dataset.tvId });
+    });
+  });
+  markTVPanel(panel);
 }
+
+function renderTV() {
+  const box = el("carousel");
+  if (!box || !state.settings || state.settings.mode !== "tv") return;
+  const albums = albumList();
+  const album = tvCurrentAlbum();
+  const playing = isPlaying();
+
+  // Halo d'ambiance aux couleurs de l'album sélectionné.
+  const root = el("compact");
+  if (album && root) {
+    const hue = hueFor(album.key);
+    root.style.setProperty("--tv-g1", `hsla(${hue}, 70%, 45%, .20)`);
+    root.style.setProperty("--tv-g2", `hsla(${(hue + 45) % 360}, 70%, 45%, .14)`);
+  }
+
+  const key = `${libraryVersion}|${state.settings.show_covers}|${album ? album.key : ""}`;
+  if (key !== box.dataset.shown || !box.firstElementChild) {
+    box.dataset.shown = key;
+    box.replaceChildren();
+    if (!album) {
+      box.innerHTML = `<div class="car-cover now">${icon("note3", 40)}</div>`;
+    } else {
+      const n = albums.length;
+      const idx = albums.findIndex((a) => a.key === album.key);
+      for (const offset of [-2, -1, 0, 1, 2]) {
+        if (n === 1 && offset !== 0) continue;
+        const a = albums[(((idx + offset) % n) + n) % n];
+        const node = document.createElement("div");
+        node.className = `car-cover ${offset === 0 ? "now" : "side"} p${offset}`;
+        node.dataset.coverSize = offset === 0 ? "l" : "s";
+        node.title = a.name;
+        fillCover(node, a.coverTrack || a.tracks[0], false);
+        if (offset === 0 && playing) {
+          node.classList.add("playing");
+          const eq = document.createElement("span");
+          eq.className = "playing-eq";
+          eq.innerHTML = ICONS.waveform;
+          node.appendChild(eq);
+        }
+        node.addEventListener("click", () => {
+          if (offset === 0) playIds(a.tracks.map((t) => t.id));
+          else {
+            state.tvAlbum = a.key;
+            renderTV();
+          }
+        });
+        box.appendChild(node);
+      }
+    }
+    el("comp-title").textContent = album ? album.name : "Rien en cours";
+    el("comp-artist").textContent = album
+      ? `${album.artist || "—"}${album.year ? " · " + album.year : ""}`
+      : "Choisis un album dans ta bibliothèque";
+  } else {
+    const nowNode = box.querySelector(".car-cover.now");
+    if (nowNode) {
+      nowNode.classList.toggle("playing", playing);
+      let eq = nowNode.querySelector(".playing-eq");
+      if (playing && !eq) {
+        eq = document.createElement("span");
+        eq.className = "playing-eq";
+        eq.innerHTML = ICONS.waveform;
+        nowNode.appendChild(eq);
+      } else if (!playing && eq) {
+        eq.remove();
+      }
+    }
+  }
+  renderTVPanel(album);
+}
+
+function selectTVAlbum(delta) {
+  const albums = albumList();
+  if (!albums.length) return;
+  const cur = tvCurrentAlbum();
+  const i = albums.findIndex((a) => a.key === cur.key);
+  const n = albums.length;
+  state.tvAlbum = albums[(((i + delta) % n) + n) % n].key;
+  renderTV();
+}
+
+function playTVAlbum() {
+  const album = tvCurrentAlbum();
+  if (album) playIds(album.tracks.map((t) => t.id));
+}
+
+function tickTVClock() {
+  const t = el("tv-clock-time");
+  if (!t) return;
+  const d = new Date();
+  t.textContent = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const date = el("tv-clock-date");
+  if (date) date.textContent = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+}
+
 
 /* ============================================================
    Lecture
@@ -2528,8 +2836,7 @@ function renderPlayState() {
   const playing = isPlaying();
   if (playing === listPlaying) return;
   listPlaying = playing;
-  renderCarousel();
-  renderMinimal();
+  renderTV();
   renderLibrary();
 }
 
@@ -2906,14 +3213,13 @@ function updateProgress() {
       seek.style.setProperty("--p", `${(ratio * 100).toFixed(2)}%`);
     }
     setBar(el("comp-bar"), ratio);
-    setBar(el("min-bar"), ratio);
   }
 
   const nowText = formatTime(now * 1000);
   const totalText = formatTime((dur || 0) * 1000);
   // Pendant un glisser de la barre, le temps affiché est celui du curseur.
-  if (!state.seeking) ["time-now", "comp-now", "min-now-time"].forEach((id) => setText(el(id), nowText));
-  ["time-total", "comp-total", "min-total-time"].forEach((id) => setText(el(id), totalText));
+  if (!state.seeking) ["time-now", "comp-now"].forEach((id) => setText(el(id), nowText));
+  ["time-total", "comp-total"].forEach((id) => setText(el(id), totalText));
 
   const playing = !media.paused;
   // Les boutons ne changent qu'au passage lecture ↔ pause, pas à chaque seconde.
@@ -2922,7 +3228,7 @@ function updateProgress() {
     document.querySelectorAll(".ctl-play, .play-big").forEach((b) => b.classList.toggle("is-playing", playing));
     // Infobulle et nom accessible suivent l'état, sur tous les boutons lecture.
     const label = playing ? "Pause" : "Lecture";
-    ["btn-play", "btn-play-big", "comp-play", "min-play"].forEach((id) => {
+    ["btn-play", "comp-play"].forEach((id) => {
       const b = el(id);
       if (!b) return;
       b.title = label;
@@ -2933,8 +3239,6 @@ function updateProgress() {
       compPlay.innerHTML = icon(playing ? "pause" : "play", 20);
       compPlay.classList.toggle("is-playing", playing);
     }
-    const minPlay = el("min-play");
-    if (minPlay) minPlay.innerHTML = icon(playing ? "pause" : "play", 18);
   }
 
   if (playing) {
@@ -3096,43 +3400,34 @@ function renderNowPlaying() {
     lastNowId = track ? track.id : null;
     if (lyricsOpen) loadLyrics();
     if (animate) {
-      ["listen-cover", "mini-cover", "min-mini-cover"].forEach((id) => playAnim(el(id), "swap"));
-      ["listen-title", "listen-artist", "comp-title", "comp-artist", "mini-title", "mini-artist", "min-title", "min-artist"]
-        .forEach((id) => playAnim(el(id), "swap-text"));
+      playAnim(el("mini-cover"), "swap");
+      ["mini-title", "mini-artist", "tv-now-title"].forEach((id) => playAnim(el(id), "swap-text"));
     }
   }
   renderLove();
-  // « Modifier » sans morceau ne ferait rien : le bouton le dit.
-  const edit = el("btn-edit-listen");
-  if (edit) edit.disabled = !track;
-  const cover = el("listen-cover");
   const miniCover = el("mini-cover");
-  const minCover = el("min-mini-cover");
 
-  const title = track ? track.title : "Rien en cours";
-  const artist = track ? track.artist || "—" : "Choisis un morceau dans ta bibliothèque";
-
-  el("listen-title").textContent = title;
-  el("listen-artist").textContent = artist;
   el("mini-title").textContent = track ? track.title : "Aucun morceau";
   el("mini-artist").textContent = track ? track.artist || "—" : "—";
-  el("comp-title").textContent = title;
-  el("comp-artist").textContent = track ? `${track.artist || "—"}${track.album ? " · " + track.album : ""}` : "Choisis un morceau dans ta bibliothèque";
-  el("min-title").textContent = track ? track.title : "Aucun morceau";
-  el("min-artist").textContent = track ? track.artist || "—" : "—";
+  // Mode TV : le gros titre reste celui de l'album sélectionné (renderTV) ; le morceau
+  // en cours s'affiche dans sa ligne dédiée, égaliseur allumé quand ça joue.
+  const tvNow = el("tv-now");
+  if (tvNow) {
+    tvNow.hidden = !track;
+    el("tv-now-title").textContent = track ? `${track.title} — ${track.artist || "—"}` : "";
+    const eq = el("tv-eq");
+    if (eq) eq.hidden = !isPlaying();
+  }
 
   if (track) {
-    fillCover(cover, track);
     fillCover(miniCover, track);
-    fillCover(minCover, track);
-  } else {
-    [cover, miniCover, minCover].forEach((node) => {
-      delete node.dataset.shown;
-      delete node.dataset.coverOf;
-      node.style.background = "";
-      node.innerHTML = "";
-    });
+  } else if (miniCover) {
+    delete miniCover.dataset.shown;
+    delete miniCover.dataset.coverOf;
+    miniCover.style.background = "";
+    miniCover.innerHTML = "";
   }
+  markHome();
 }
 
 let bannerDismissed = null;
@@ -3158,10 +3453,11 @@ function renderAll() {
   }
 
   renderLibrary();
+  renderHome();
+  renderPins();
   renderQueue();
   renderNowPlaying();
-  renderCarousel();
-  renderMinimal();
+  renderTV();
   updateProgress();
   markPlaylists();
   // Le panneau du son suit le morceau en cours (son volume propre).
@@ -3173,6 +3469,7 @@ function switchView(view) {
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("is-active", b.dataset.view === view));
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("is-active", v.id === `view-${view}`));
   syncSettingsNav();
+  if (view === "home") renderHome();
   if (view === "library") renderLibrary();
   if (view === "playlists") renderPlaylists();
   updateVisual();
@@ -3192,7 +3489,7 @@ function returnHome(node) {
   // Pas d'emplacement connu : on ne supprime jamais un panneau de l'interface.
   if (node.id === "settings-panel") el("settings-host-normal").appendChild(node);
   else if (node.id === "library-panel") el("view-library").appendChild(node);
-  else if (node.id === "queue-box") el("view-listen").appendChild(node);
+  else if (node.id === "queue-box") el("home-scroll").appendChild(node);
   else if (node.id === "playlists-panel") el("view-playlists").appendChild(node);
   else node.remove();
 }
@@ -3336,7 +3633,6 @@ function closeEditor() {
 }
 
 function bindEditor() {
-  el("btn-edit-listen").addEventListener("click", () => openEditor(currentTrack()));
   el("edit-close").addEventListener("click", closeEditor);
   el("edit-cancel").addEventListener("click", closeEditor);
   el("edit-dialog").addEventListener("click", (e) => {
@@ -3408,7 +3704,7 @@ function bindEditor() {
 
   // Clic droit sur n'importe quel morceau (liste, file, playlist, vue minimaliste) : son menu.
   document.addEventListener("contextmenu", (e) => {
-    const node = e.target.closest("[data-track-id], [data-min-id]");
+    const node = e.target.closest("[data-track-id], [data-tv-id]");
     if (!node) return;
     const track = trackById(node.dataset.trackId || node.dataset.minId);
     if (!track) return;
@@ -3495,7 +3791,6 @@ function bindCoverPicker() {
     if (!fromEditor) openEditor(track);
     el("edit-cover").click();
   });
-  el("listen-cover-edit").addEventListener("click", () => openCoverPicker(currentTrack()));
   el("cover-dialog").addEventListener("click", (e) => {
     if (e.target === el("cover-dialog")) closeCoverPicker();
   });
@@ -3694,10 +3989,8 @@ function visualCanvases() {
   if (!state.settings || state.settings.visualizer === "off" || document.hidden) return [];
   if (lyricsOpen) return [el("visual-lyrics")];
   if (!el("sheet").hidden) return [];
-  const mode = document.body.dataset.mode;
-  if (mode === "compact") return [el("visual-compact")];
-  if (mode === "minimal") return [el("visual-minimal")];
-  return state.view === "listen" ? [el("visual-listen")] : [];
+  // Le spectre se dessine dans le Mode TV ; en vue Normale il ne sert que pour les paroles.
+  return document.body.dataset.mode === "tv" ? [el("visual-compact")] : [];
 }
 
 /// Allume le visualiseur s'il est à l'écran et que la musique joue ; sinon il retombe
@@ -3879,7 +4172,7 @@ function updateSoundBadge() {
     badge.textContent = speed !== 1 ? `${frNum(speed)}×` : "";
     badge.classList.toggle("dot", speed === 1);
   }
-  for (const id of ["btn-sound", "comp-sound", "min-sound"]) {
+  for (const id of ["btn-sound", "comp-sound"]) {
     const btn = el(id);
     if (btn) btn.classList.toggle("is-on", effect);
   }
@@ -4018,7 +4311,7 @@ async function setTrackGain(track, db) {
 
 function bindSound() {
   const pop = el("sound-pop");
-  for (const id of ["btn-sound", "comp-sound", "min-sound"]) {
+  for (const id of ["btn-sound", "comp-sound"]) {
     el(id).addEventListener("click", (e) => {
       e.stopPropagation();
       openSoundPop(e.currentTarget);
@@ -4094,7 +4387,7 @@ function enqueue(track, next) {
   else queue.push(track.id);
   state.queue = queue;
   renderQueue();
-  renderCarousel();
+  renderTV();
   toast(next ? "Sera lu juste après." : "Ajouté à la file.");
 }
 
@@ -5044,14 +5337,10 @@ function bindOnce() {
     const v = e.target.value;
     if (state.libTab === "albums") savePref("echo.albumSort", (state.albumSort = v));
     else if (state.libTab === "artists") savePref("echo.artistSort", (state.artistSort = v));
+    else if (state.libTab === "all") savePref("echo.allSort", (state.allSort = v));
     else state.sort = v;
     renderLibrary();
   });
-  el("min-search").addEventListener("input", (e) => {
-    state.minSearch = e.target.value;
-    renderMinimal();
-  });
-
   el("btn-add-folder").addEventListener("click", addFolder);
   el("btn-empty-folder").addEventListener("click", addFolder);
   el("btn-banner-close").addEventListener("click", () => {
@@ -5061,15 +5350,11 @@ function bindOnce() {
   el("btn-rescan").addEventListener("click", rescan);
 
   el("btn-play").addEventListener("click", togglePlay);
-  el("btn-play-big").addEventListener("click", togglePlay);
   el("btn-next").addEventListener("click", () => step(1));
   el("btn-prev").addEventListener("click", () => step(-1));
   el("comp-play").addEventListener("click", togglePlay);
   el("comp-next").addEventListener("click", () => step(1));
   el("comp-prev").addEventListener("click", () => step(-1));
-  el("min-play").addEventListener("click", togglePlay);
-  el("min-prev").addEventListener("click", () => step(-1));
-  el("min-next").addEventListener("click", () => step(1));
 
   const toggleShuffle = () => {
     state.shuffle = !state.shuffle;
@@ -5077,7 +5362,6 @@ function bindOnce() {
     syncNativeQueue();
   };
   el("btn-shuffle").addEventListener("click", toggleShuffle);
-  el("btn-shuffle-listen").addEventListener("click", toggleShuffle);
   el("comp-shuffle").addEventListener("click", toggleShuffle);
 
   const cycleRepeat = () => {
@@ -5094,7 +5378,6 @@ function bindOnce() {
   };
   el("btn-mute").addEventListener("click", toggleMute);
   el("dock-volume").addEventListener("click", toggleMute);
-  el("min-volume").addEventListener("click", toggleMute);
 
   el("volume").addEventListener("input", (e) => {
     const v = Number(e.target.value);
@@ -5104,7 +5387,7 @@ function bindOnce() {
   });
   // Pas de curseur en disposition compacte, minimaliste ou en fenêtre étroite : la
   // molette sur le bouton du son règle le volume.
-  for (const id of ["dock-volume", "min-volume", "btn-mute"]) {
+  for (const id of ["dock-volume", "btn-mute"]) {
     el(id).addEventListener("wheel", (e) => {
       e.preventDefault();
       nudgeVolume(e.deltaY < 0 ? 5 : -5);
@@ -5122,7 +5405,6 @@ function bindOnce() {
   });
 
   bindBar(el("comp-bar"));
-  bindBar(el("min-bar"));
 
   // Une rafale de molette ne change de morceau qu'une fois toutes les 350 ms.
   let lastWheelStep = 0;
@@ -5131,12 +5413,16 @@ function bindOnce() {
     const now = Date.now();
     if (now - lastWheelStep < 350) return;
     lastWheelStep = now;
-    step(e.deltaY > 0 ? 1 : -1);
+    selectTVAlbum(e.deltaY > 0 ? 1 : -1);
   }, { passive: true });
 
   // dock du mode compacte
   el("dock-listen").addEventListener("click", closeSheet);
   el("dock-search").addEventListener("click", () => {
+    if (document.body.dataset.mode === "tv") {
+      el("tv-search").focus();
+      return;
+    }
     openSheet(el("library-panel"), "Bibliothèque");
     el("search").focus();
   });
@@ -5146,16 +5432,9 @@ function bindOnce() {
     renderPlaylists();
   };
   el("dock-playlists").addEventListener("click", openPlaylists);
-  el("min-playlists").addEventListener("click", openPlaylists);
   el("dock-settings").addEventListener("click", () => openSheet(el("settings-panel"), "Réglages", { flush: true }));
   el("comp-settings").addEventListener("click", () => openSheet(el("settings-panel"), "Réglages", { flush: true }));
   el("comp-queue").addEventListener("click", () => {
-    renderQueue();
-    openSheet(el("queue-box"), "File d'attente");
-  });
-
-  el("min-settings").addEventListener("click", () => openSheet(el("settings-panel"), "Réglages", { flush: true }));
-  el("min-queue").addEventListener("click", () => {
     renderQueue();
     openSheet(el("queue-box"), "File d'attente");
   });
@@ -5165,7 +5444,83 @@ function bindOnce() {
     saveSettings({ theme: next });
   };
   el("comp-theme").addEventListener("click", toggleTheme);
-  el("min-theme").addEventListener("click", toggleTheme);
+
+  // Accueil : puces, tuiles rapides, cartes et lignes de sons récents.
+  el("home-chips").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-homefilter]");
+    if (!b) return;
+    state.homeFilter = b.dataset.homefilter;
+    document.querySelectorAll("[data-homefilter]").forEach((x) => x.classList.toggle("on", x === b));
+    renderHome();
+  });
+  el("home-scroll").addEventListener("click", (e) => {
+    const tile = e.target.closest(".quick-tile");
+    if (tile) {
+      if (tile.dataset.kind === "list") return openList(tile.dataset.ref);
+      if (tile.dataset.kind === "album") return openBrowse("album", tile.dataset.ref);
+      if (tile.dataset.kind === "artist") return openBrowse("artist", tile.dataset.ref);
+      return;
+    }
+    const card = e.target.closest(".alb-card");
+    if (card) {
+      if (card.dataset.album) {
+        if (e.target.closest("[data-play-album]")) {
+          const a = albumGroups().byKey.get(card.dataset.album);
+          if (a) playIds(a.tracks.map((t) => t.id));
+          return;
+        }
+        return openBrowse("album", card.dataset.album);
+      }
+      if (card.dataset.artist) return openBrowse("artist", card.dataset.artist);
+      return;
+    }
+    const row = e.target.closest(".htrack");
+    if (row) return playFromResults(row.dataset.trackId, homeRecentIds);
+    const all = e.target.closest("[data-home-all]");
+    if (all) {
+      state.libTab = all.dataset.homeAll === "artists" ? "artists" : "albums";
+      state.libOpen = null;
+      savePref("echo.libTab", state.libTab);
+      switchView("library");
+    }
+  });
+  el("side-pins").addEventListener("click", (e) => {
+    const pin = e.target.closest("[data-pin]");
+    if (pin) openList(pin.dataset.pin);
+  });
+
+  // Barre latérale repliable en rail d'icônes (préférence locale).
+  document.body.classList.toggle("side-collapsed", loadPref("echo.sideCollapsed", "0", ["0", "1"]) === "1");
+  el("side-collapse").addEventListener("click", () => {
+    const next = !document.body.classList.contains("side-collapsed");
+    document.body.classList.toggle("side-collapsed", next);
+    savePref("echo.sideCollapsed", next ? "1" : "0");
+    el("side-collapse").title = next ? "Déployer la barre latérale" : "Replier la barre latérale";
+  });
+
+  // Mode TV : recherche plein écran, panneau de titres rétractable.
+  el("tv-search").addEventListener("input", (e) => {
+    state.tvSearch = e.target.value;
+    renderTV();
+  });
+  {
+    const autoHidden = window.matchMedia("(max-width: 1100px)").matches;
+    document.body.classList.toggle("tv-panel-hidden", loadPref("echo.tvPanelHidden", autoHidden ? "1" : "0", ["0", "1"]) === "1");
+  }
+  el("tv-hide-panel").addEventListener("click", () => {
+    document.body.classList.add("tv-panel-hidden");
+    savePref("echo.tvPanelHidden", "1");
+  });
+  el("tv-show-panel").addEventListener("click", () => {
+    document.body.classList.remove("tv-panel-hidden");
+    savePref("echo.tvPanelHidden", "0");
+  });
+  el("comp-artist").classList.add("artist-link");
+  el("comp-artist").title = "Voir l'artiste de l'album";
+  el("comp-artist").addEventListener("click", () => {
+    const a = tvCurrentAlbum();
+    if (a && a.artistKey) openBrowse("artist", a.artistKey);
+  });
 
   el("sheet-close").addEventListener("click", closeSheet);
   el("sheet").addEventListener("click", (e) => {
@@ -5198,16 +5553,14 @@ function bindOnce() {
     on("play", () => {
       updateProgress();
       pushPlayback(true);
-      renderCarousel();
-      renderMinimal();
+      renderTV();
       renderLibrary();
     });
     on("pause", () => {
       updateProgress();
       pushPlayback(true);
       saveProgress(true);
-      renderCarousel();
-      renderMinimal();
+      renderTV();
       renderLibrary();
     });
     on("ended", () => step(1, true));
@@ -5287,6 +5640,13 @@ function bindOnce() {
     // clic de souris, Espace reste « lecture / pause ».
     if (e.code === "Space" && e.target !== document.body && keyboardFocus &&
         e.target.closest('button, a, [role="button"], [role="switch"], [role="slider"], [tabindex]')) return;
+    // Mode TV : les flèches changent d'album, comme avec une télécommande ;
+    // Entrée lance l'album sélectionné quand le focus n'est pas sur un bouton.
+    if (document.body.dataset.mode === "tv" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.code === "ArrowRight") { e.preventDefault(); selectTVAlbum(1); return; }
+      if (e.code === "ArrowLeft") { e.preventDefault(); selectTVAlbum(-1); return; }
+      if (e.code === "Enter" && (e.target === document.body || e.target.closest("#carousel"))) { e.preventDefault(); playTVAlbum(); return; }
+    }
     const media = mediaEl();
     if (e.code === "Space") {
       e.preventDefault();
@@ -5326,7 +5686,7 @@ function bindOnce() {
 function refreshToggles() {
   const shuffle = !!state.shuffle;
   const repeat = state.repeat || "off";
-  for (const id of ["btn-shuffle", "btn-shuffle-listen", "comp-shuffle"]) {
+  for (const id of ["btn-shuffle", "comp-shuffle"]) {
     el(id).classList.toggle("is-on", shuffle);
     el(id).setAttribute("aria-pressed", String(shuffle));
   }
@@ -5336,10 +5696,9 @@ function refreshToggles() {
   el("btn-mute").classList.toggle("is-muted", Sound.muted);
   el("btn-mute").setAttribute("aria-pressed", String(Sound.muted));
   el("dock-volume").classList.toggle("on", Sound.muted);
-  el("min-volume").classList.toggle("on", Sound.muted);
   // Coupé ou non : l'icône elle-même change, pas seulement sa couleur.
   const volIcon = Sound.muted ? "volume_mute" : "volume_high";
-  for (const [id, size] of [["dock-volume", 19], ["min-volume", 18]]) {
+  for (const [id, size] of [["dock-volume", 19]]) {
     const node = el(id);
     if (node && node.dataset.icon !== volIcon) {
       node.dataset.icon = volIcon;
@@ -5347,7 +5706,7 @@ function refreshToggles() {
     }
   }
   const label = Sound.muted ? "Remettre le son" : "Couper le son";
-  ["dock-volume", "min-volume", "btn-mute"].forEach((id) => el(id) && (el(id).title = label, el(id).setAttribute("aria-label", label)));
+  ["dock-volume", "btn-mute"].forEach((id) => el(id) && (el(id).title = label, el(id).setAttribute("aria-label", label)));
   // Trois états pour Répéter : l'infobulle dit lequel.
   const rep = { off: "Répéter : non", all: "Répéter : toute la file", one: "Répéter : ce morceau" }[repeat];
   el("btn-repeat").title = rep;
@@ -5474,7 +5833,7 @@ function toggleLyrics(force) {
   if (open === lyricsOpen) return;
   lyricsOpen = open;
   el("lyrics").hidden = !open;
-  ["btn-lyrics", "comp-lyrics", "min-lyrics"].forEach((id) => el(id) && el(id).classList.toggle("on", open));
+  ["btn-lyrics", "comp-lyrics"].forEach((id) => el(id) && el(id).classList.toggle("on", open));
   updateVisual();
   if (open) {
     loadLyrics();
@@ -5676,8 +6035,7 @@ function paintLyricsBar() {
 function bindLyrics() {
   el("lyr-close").innerHTML = icon("close", 18);
   el("comp-lyrics").innerHTML = icon("mic", 19);
-  el("min-lyrics").innerHTML = icon("mic", 18);
-  ["btn-lyrics", "comp-lyrics", "min-lyrics"].forEach((id) => el(id).addEventListener("click", () => toggleLyrics()));
+  ["btn-lyrics", "comp-lyrics"].forEach((id) => el(id).addEventListener("click", () => toggleLyrics()));
   el("lyr-close").addEventListener("click", () => toggleLyrics(false));
   el("lyr-sync").addEventListener("click", () => {
     lyricsCalibrating = !lyricsCalibrating;
@@ -5837,19 +6195,13 @@ async function start() {
   el("dock-library").innerHTML = icon("library", 19);
   el("dock-settings").innerHTML = icon("settings", 19);
   el("dock-playlists").innerHTML = icon("playlist", 19);
-  el("min-playlists").innerHTML = icon("playlist", 18);
   el("btn-love").innerHTML = icon("heart", 18);
-  el("min-library").innerHTML = icon("album", 18);
   el("dock-volume").innerHTML = icon("volume_high", 19);
-  el("min-theme").innerHTML = icon("moon", 18);
-  el("min-settings").innerHTML = icon("settings", 18);
-  el("min-play").innerHTML = icon("play", 18);
-  el("min-prev").innerHTML = icon("prev", 18);
-  el("min-next").innerHTML = icon("next", 18);
-  el("min-queue").innerHTML = icon("queue", 18);
-  el("min-sound").innerHTML = icon("gauge", 18);
   el("comp-sound").innerHTML = icon("gauge", 19);
-  el("min-volume").innerHTML = icon("volume_high", 18);
+  const tvEq = el("tv-eq");
+  if (tvEq) tvEq.innerHTML = ICONS.waveform;
+  tickTVClock();
+  setInterval(tickTVClock, 15000);
   el("sheet-close").innerHTML = icon("close", 18);
   el("edit-close").innerHTML = icon("close", 18);
   el("cover-close").innerHTML = icon("close", 18);
@@ -5871,7 +6223,7 @@ async function start() {
   el("settings-host-normal").appendChild(panel);
 
   refreshToggles();
-  switchView("listen");
+  switchView("home");
 
 }
 

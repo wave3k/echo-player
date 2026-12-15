@@ -12,26 +12,34 @@
     <!-- ================= mode normale ================= -->
     <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <span class="brand-mark" data-icon="waveform" data-size="16"></span>
+        <span class="brand-mark" data-icon="disc" data-size="20"></span>
         <span class="brand-name">Écho</span>
       </div>
 
       <nav class="nav" id="nav">
-        <button class="nav-item" data-view="listen" aria-label="Écouter">
-          <span data-icon="home" data-size="17"></span><span>Écouter</span>
+        <button class="nav-item" data-view="home" aria-label="Accueil">
+          <span data-icon="home" data-size="17"></span><span class="nav-lbl">Accueil</span>
         </button>
         <button class="nav-item" data-view="library" aria-label="Bibliothèque">
-          <span data-icon="library" data-size="17"></span><span>Bibliothèque</span>
+          <span data-icon="library" data-size="17"></span><span class="nav-lbl">Bibliothèque</span>
         </button>
         <button class="nav-item" data-view="playlists" aria-label="Playlists">
-          <span data-icon="playlist" data-size="17"></span><span>Playlists</span>
-        </button>
-        <button class="nav-item" data-view="settings" aria-label="Réglages">
-          <span data-icon="settings" data-size="17"></span><span>Réglages</span>
+          <span data-icon="playlist" data-size="17"></span><span class="nav-lbl">Playlists</span>
         </button>
       </nav>
 
+      <div class="side-sec">
+        <span class="side-sec-lbl-txt">Épinglés</span>
+        <button type="button" class="icon-btn" id="side-collapse" title="Replier la barre latérale" aria-label="Replier la barre latérale">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9.5 4v16"/></svg>
+        </button>
+      </div>
+      <div class="side-pins" id="side-pins"></div>
+
       <div class="sidebar-bottom">
+        <button class="nav-item" data-view="settings" aria-label="Réglages">
+          <span data-icon="settings" data-size="17"></span><span class="nav-lbl">Réglages</span>
+        </button>
         <div class="count" id="track-count">Aucun morceau</div>
         <button class="ghost-btn" id="btn-rescan">
           <span data-icon="refresh" data-size="15"></span>Actualiser
@@ -44,48 +52,67 @@
 
     <main class="main" id="main">
 
-      <!-- Écouter -->
-      <section class="view" id="view-listen">
-        <h2 class="view-title">Écouter</h2>
-        <div class="listen-card">
-          <div class="listen-cover-wrap">
-            <div class="listen-cover" id="listen-cover"></div>
-            <button type="button" class="cover-edit" id="listen-cover-edit" title="Changer la pochette" aria-label="Changer la pochette" data-icon="search" data-size="15"></button>
+      <!-- Accueil -->
+      <section class="view" id="view-home">
+        <div class="home-scroll" id="home-scroll">
+          <div class="seg home-chips" id="home-chips" role="tablist" aria-label="Filtrer l'accueil">
+            <button type="button" class="on" data-homefilter="all">Tout</button>
+            <button type="button" data-homefilter="albums">Albums</button>
+            <button type="button" data-homefilter="artists">Artistes</button>
+            <button type="button" data-homefilter="recent">Écoutés récemment</button>
           </div>
-          <div class="listen-info">
-            <div class="listen-kicker">En cours de lecture</div>
-            <div class="listen-title" id="listen-title">Rien en cours</div>
-            <div class="listen-artist" id="listen-artist">Choisis un morceau dans ta bibliothèque</div>
-            <div class="listen-actions">
-              <button aria-label="Lecture" class="play-big" id="btn-play-big" title="Lecture">
-                <span data-icon="play" data-size="20" class="i-play"></span>
-                <span data-icon="pause" data-size="20" class="i-pause"></span>
+          <p class="home-empty" id="home-empty" hidden>Ajoute un dossier de musique pour commencer : tes albums, tes sons récents et tes artistes les plus écoutés apparaîtront ici, prêts à jouer.</p>
+          <div class="quick-grid" id="home-quick"></div>
+
+          <div class="home-sec" id="home-sec-again">
+            <div class="home-sec-head">
+              <div><div class="home-kick">Écouter à nouveau</div><h3>Reprends là où tu étais</h3></div>
+              <span class="grow"></span>
+              <button type="button" class="ghost-btn small" data-home-all="albums">Tout afficher</button>
+            </div>
+            <div class="home-cards" id="home-again"></div>
+          </div>
+
+          <div class="home-sec" id="home-sec-tracks">
+            <div class="home-sec-head">
+              <div><div class="home-kick">Sons récents</div><h3>Tes dernières écoutes</h3></div>
+            </div>
+            <div class="home-tracks" id="home-tracks"></div>
+          </div>
+
+          <div class="home-sec" id="home-sec-artists">
+            <div class="home-sec-head">
+              <div><div class="home-kick">Artistes les plus écoutés</div><h3>Ceux que tu tournes en boucle</h3></div>
+              <span class="grow"></span>
+              <button type="button" class="ghost-btn small" data-home-all="artists">Tout afficher</button>
+            </div>
+            <div class="home-cards" id="home-artists"></div>
+          </div>
+
+          <div class="home-sec" id="home-sec-fresh">
+            <div class="home-sec-head">
+              <div><div class="home-kick">Ajoutés récemment</div><h3>Fraîchement arrivés</h3></div>
+              <span class="grow"></span>
+              <button type="button" class="ghost-btn small" data-home-all="albums">Tout afficher</button>
+            </div>
+            <div class="home-cards" id="home-fresh"></div>
+          </div>
+
+          <!-- La file, ses actions comprises : elle passe telle quelle dans une feuille en Mode TV. -->
+          <div class="queue-box" id="queue-box">
+            <div class="section-head queue-head">
+              <h3>File d'attente</h3>
+              <span class="muted" id="queue-count"></span>
+              <span class="grow"></span>
+              <button type="button" class="ghost-btn small" id="queue-save" title="Enregistrer la file comme playlist">
+                <span data-icon="save" data-size="14"></span>Enregistrer
               </button>
-              <button class="ghost-btn" id="btn-shuffle-listen">
-                <span data-icon="shuffle" data-size="15"></span>Aléatoire
-              </button>
-              <button class="ghost-btn" id="btn-edit-listen" title="Modifier le titre, l'artiste ou la pochette">
-                <span data-icon="sliders" data-size="15"></span>Modifier
+              <button type="button" class="ghost-btn small" id="queue-clear" title="Vider la file (le morceau en cours reste)">
+                <span data-icon="trash" data-size="14"></span>Vider
               </button>
             </div>
+            <div class="queue" id="queue" role="list" aria-label="File d'attente"></div>
           </div>
-        </div>
-        <canvas class="visual visual-listen" id="visual-listen" aria-hidden="true"></canvas>
-        <!-- La file, ses actions comprises : elle passe telle quelle dans une feuille en
-             disposition compacte ou minimaliste. -->
-        <div class="queue-box" id="queue-box">
-          <div class="section-head queue-head">
-            <h3>File d'attente</h3>
-            <span class="muted" id="queue-count"></span>
-            <span class="grow"></span>
-            <button type="button" class="ghost-btn small" id="queue-save" title="Enregistrer la file comme playlist">
-              <span data-icon="save" data-size="14"></span>Enregistrer
-            </button>
-            <button type="button" class="ghost-btn small" id="queue-clear" title="Vider la file (le morceau en cours reste)">
-              <span data-icon="trash" data-size="14"></span>Vider
-            </button>
-          </div>
-          <div class="queue" id="queue" role="list" aria-label="File d'attente"></div>
         </div>
       </section>
 
@@ -95,6 +122,7 @@
           <div class="view-head">
             <h2 class="view-title">Bibliothèque</h2>
             <span class="seg lib-tabs" id="lib-tabs" role="tablist" aria-label="Afficher">
+              <button type="button" role="tab" data-tab="all">Tout</button>
               <button type="button" role="tab" data-tab="songs">Morceaux</button>
               <button type="button" role="tab" data-tab="albums">Albums</button>
               <button type="button" role="tab" data-tab="artists">Artistes</button>
@@ -114,6 +142,11 @@
                 </select>
                 <span data-icon="arrow_down" data-size="14"></span>
               </label>
+              <span class="seg lib-viewseg" id="lib-viewseg" aria-label="Mode d'affichage">
+                <button type="button" data-libview="grid" class="on">Grille</button>
+                <button type="button" data-libview="list">Liste</button>
+                <button type="button" data-libview="compact">Compacte</button>
+              </span>
             </div>
           </div>
           <div class="lib-songs" id="lib-songs">
@@ -129,6 +162,8 @@
           </div>
           <div class="list" id="list"></div>
           </div>
+          <!-- Tout mélangé : titres, albums, artistes et playlists, en grille ou en liste -->
+          <div class="lib-all" id="lib-all" hidden></div>
           <!-- Albums et artistes : la grille, ou la page d'un album ou d'un artiste -->
           <div class="lib-browse" id="lib-browse" hidden></div>
         </div>
@@ -215,99 +250,75 @@
       </div>
     </footer>
 
-    <!-- ================= mode compacte ================= -->
-    <div class="compact" id="compact">
-      <div class="compact-top">
+    <!-- ================= mode TV ================= -->
+    <div class="tv" id="compact">
+      <div class="tv-top">
         <span class="brand">
-          <span class="brand-mark" data-icon="waveform" data-size="15"></span>
+          <span class="brand-mark" data-icon="disc" data-size="16"></span>
           <span class="brand-name">Écho</span>
+          <span class="tv-mode-tag">Mode TV</span>
         </span>
+        <label class="search tv-search">
+          <span data-icon="search" data-size="16"></span>
+          <input type="search" id="tv-search" aria-label="Rechercher dans le Mode TV" placeholder="Rechercher un album, un artiste, un titre…" />
+        </label>
+        <div class="tv-clock">
+          <div class="tv-clock-h" id="tv-clock-time">--:--</div>
+          <div class="tv-clock-d" id="tv-clock-date"></div>
+        </div>
         <span class="top-actions">
           <button aria-label="Clair ou sombre" class="icon-btn" id="comp-theme" title="Clair ou sombre"></button>
           <button aria-label="Réglages" class="icon-btn" id="comp-settings" title="Réglages"></button>
         </span>
       </div>
 
-      <div class="carousel" id="carousel"></div>
+      <div class="tv-body">
+        <section class="tv-stage">
+          <div class="carousel" id="carousel"></div>
 
-      <div class="car-title" id="comp-title">Rien en cours</div>
-      <div class="car-artist" id="comp-artist">Choisis un morceau dans ta bibliothèque</div>
+          <div class="car-title" id="comp-title">Rien en cours</div>
+          <div class="car-artist" id="comp-artist">Choisis un album dans ta bibliothèque</div>
+          <div class="car-track" id="tv-now" hidden>
+            <span class="eq" id="tv-eq" hidden></span>
+            <span id="tv-now-title"></span>
+          </div>
 
-      <canvas class="visual visual-compact" id="visual-compact" aria-hidden="true"></canvas>
+          <canvas class="visual visual-compact" id="visual-compact" aria-hidden="true"></canvas>
 
-      <div class="car-progress">
-        <div class="bar" id="comp-bar"><i></i></div>
-        <div class="times"><span id="comp-now">0:00</span><span id="comp-total">0:00</span></div>
+          <div class="car-progress">
+            <div class="bar" id="comp-bar"><i></i></div>
+            <div class="times"><span id="comp-now">0:00</span><span id="comp-total">0:00</span></div>
+          </div>
+
+          <div class="car-controls">
+            <button aria-label="File d'attente" class="icon-btn" id="comp-queue" title="File d'attente"></button>
+            <button aria-label="Aléatoire" class="icon-btn" id="comp-shuffle" title="Aléatoire"></button>
+            <button aria-label="Précédent" class="icon-btn" id="comp-prev" title="Précédent"></button>
+            <button aria-label="Lecture" class="icon-btn play" id="comp-play" title="Lecture"></button>
+            <button aria-label="Suivant" class="icon-btn" id="comp-next" title="Suivant"></button>
+            <button aria-label="Paroles" class="icon-btn" id="comp-lyrics" title="Paroles (L)"></button>
+            <button aria-label="Vitesse et effets" class="icon-btn" id="comp-sound" title="Vitesse et effets" aria-haspopup="dialog"></button>
+          </div>
+        </section>
+
+        <aside class="tv-panel" id="tv-panel">
+          <button type="button" class="icon-btn tv-hide" id="tv-hide-panel" title="Rétracter les titres" aria-label="Rétracter les titres"><span data-icon="arrow_right" data-size="17"></span></button>
+          <div class="listen-kicker" id="tv-panel-kick">Titres de l'album</div>
+          <h2 class="tv-panel-title" id="tv-panel-title">—</h2>
+          <div class="album-meta" id="tv-panel-sub">—</div>
+          <div class="tv-tracks" id="tv-tracks"></div>
+        </aside>
       </div>
 
-      <div class="car-controls">
-        <!-- Lecture au milieu : trois boutons de chaque côté. -->
-        <button aria-label="File d'attente" class="icon-btn" id="comp-queue" title="File d'attente"></button>
-        <button aria-label="Aléatoire" class="icon-btn" id="comp-shuffle" title="Aléatoire"></button>
-        <button aria-label="Précédent" class="icon-btn" id="comp-prev" title="Précédent"></button>
-        <button aria-label="Lecture" class="icon-btn play" id="comp-play" title="Lecture"></button>
-        <button aria-label="Suivant" class="icon-btn" id="comp-next" title="Suivant"></button>
-        <button aria-label="Paroles" class="icon-btn" id="comp-lyrics" title="Paroles (L)"></button>
-        <button aria-label="Vitesse et effets" class="icon-btn" id="comp-sound" title="Vitesse et effets" aria-haspopup="dialog"></button>
-      </div>
+      <button type="button" class="tv-fab" id="tv-show-panel" title="Afficher les titres de l'album"><span data-icon="list" data-size="17"></span>Titres</button>
 
       <div class="dock">
-        <button aria-label="Maintenant" class="icon-btn" id="dock-listen" title="Maintenant"></button>
+        <button aria-label="Mode TV" class="icon-btn" id="dock-listen" title="Mode TV"></button>
         <button aria-label="Rechercher" class="icon-btn" id="dock-search" title="Rechercher"></button>
         <button aria-label="Bibliothèque" class="icon-btn" id="dock-library" title="Bibliothèque"></button>
         <button aria-label="Playlists" class="icon-btn" id="dock-playlists" title="Playlists"></button>
         <button aria-label="Réglages" class="icon-btn" id="dock-settings" title="Réglages"></button>
         <button aria-label="Couper le son" class="icon-btn" id="dock-volume" title="Couper le son"></button>
-      </div>
-    </div>
-
-    <!-- ================= mode minimaliste ================= -->
-    <div class="minimal" id="minimal">
-      <div class="min-top">
-        <label class="search min-search">
-          <span data-icon="search" data-size="15"></span>
-          <input type="search" id="min-search" aria-label="Rechercher un morceau" placeholder="Rechercher un morceau, un artiste…" />
-        </label>
-        <div class="min-actions">
-          <button aria-label="Clair ou sombre" class="icon-btn" id="min-theme" title="Clair ou sombre"></button>
-          <button aria-label="Albums et artistes" class="icon-btn" id="min-library" title="Albums et artistes"></button>
-          <button aria-label="Playlists" class="icon-btn" id="min-playlists" title="Playlists"></button>
-          <button aria-label="Réglages" class="icon-btn" id="min-settings" title="Réglages"></button>
-        </div>
-      </div>
-
-      <div class="min-body">
-        <div class="min-left">
-          <button aria-label="Album précédent" class="peek peek-left" id="peek-left" title="Album précédent"></button>
-          <div class="album-cover" id="min-cover"></div>
-          <button aria-label="Album suivant" class="peek peek-right" id="peek-right" title="Album suivant"></button>
-        </div>
-        <div class="min-right" id="min-right"></div>
-      </div>
-
-      <canvas class="visual visual-minimal" id="visual-minimal" aria-hidden="true"></canvas>
-
-      <div class="min-player">
-        <div class="min-now">
-          <div class="mini-cover" id="min-mini-cover"></div>
-          <div class="mini-text">
-            <div class="mini-title" id="min-title">Aucun morceau</div>
-            <div class="mini-artist" id="min-artist">—</div>
-          </div>
-          <button aria-label="Précédent" class="icon-btn" id="min-prev" title="Précédent"></button>
-          <button aria-label="Lecture" class="icon-btn" id="min-play" title="Lecture"></button>
-          <button aria-label="Suivant" class="icon-btn" id="min-next" title="Suivant"></button>
-        </div>
-        <div class="min-progress">
-          <div class="bar" id="min-bar"><i></i></div>
-          <div class="times"><span id="min-now-time">0:00</span><span id="min-total-time">0:00</span></div>
-        </div>
-        <div class="min-actions-r">
-          <button aria-label="Paroles" class="icon-btn" id="min-lyrics" title="Paroles (L)"></button>
-          <button aria-label="File d'attente" class="icon-btn" id="min-queue" title="File d'attente"></button>
-          <button aria-label="Vitesse et effets" class="icon-btn" id="min-sound" title="Vitesse et effets" aria-haspopup="dialog"></button>
-          <button aria-label="Couper le son" class="icon-btn" id="min-volume" title="Couper le son"></button>
-        </div>
       </div>
     </div>
 
@@ -417,7 +428,7 @@
 
     <div class="empty" id="empty">
       <div class="empty-inner">
-        <div class="empty-mark" data-icon="waveform" data-size="30"></div>
+        <div class="empty-mark" data-icon="disc" data-size="30"></div>
         <h2>Ta musique te manque</h2>
         <p>
           Choisis le dossier où tu ranges ta musique.

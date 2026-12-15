@@ -16,7 +16,7 @@ pub struct Settings {
     pub palette: String,
     /// "space", "sora" ou "outfit"
     pub font: String,
-    /// "normal", "compact" ou "minimal"
+    /// "normal" ou "tv" (les anciennes valeurs "compact" et "minimal" sont migrées au chargement)
     pub mode: String,
     pub animations: bool,
     /// Arrondi des cartes et des pochettes, en pixels (0 a 20).
@@ -158,7 +158,11 @@ impl Settings {
         pick(&mut self.theme, &["system", "light", "dark"], "dark");
         pick(&mut self.palette, &["nuit", "aurore", "menthe", "prune"], "nuit");
         pick(&mut self.font, &["space", "sora", "outfit"], "space");
-        pick(&mut self.mode, &["normal", "compact", "minimal"], "normal");
+        // Anciennes dispositions : la Compacte devient le Mode TV, la Minimaliste disparaît.
+        if self.mode == "compact" {
+            self.mode = "tv".into();
+        }
+        pick(&mut self.mode, &["normal", "tv"], "normal");
         pick(&mut self.text_size, &["petit", "normal", "grand"], "normal");
         pick(&mut self.repeat_default, &["off", "all", "one"], "off");
         pick(&mut self.eq, &["flat", "bass", "vocal", "treble", "rap", "acoustic"], "flat");
